@@ -20,6 +20,8 @@ interface AutoDownloadChipsProps {
   autoDownloadTabs: string | undefined;
   isMobile: boolean;
   tabStats?: TabDownloadStatsByTab;
+  // The channel's platform, named when a tab has no count
+  platform?: string | null;
   // When set, each chip becomes a toggle button for that tab's auto-download.
   onToggle?: (tab: string, enabled: boolean) => void;
   // Blocks toggles while a save runs. The chip's inline opacity overrides the
@@ -32,6 +34,7 @@ const AutoDownloadChips: React.FC<AutoDownloadChipsProps> = ({
   autoDownloadTabs,
   isMobile,
   tabStats,
+  platform,
   onToggle,
   toggleDisabled = false,
 }) => {
@@ -136,7 +139,7 @@ const AutoDownloadChips: React.FC<AutoDownloadChipsProps> = ({
           }}
         />
       );
-      const statsText = stats ? describeTabStats(stats) : null;
+      const statsText = stats ? describeTabStats(stats, platform) : null;
       // Touch screens never show hover tooltips, and the tooltip's wrapper would
       // keep the chips from sharing the row equally.
       if (mobileToggleRow) {

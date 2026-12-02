@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const https = require('https');
 const logger = require('../logger');
 const databaseHealth = require('../modules/databaseHealthModule');
 const ytdlpModule = require('../modules/ytdlpModule');
+const { getNewerRelease } = require('../modules/release/latestRelease'); // Tributary:
 
 /**
  * Creates health routes
@@ -87,7 +87,7 @@ module.exports = function createHealthRoutes({
    * /getCurrentReleaseVersion:
    *   get:
    *     summary: Get current release version
-   *     description: Fetches the latest Youtarr version from Docker Hub and the installed yt-dlp version.
+   *     description: Returns the newest Tributary release from GitHub when it is newer than this app (null otherwise) and the installed yt-dlp version.
    *     tags: [Health]
    *     security: []
    *     responses:
@@ -100,65 +100,27 @@ module.exports = function createHealthRoutes({
    *               properties:
    *                 version:
    *                   type: string
-   *                   description: Latest Youtarr version from Docker Hub
+   *                   description: Newest Tributary release (for example v0.2.0) when newer than this app, else null
    *                 ytDlpVersion:
    *                   type: string
    *                   description: Installed yt-dlp version
    *       500:
    *         description: Failed to fetch version
    */
+  // Tributary: asks GitHub for Tributary's newest release; version is null unless it is newer than this app.
   router.get('/getCurrentReleaseVersion', async (req, res) => {
     try {
+      const release = await getNewerRelease();
+      const response = { version: release ? release.version : null };
+      if (release && release.url) response.releaseUrl = release.url;
       const ytDlpVersion = getCachedYtDlpVersion();
-
-      https
-        .get(
-          'https://registry.hub.docker.com/v2/repositories/dialmaster/youtarr/tags',
-          (resp) => {
-            let data = '';
-
-            resp.on('data', (chunk) => {
-              data += chunk;
-            });
-
-            resp.on('end', () => {
-              // If Docker Hub returned a non-200 status, surface a clear error instead of attempting to parse
-              if (resp.statusCode !== 200) {
-                logger.warn({ statusCode: resp.statusCode, body: data }, 'Non-200 response from Docker Hub when fetching tags');
-                return res.status(502).json({ error: `Docker Hub returned status ${resp.statusCode}` });
-              }
-
-              let dockerData;
-              try {
-                dockerData = JSON.parse(data);
-              } catch (parseErr) {
-                // Docker Hub sometimes returns HTML (e.g., 504 page) which would break JSON.parse
-                logger.error({ err: parseErr, body: data }, 'Failed to parse Docker Hub response as JSON');
-                return res.status(502).json({ error: 'Failed to parse Docker Hub response', details: data.slice(0, 1024) });
-              }
-
-              // Filter out 'latest' and dev tags (dev-latest, dev-rc.*)
-              // Only consider stable version tags (e.g., v1.55.0)
-              const stableTags = (dockerData.results || []).filter(
-                (tag) => tag.name !== 'latest' && !tag.name.startsWith('dev')
-              );
-              const latestVersion = stableTags.length > 0 ? stableTags[0].name : null;
-
-              const response = { version: latestVersion };
-              if (ytDlpVersion) {
-                response.ytDlpVersion = ytDlpVersion;
-              }
-              res.json(response);
-            });
-          }
-        )
-        .on('error', (err) => {
-          logger.error({ err }, 'Failed to fetch Docker Hub version');
-          res.status(500).json({ error: err.message });
-        });
+      if (ytDlpVersion) {
+        response.ytDlpVersion = ytDlpVersion;
+      }
+      res.json(response);
     } catch (error) {
-      logger.error({ err: error }, 'Failed to fetch version from Docker Hub');
-      res.status(500).json({ error: 'Failed to fetch version from Docker Hub' });
+      logger.error({ err: error }, 'Failed to get the release version');
+      res.status(500).json({ error: 'Failed to get the release version' });
     }
   });
 
@@ -277,7 +239,7 @@ module.exports = function createHealthRoutes({
       if (configModule.isElfhostedPlatform()) {
         return res.status(403).json({
           success: false,
-          message: 'yt-dlp is managed by the platform and cannot be updated from Youtarr.',
+          message: 'yt-dlp is managed by the platform and cannot be updated from Tributary.',
         });
       }
 

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 
-const CHANGELOG_URL =
-  'https://raw.githubusercontent.com/DialmasterOrg/Youtarr/main/CHANGELOG.md';
+// Tributary: the server's own CHANGELOG.md (the CSP does not let the page fetch other sites)
+const CHANGELOG_URL = '/api/changelog';
 const CACHE_DURATION_MS = 5 * 60 * 1000; // 5 minutes cache
 
 interface UseChangelogResult {
@@ -31,7 +31,9 @@ export const useChangelog = (): UseChangelogResult => {
     setError(null);
 
     try {
-      const response = await fetch(CHANGELOG_URL);
+      const response = await fetch(CHANGELOG_URL, {
+        headers: { 'x-access-token': localStorage.getItem('authToken') || '' },
+      });
 
       if (!response.ok) {
         throw new Error(`Failed to fetch changelog: ${response.statusText}`);

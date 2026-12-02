@@ -6,7 +6,7 @@ export type ArrApp = 'sonarr' | 'radarr';
 
 export const ARR_APPS: ArrApp[] = ['sonarr', 'radarr'];
 export const ARR_APP_NAMES: Record<ArrApp, string> = { sonarr: 'Sonarr', radarr: 'Radarr' };
-export const ARR_DOCS_URL = 'https://dialmasterorg.github.io/Youtarr/docs/sonarr-radarr/';
+export const ARR_DOCS_URL = 'https://github.com/iamprivacy/tributary/blob/main/docs/SONARR_RADARR.md';
 export const MAX_ARR_CATEGORIES = 10;
 export const MAX_MINIMUM_MINUTES = 600;
 export const MAX_RETENTION_DAYS = 365;
@@ -50,9 +50,9 @@ export type ArrGrabState = 'waiting' | 'blocked' | 'downloading' | 'ready' | 'fa
 export type ArrLibraryCopy = 'checking' | 'removed' | 'kept';
 
 export const LIBRARY_COPY_NOTES: Record<ArrLibraryCopy, string> = {
-  checking: 'Asking Sonarr or Radarr whether it was imported, before Youtarr removes its own copy.',
-  removed: 'Imported. Youtarr removed its own copy.',
-  kept: 'Youtarr kept its copy: Sonarr or Radarr did not confirm the import through the connection in step 3.',
+  checking: 'Asking Sonarr or Radarr whether it was imported, before Tributary removes its own copy.',
+  removed: 'Imported. Tributary removed its own copy.',
+  kept: 'Tributary kept its copy: Sonarr or Radarr did not confirm the import through the connection in step 3.',
 };
 
 /**
@@ -63,10 +63,10 @@ export const LIBRARY_COPY_NOTES: Record<ArrLibraryCopy, string> = {
 export function removeAfterImportWarning(connected: Record<ArrApp, boolean>): string | null {
   if (connected.sonarr && connected.radarr) return null;
   if (!connected.sonarr && !connected.radarr) {
-    return 'Sonarr and Radarr are not connected in step 3. Youtarr cannot confirm an import without a connection, so it keeps every grabbed video.';
+    return 'Sonarr and Radarr are not connected in step 3. Tributary cannot confirm an import without a connection, so it keeps every grabbed video.';
   }
   const app = connected.sonarr ? 'Radarr' : 'Sonarr';
-  return `${app} is not connected in step 3. Youtarr cannot confirm its imports, so it keeps every video ${app} grabs.`;
+  return `${app} is not connected in step 3. Tributary cannot confirm its imports, so it keeps every video ${app} grabs.`;
 }
 
 export interface ArrGrab {
@@ -81,15 +81,15 @@ export interface ArrGrab {
   failMessage: string | null;
   /** When YouTube first blocked this grab's own download; null for a grab that waits behind another grab's block. */
   blockedAt: string | null;
-  /** For a blocked grab, when Youtarr next tries a waiting grab; null when a try is due. */
+  /** For a blocked grab, when Tributary next tries a waiting grab; null when a try is due. */
   nextTryAt: string | null;
   /** For a blocked grab, whether a "Try again" asked for it is still to be carried out. */
   retryRequested: boolean;
   /** For a blocked grab, whether downloads are paused by a storage limit. */
   downloadsPaused: boolean;
-  /** For a failed grab, until when Youtarr leaves its video out of searches; null when it does not. */
+  /** For a failed grab, until when Tributary leaves its video out of searches; null when it does not. */
   hiddenUntil: string | null;
-  /** What "remove after import" did with Youtarr's copy; null when it was never asked. */
+  /** What "remove after import" did with Tributary's copy; null when it was never asked. */
   libraryCopy: ArrLibraryCopy | null;
   createdAt: string;
   completedAt: string | null;
@@ -114,7 +114,7 @@ export const BLOCKED_GRAB_ADVICE =
   'This is often temporary. If it keeps happening, upload fresh YouTube cookies in Settings -> Cookies, or replace your external cookie file on the server. To stop, remove it from the queue in Sonarr or Radarr.';
 
 /**
- * Why a blocked grab waits and when Youtarr next tests the block. One
+ * Why a blocked grab waits and when Tributary next tests the block. One
  * waiting grab is tried at a time, so that try may be another grab's: the
  * text promises a check, not this grab's turn.
  * @param grab - A grab in the `blocked` state
@@ -127,9 +127,9 @@ export function blockedGrabText(
   const reason = grab.blockedAt
     ? 'YouTube blocked this download.'
     : 'YouTube blocked another grab, so this one waits too.';
-  if (grab.downloadsPaused) return `${reason} Youtarr checks again when downloads resume.`;
+  if (grab.downloadsPaused) return `${reason} Tributary checks again when downloads resume.`;
   const time = grab.nextTryAt ? formatTime(grab.nextTryAt) : '';
-  return `${reason} ${time ? `Youtarr checks again at ${time}.` : 'Youtarr checks again soon.'}`;
+  return `${reason} ${time ? `Tributary checks again at ${time}.` : 'Tributary checks again soon.'}`;
 }
 
 /**
@@ -142,7 +142,7 @@ export function requestedRetryNote(grab: Pick<ArrGrab, 'retryRequested' | 'downl
   if (!grab.retryRequested) return null;
   return grab.downloadsPaused
     ? 'Downloads are paused, so this will start when they resume.'
-    : 'Youtarr will try again in a moment.';
+    : 'Tributary will try again in a moment.';
 }
 
 /** What "Try again" on a blocked grab led to: the server's answers, plus the two ways the request can fail. */
@@ -157,8 +157,8 @@ export const SERVER_RETRY_OUTCOMES: ArrGrabRetryOutcome[] = ['started', 'queued'
 export const GRAB_RETRY_NOTES: Record<Exclude<ArrGrabRetryOutcome, 'paused'>, { text: string; state: ArrGrabState }> = {
   started: { text: 'Trying again now.', state: 'downloading' },
   queued: { text: 'Queued. It starts when the current download finishes.', state: 'downloading' },
-  ready: { text: 'The video is already in your Youtarr library, so it is ready to import.', state: 'ready' },
-  deferred: { text: 'Youtarr could not start it right now. It waits for the next check.', state: 'blocked' },
+  ready: { text: 'The video is already in your Tributary library, so it is ready to import.', state: 'ready' },
+  deferred: { text: 'Tributary could not start it right now. It waits for the next check.', state: 'blocked' },
   'not-waiting': { text: 'This grab is no longer waiting. Refresh the list.', state: 'blocked' },
   failed: { text: 'Could not try again. Try once more in a moment.', state: 'blocked' },
 };
@@ -174,7 +174,7 @@ export function grabRetryNote(grab: Pick<ArrGrab, 'state'>, outcome: ArrGrabRetr
 }
 
 export function hiddenGrabNote(hiddenUntil: string, formatDate: (value: string) => string): string {
-  return `This release is now blocklisted in Sonarr or Radarr, and Youtarr will not offer this video again until ${formatDate(hiddenUntil)}.`;
+  return `This release is now blocklisted in Sonarr or Radarr, and Tributary will not offer this video again until ${formatDate(hiddenUntil)}.`;
 }
 
 export interface ArrSetupValues {
@@ -186,17 +186,17 @@ export interface ArrSetupValues {
   urlBase: string;
 }
 
-/** Where Sonarr and Radarr run, which decides the address they reach Youtarr at. */
+/** Where Sonarr and Radarr run, which decides the address they reach Tributary at. */
 export type ArrLocation = 'docker' | 'elsewhere';
 
-// The container name in Youtarr's compose file, and the port it listens on
+// The container name in Tributary's compose file, and the port it listens on
 // inside Docker whatever port is published.
 export const YOUTARR_CONTAINER_NAME = 'youtarr';
 export const YOUTARR_CONTAINER_PORT = '3011';
 const DOCKER_ORIGIN = { protocol: 'http:', hostname: YOUTARR_CONTAINER_NAME, port: YOUTARR_CONTAINER_PORT };
 
 /**
- * The values to type into Sonarr and Radarr. Apps in Docker on Youtarr's
+ * The values to type into Sonarr and Radarr. Apps in Docker on Tributary's
  * network reach it by container name; anything else uses the address this
  * page is open at.
  */
@@ -245,7 +245,7 @@ const STAGING_FOLDER_NAME = '.arr-staging';
 
 /**
  * The staging folder as the user knows it: inside the downloads folder they
- * configured, not the path inside Youtarr's container.
+ * configured, not the path inside Tributary's container.
  */
 export function stagingFolderOnHost(downloadsFolder: string | null | undefined): string | null {
   const folder = (downloadsFolder ?? '').trim().replace(/\/+$/, '');
@@ -277,7 +277,7 @@ export function categoryRowLabel(name: string): string {
   return DEFAULT_CATEGORY_LABELS[name] ?? `Grabs in category ${name} are saved to`;
 }
 
-/** Whether the categories are still the two Youtarr starts with. */
+/** Whether the categories are still the two Tributary starts with. */
 export function hasOnlyDefaultCategories(categories: ArrCategory[]): boolean {
   const names = categories.map((category) => category.name).sort();
   return names.length === 2 && names[0] === 'movies' && names[1] === 'tv';

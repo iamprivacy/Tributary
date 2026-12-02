@@ -76,21 +76,21 @@ const SupportPromptDialog: React.FC<SupportPromptDialogProps> = ({ token }) => {
     >
       <DialogTitle onClose={handleClose}>
         <HeartIcon className="h-5 w-5 text-primary" aria-hidden="true" />
-        Enjoying Youtarr?
+        Enjoying Tributary?
       </DialogTitle>
 
       <DialogContent>
         <div className="flex flex-col gap-3">
           <Typography variant="body2">
-            You have downloaded more than 200 videos with Youtarr. Thank you for using it!
+            You have downloaded more than 200 videos with Tributary. Thank you for using it!
           </Typography>
           <Typography variant="body2">
-            Youtarr is free and open source, and I build it in my spare time. If it is useful to you, please
+            Tributary is free and open source, and I build it in my spare time. If it is useful to you, please
             consider supporting its development.
           </Typography>
           <SupportLinkButtons onLinkClick={handleClose} />
           <Typography variant="caption" color="text.secondary">
-            This is the only time Youtarr will ask. You can always find these links under{' '}
+            This is the only time Tributary will ask. You can always find this link under{' '}
             <RouterLink to={ABOUT_PAGE_PATH} onClick={handleClose} className="text-primary underline">
               Settings &gt; About
             </RouterLink>

@@ -56,6 +56,9 @@ interface DownloadSettingsDialogProps {
   replaceVideoCount?: number;
   // Number of selected videos excluded because they are no longer on YouTube
   unavailableVideoCount?: number;
+  // Tributary: the site of each video it is for (YouTube, Rumble, ...);
+  // left out when the videos can be on any site
+  siteLabels?: string[];
   defaultResolution?: string;
   defaultVideoCount?: number; // For channel downloads
   mode?: 'manual' | 'channel'; // To differentiate between modes
@@ -87,8 +90,13 @@ const DownloadSettingsDialog: React.FC<DownloadSettingsDialogProps> = ({
   defaultAudioFormatSource = 'global',
   token = null,
   hideRedownloadOption = false,
-  defaultProtect = false
+  defaultProtect = false,
+  siteLabels,
 }) => {
+  const sites = siteLabels ? Array.from(new Set(siteLabels)) : null;
+  const qualitySource = sites && sites.length === 1 ? sites[0] : 'Each site';
+  // YouTube's H.264 limit, said only when a YouTube video may be in the batch
+  const mayIncludeYouTube = !sites || sites.includes('YouTube');
   const [useCustomSettings, setUseCustomSettings] = useState(false);
   // Override controls default to "no override" (null) so that simply opening
   // the custom settings section never emits overrides the user didn't choose.
@@ -441,16 +449,16 @@ const DownloadSettingsDialog: React.FC<DownloadSettingsDialogProps> = ({
                     setResolution(value);
                     setHasUserInteracted(true);
                   }}
-                  helperText="YouTube will provide the best available quality up to your selected resolution."
+                  helperText={`${qualitySource} will provide the best available quality up to your selected resolution.`}
                 />
 
-                {(resolution === '2160' || resolution === '1440') && (
+                {(resolution === '2160' || (resolution === '1440' && mayIncludeYouTube)) && (
                   <Alert severity="warning" className="mb-4">
                     <Typography variant="body2">
                       {resolution === '2160'
                         ? '4K videos may take significantly longer to download and use more storage space. '
                         : ''}
-                      YouTube only provides H.264 MP4 up to 1080p, so {resolution === '2160' ? '4K' : '1440p'} uses VP9 or AV1 (remuxed into MP4). Older Plex clients without native VP9/AV1 decode (Apple TV HD, iOS, older Rokus) may transcode.
+                      {mayIncludeYouTube && `YouTube only provides H.264 MP4 up to 1080p, so ${resolution === '2160' ? '4K' : '1440p'} uses VP9 or AV1 (remuxed into MP4). Older Plex clients without native VP9/AV1 decode (Apple TV HD, iOS, older Rokus) may transcode.`}
                     </Typography>
                   </Alert>
                 )}

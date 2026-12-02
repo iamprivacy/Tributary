@@ -175,11 +175,20 @@ describe('DownloadSettingsDialog', () => {
     });
 
     test('explains YouTube quality under the resolution field', () => {
-      render(<DownloadSettingsDialog {...defaultProps} />);
+      render(<DownloadSettingsDialog {...defaultProps} siteLabels={['YouTube']} />);
 
       fireEvent.click(screen.getByRole('checkbox', { name: /Use custom settings/i }));
 
       expect(screen.getByText(/YouTube will provide the best available quality/i)).toBeInTheDocument();
+    });
+
+    test('names the videos\' site, or each site for a mix', () => {
+      const { rerender } = render(<DownloadSettingsDialog {...defaultProps} siteLabels={['Rumble', 'Rumble']} />);
+      fireEvent.click(screen.getByRole('checkbox', { name: /Use custom settings/i }));
+      expect(screen.getByText(/Rumble will provide the best available quality/i)).toBeInTheDocument();
+
+      rerender(<DownloadSettingsDialog {...defaultProps} siteLabels={['Rumble', 'YouTube']} />);
+      expect(screen.getByText(/Each site will provide the best available quality/i)).toBeInTheDocument();
     });
 
     test('renders audio format options above the dialog when custom settings are enabled', async () => {

@@ -165,7 +165,7 @@ describe('ChangelogPage', () => {
     render(<ChangelogPage />);
 
     const githubLink = screen.getByRole('link', { name: /github\.com/i });
-    expect(githubLink).toHaveAttribute('href', 'https://github.com/DialmasterOrg/Youtarr/blob/main/CHANGELOG.md');
+    expect(githubLink).toHaveAttribute('href', 'https://github.com/iamprivacy/tributary/blob/main/CHANGELOG.md');
     expect(githubLink).toHaveAttribute('target', '_blank');
     expect(githubLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
@@ -198,7 +198,7 @@ describe('ChangelogPage', () => {
       render(<ChangelogPage updateAvailable serverVersion="v1.71.0" />);
 
       const banner = screen.getByTestId('changelog-update-available');
-      expect(banner).toHaveTextContent('You are running an older version of Youtarr.');
+      expect(banner).toHaveTextContent('You are running an older version of Tributary.');
       expect(banner).toHaveTextContent('v1.71.0');
       expect(banner).toHaveTextContent('Pull the latest image to update.');
     });
@@ -207,7 +207,7 @@ describe('ChangelogPage', () => {
       render(<ChangelogPage updateAvailable />);
 
       const banner = screen.getByTestId('changelog-update-available');
-      expect(banner).toHaveTextContent('You are running an older version of Youtarr.');
+      expect(banner).toHaveTextContent('You are running an older version of Tributary.');
       expect(banner).toHaveTextContent('Pull the latest image to update.');
     });
 

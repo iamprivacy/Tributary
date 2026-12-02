@@ -13,7 +13,7 @@ import {
 } from '../../../../lib/icons';
 import { isRemovedStatus } from '../../../../utils/videoStatus';
 import { VideoModalData } from '../types';
-import { youtubeVideoUrl } from '../../../../utils/youtubeUrls';
+import { videoPageLink } from '../videoPageLink'; // Tributary
 
 export interface MembersAccessCheckControl {
   onCheck: () => void;
@@ -114,7 +114,7 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
     }
   }, []);
 
-  const youtubeUrl = youtubeVideoUrl(video.youtubeId);
+  const { href: youtubeUrl, label: openInLabel } = videoPageLink(video);
   const isPlaying = canStream && playbackStarted && streamUrl && !streamError;
   const isPlayingVideo = isPlaying && playbackType === 'video';
   const isPlayingAudio = isPlaying && playbackType === 'audio';
@@ -234,7 +234,7 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
                 variant="body2"
                 style={{ color: 'var(--video-modal-link-color, hsl(var(--primary)))' }}
               >
-                Open in YouTube
+                {openInLabel}
               </Link>
             </>
           ) : canStream ? (

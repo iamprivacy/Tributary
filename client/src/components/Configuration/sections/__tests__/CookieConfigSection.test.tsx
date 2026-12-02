@@ -252,6 +252,6 @@ describe('CookieConfigSection', () => {
     expect(help).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('YOUTARR_COOKIES_FILE=/app/config/cookies.external.txt')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Setup guide and other mount locations/ })).toHaveAttribute('href',
-      'https://github.com/DialmasterOrg/Youtarr/blob/dev/docs/CONFIG.md#external-cookie-file');
+      'https://github.com/iamprivacy/tributary/blob/main/docs/CONFIG.md#external-cookie-file');
   });
 });

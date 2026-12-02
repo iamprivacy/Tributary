@@ -38,7 +38,7 @@ describe('CreatedKeyDialog', () => {
   test('shows the draggable bookmarklet for a bookmarklet key', () => {
     renderDialog();
 
-    expect(screen.getByText(/Send to Youtarr/)).toHaveAttribute('href', generateBookmarklet(createdKey.key));
+    expect(screen.getByText(/Send to Tributary/)).toHaveAttribute('href', generateBookmarklet(createdKey.key));
   });
 
   test('shows phone shortcut details for a bookmarklet key', () => {
@@ -50,7 +50,7 @@ describe('CreatedKeyDialog', () => {
   test('points an external key at the versioned API instead of the bookmarklet', () => {
     renderDialog({ role: 'view' });
 
-    expect(screen.queryByText(/Send to Youtarr/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Send to Tributary/)).not.toBeInTheDocument();
   });
 
   test('copies the bookmarklet code', async () => {
@@ -61,12 +61,12 @@ describe('CreatedKeyDialog', () => {
     expect(onCopy).toHaveBeenCalledWith(generateBookmarklet(createdKey.key), 'Bookmarklet');
   });
 
-  test('copies the Youtarr address a dashboard asks for', async () => {
+  test('copies the Tributary address a dashboard asks for', async () => {
     const { onCopy } = renderDialog({ role: 'status_read' });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Copy Youtarr address' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Copy Tributary address' }));
 
-    expect(onCopy).toHaveBeenCalledWith(window.location.origin, 'Youtarr address');
+    expect(onCopy).toHaveBeenCalledWith(window.location.origin, 'Tributary address');
   });
 
   test('names the supported dashboards for a status key', () => {
@@ -80,14 +80,14 @@ describe('CreatedKeyDialog', () => {
 
     expect(screen.getByRole('link', { name: 'Dashboard setup guide' })).toHaveAttribute(
       'href',
-      'https://dialmasterorg.github.io/Youtarr/docs/api-integration/#dashboards'
+      'https://github.com/iamprivacy/tributary/blob/main/docs/API_INTEGRATION.md#dashboards'
     );
   });
 
-  test('labels the Youtarr address for a status key', () => {
+  test('labels the Tributary address for a status key', () => {
     renderDialog({ role: 'status_read' });
 
-    expect(screen.getByText('Your Youtarr address')).toBeInTheDocument();
+    expect(screen.getByText('Your Tributary address')).toBeInTheDocument();
   });
 
   test('warns that a localhost address will not work from another machine', () => {
@@ -96,14 +96,14 @@ describe('CreatedKeyDialog', () => {
     expect(screen.getByText(/only works for a dashboard running on this machine/)).toBeInTheDocument();
   });
 
-  test('drops the localhost warning when Youtarr is opened by a network address', () => {
+  test('drops the localhost warning when Tributary is opened by a network address', () => {
     setMockLocation('http://192.168.1.20:3087/');
     renderDialog({ role: 'status_read' });
 
     expect(screen.queryByText(/only works for a dashboard running on this machine/)).not.toBeInTheDocument();
   });
 
-  test('keeps the status endpoint for tools without a Youtarr integration', () => {
+  test('keeps the status endpoint for tools without a Tributary integration', () => {
     renderDialog({ role: 'status_read' });
 
     expect(screen.getByText(/\/api\/status\/summary/)).toBeInTheDocument();

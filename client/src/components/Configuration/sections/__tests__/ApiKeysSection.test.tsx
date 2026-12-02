@@ -178,7 +178,7 @@ describe('ApiKeysSection', () => {
     renderWithProviders(<ApiKeysSection {...props()} />);
 
     const externalHeading = await screen.findByText('External access keys');
-    const bookmarkletHeading = screen.getByText('Get the "Send to Youtarr" button');
+    const bookmarkletHeading = screen.getByText('Get the "Send to Tributary" button');
     expect(bookmarkletHeading.compareDocumentPosition(externalHeading) &
       Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -195,10 +195,10 @@ describe('ApiKeysSection', () => {
     expect(await screen.findByText(/give it a name like "Laptop browser", and click/i)).toBeInTheDocument();
   });
 
-  test('explains how to show Youtarr on a dashboard', async () => {
+  test('explains how to show Tributary on a dashboard', async () => {
     renderWithProviders(<ApiKeysSection {...props()} />);
 
-    expect(await screen.findByText('Show Youtarr on a dashboard')).toBeInTheDocument();
+    expect(await screen.findByText('Show Tributary on a dashboard')).toBeInTheDocument();
   });
 
   test('links the dashboard steps to the setup guide', async () => {
@@ -206,11 +206,11 @@ describe('ApiKeysSection', () => {
 
     expect(await screen.findByRole('link', { name: 'Dashboard setup guide' })).toHaveAttribute(
       'href',
-      'https://dialmasterorg.github.io/Youtarr/docs/api-integration/#dashboards'
+      'https://github.com/iamprivacy/tributary/blob/main/docs/API_INTEGRATION.md#dashboards'
     );
   });
 
-  test('warns that the Send to Youtarr button is only shown once', async () => {
+  test('warns that the Send to Tributary button is only shown once', async () => {
     renderWithProviders(<ApiKeysSection {...props()} />);
 
     expect(await screen.findByText(/The button is only shown once/i)).toBeInTheDocument();
@@ -393,7 +393,7 @@ describe('ApiKeysSection', () => {
     renderWithProviders(<ApiKeysSection {...props()} />);
 
     expect(await screen.findByText('No external access keys yet.')).toBeInTheDocument();
-    expect(screen.getByText('No API keys yet. Create one to get your Send to Youtarr button.')).toBeInTheDocument();
+    expect(screen.getByText('No API keys yet. Create one to get your Send to Tributary button.')).toBeInTheDocument();
   });
 
   test('shows auto-approve only after its permission is enabled', async () => {
@@ -552,13 +552,13 @@ describe('ApiKeysSection', () => {
     return screen.findByRole('dialog', { name: /API Key Created/i });
   };
 
-  test('create dialog says the Send to Youtarr button comes next', async () => {
+  test('create dialog says the Send to Tributary button comes next', async () => {
     const user = userEvent.setup();
     renderWithProviders(<ApiKeysSection {...props()} />);
 
     await user.click(await screen.findByRole('button', { name: 'Create Key' }));
 
-    expect(screen.getByText(/Next you'll get your key, the Send to Youtarr button/i)).toBeInTheDocument();
+    expect(screen.getByText(/Next you'll get your key, the Send to Tributary button/i)).toBeInTheDocument();
   });
 
   test('create dialog for a bookmarklet key has no external policy', async () => {
@@ -591,7 +591,7 @@ describe('ApiKeysSection', () => {
     const call = mockFetch.mock.calls.find(([url, init]) => url === '/api/keys' && init?.method === 'POST');
     expect(JSON.parse(call?.[1]?.body as string)).toEqual({ name: 'Dashboard', role: 'status_read' });
     expect(within(dialog).getByText(/\/api\/status\/summary/)).toBeInTheDocument();
-    expect(within(dialog).queryByText(/Send to Youtarr/i)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Send to Tributary/i)).not.toBeInTheDocument();
   });
 
   test('goes back to a download key when the create dialog is cancelled', async () => {
@@ -606,10 +606,10 @@ describe('ApiKeysSection', () => {
     expect(await screen.findByRole('checkbox', { name: /Read-only status key/i })).not.toBeChecked();
   });
 
-  test('shows the draggable Send to Youtarr button after creating a bookmarklet key', async () => {
+  test('shows the draggable Send to Tributary button after creating a bookmarklet key', async () => {
     const dialog = await createBookmarkletKey();
 
-    expect(within(dialog).getByText(/Send to Youtarr/i)).toHaveAttribute('href', expect.stringMatching(/^javascript:/));
+    expect(within(dialog).getByText(/Send to Tributary/i)).toHaveAttribute('href', expect.stringMatching(/^javascript:/));
   });
 
   test('shows the phone shortcut details after creating a bookmarklet key', async () => {

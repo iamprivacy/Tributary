@@ -11,12 +11,12 @@ const setup = (overrides: Partial<React.ComponentProps<typeof ArrBridgeSubtitles
 const note = () => within(screen.getByRole('group', { name: 'Subtitles' }));
 
 describe('ArrBridgeSubtitlesNote', () => {
-  describe('with subtitles on in Youtarr', () => {
+  describe('with subtitles on in Tributary', () => {
     test('says which languages are downloaded and that a grab hands over the files a video has', () => {
       setup({ subtitleLanguage: 'en,es' });
 
       expect(
-        note().getByText(/Youtarr downloads subtitles \(en, es\) with each video, and a grab hands over the subtitle files a video has/)
+        note().getByText(/Tributary downloads subtitles \(en, es\) with each video, and a grab hands over the subtitle files a video has/)
       ).toBeInTheDocument();
     });
 
@@ -41,16 +41,16 @@ describe('ArrBridgeSubtitlesNote', () => {
     ])('names English when the saved language list is %s', (_name, subtitleLanguage) => {
       setup({ subtitleLanguage });
 
-      expect(note().getByText(/Youtarr downloads subtitles \(en\) with each video/)).toBeInTheDocument();
+      expect(note().getByText(/Tributary downloads subtitles \(en\) with each video/)).toBeInTheDocument();
     });
   });
 
-  describe('with subtitles off in Youtarr', () => {
+  describe('with subtitles off in Tributary', () => {
     test('says a video downloaded now has none, and a library video keeps the ones it has', () => {
       setup({ subtitlesEnabled: false });
 
       expect(
-        note().getByText(/Subtitles are off in Youtarr, so a video downloaded now has none to hand over/)
+        note().getByText(/Subtitles are off in Tributary, so a video downloaded now has none to hand over/)
       ).toBeInTheDocument();
       expect(note().getByText(/one already in your library keeps the subtitles it has/)).toBeInTheDocument();
     });
@@ -64,7 +64,7 @@ describe('ArrBridgeSubtitlesNote', () => {
     test('renders with a saved null language list', () => {
       setup({ subtitlesEnabled: false, subtitleLanguage: null });
 
-      expect(note().getByText(/Subtitles are off in Youtarr/)).toBeInTheDocument();
+      expect(note().getByText(/Subtitles are off in Tributary/)).toBeInTheDocument();
     });
 
     test('still names the setting Sonarr and Radarr need', () => {
@@ -79,7 +79,7 @@ describe('ArrBridgeSubtitlesNote', () => {
     setup({ subtitlesEnabled });
 
     expect(note().getByRole('link', { name: 'More about subtitles' })).toHaveAttribute(
-      'href', 'https://dialmasterorg.github.io/Youtarr/docs/sonarr-radarr/#subtitles'
+      'href', 'https://github.com/iamprivacy/tributary/blob/main/docs/SONARR_RADARR.md#subtitles'
     );
   });
 });

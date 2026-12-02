@@ -26,7 +26,7 @@ const setup = (overrides: Partial<React.ComponentProps<typeof ArrBridgeSetupValu
   return props;
 };
 
-const IN_DOCKER = 'In Docker, on the same network as Youtarr';
+const IN_DOCKER = 'In Docker, on the same network as Tributary';
 const ELSEWHERE = 'Somewhere else';
 const chooseElsewhere = () => fireEvent.click(screen.getByRole('radio', { name: ELSEWHERE }));
 
@@ -36,7 +36,7 @@ describe('ArrBridgeSetupValues', () => {
   });
 
   describe('where Sonarr and Radarr run', () => {
-    test('starts with Docker on Youtarr\'s network, where the address is the container\'s name and port', () => {
+    test('starts with Docker on Tributary\'s network, where the address is the container\'s name and port', () => {
       setup();
 
       expect(screen.getByRole('radio', { name: IN_DOCKER })).toBeChecked();
@@ -44,7 +44,7 @@ describe('ArrBridgeSetupValues', () => {
       expect(sonarr.getByText('http://youtarr:3011/arr/newznab')).toBeInTheDocument();
       expect(sonarr.getByText('youtarr')).toBeInTheDocument();
       expect(sonarr.getByText('3011')).toBeInTheDocument();
-      expect(screen.getByText(/is the name of Youtarr's container/)).toBeInTheDocument();
+      expect(screen.getByText(/is the name of Tributary's container/)).toBeInTheDocument();
     });
 
     test('somewhere else uses the address this page is open at', () => {
@@ -76,7 +76,7 @@ describe('ArrBridgeSetupValues', () => {
     setup({ resolution: 720 });
 
     expect(
-      screen.getByText(/must allow WEBDL at the resolution a video really has, because Youtarr labels each release with it\. The highest label is currently 720p: it follows/)
+      screen.getByText(/must allow WEBDL at the resolution a video really has, because Tributary labels each release with it\. The highest label is currently 720p: it follows/)
     ).toBeInTheDocument();
     expect(screen.getByText(/press Test on both/)).toBeInTheDocument();
   });
@@ -196,7 +196,7 @@ describe('ArrBridgeSetupValues', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText('/arr/')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Read more' })).toHaveAttribute(
-      'href', 'https://dialmasterorg.github.io/Youtarr/docs/sonarr-radarr/'
+      'href', 'https://github.com/iamprivacy/tributary/blob/main/docs/SONARR_RADARR.md'
     );
   });
 });

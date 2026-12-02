@@ -14,7 +14,7 @@ import ReactMarkdown from 'react-markdown';
 import { useChangelog } from '../hooks/useChangelog';
 
 const CHANGELOG_GITHUB_URL =
-  'https://github.com/DialmasterOrg/Youtarr/blob/main/CHANGELOG.md';
+  'https://github.com/iamprivacy/tributary/blob/main/CHANGELOG.md';
 
 interface ChangelogPageProps {
   updateAvailable?: boolean;
@@ -35,7 +35,7 @@ function ChangelogPage({ updateAvailable = false, serverVersion }: ChangelogPage
           data-testid="changelog-update-available"
         >
           <Typography variant="body2">
-            You are running an older version of Youtarr.
+            You are running an older version of Tributary.
             {serverVersion ? (
               <>
                 {' '}

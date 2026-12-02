@@ -3,8 +3,7 @@ import { expect, userEvent, within, waitFor } from 'storybook/test';
 import { http, HttpResponse } from 'msw';
 import ChangelogPage from '../ChangelogPage';
 
-const CHANGELOG_RAW_URL =
-  'https://raw.githubusercontent.com/DialmasterOrg/Youtarr/main/CHANGELOG.md';
+const CHANGELOG_RAW_URL = '/api/changelog';
 
 const meta: Meta<typeof ChangelogPage> = {
   title: 'Pages/ChangelogPage',

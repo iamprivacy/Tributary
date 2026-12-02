@@ -8,7 +8,7 @@ import SupportPromptDialog, {
   PREVIEW_QUERY_PARAM,
   PREVIEW_QUERY_VALUE,
 } from '../SupportPromptDialog';
-import { GITHUB_SPONSORS_URL, PATREON_URL } from '../../shared/SupportLinkButtons';
+import { BUY_ME_A_COFFEE_URL } from '../../shared/SupportLinkButtons';
 
 jest.mock('axios', () => ({
   get: jest.fn(),
@@ -18,7 +18,7 @@ jest.mock('axios', () => ({
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 const AUTH_HEADERS = { headers: { 'x-access-token': 'test-token' } };
-const DIALOG_NAME = /enjoying youtarr/i;
+const DIALOG_NAME = /enjoying tributary/i;
 
 function renderDialog(token: string | null = 'test-token') {
   return render(
@@ -51,14 +51,14 @@ describe('SupportPromptDialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  test('shows the prompt with both donation links when the server says to', async () => {
+  test('shows the prompt with only the Buy Me a Coffee link when the server says to', async () => {
     mockedAxios.get.mockResolvedValue({ data: { show: true } });
     renderDialog();
 
     expect(await screen.findByRole('dialog', { name: DIALOG_NAME })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /github sponsors/i })).toHaveAttribute('href', GITHUB_SPONSORS_URL);
-    expect(screen.getByRole('link', { name: /patreon/i })).toHaveAttribute('href', PATREON_URL);
-    expect(screen.getByText(/only time youtarr will ask/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /buy me a coffee/i })).toHaveAttribute('href', BUY_ME_A_COFFEE_URL);
+    expect(screen.queryByRole('link', { name: /github sponsors|patreon/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/only time tributary will ask/i)).toBeInTheDocument();
   });
 
   test('records the prompt as shown as soon as it is displayed', async () => {
@@ -99,7 +99,7 @@ describe('SupportPromptDialog', () => {
     renderDialog();
     await screen.findByRole('dialog', { name: DIALOG_NAME });
 
-    await user.click(screen.getByRole('link', { name: /patreon/i }));
+    await user.click(screen.getByRole('link', { name: /buy me a coffee/i }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });

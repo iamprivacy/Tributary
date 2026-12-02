@@ -3,11 +3,11 @@ import { screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { renderWithProviders } from '../../../test-utils';
 import { AboutSection } from '../AboutSection';
-import { GITHUB_SPONSORS_URL, PATREON_URL } from '../../shared/SupportLinkButtons';
+import { BUY_ME_A_COFFEE_URL, GITHUB_SPONSORS_URL, PATREON_URL } from '../../shared/SupportLinkButtons';
 import packageJson from '../../../../package.json';
 
 describe('AboutSection', () => {
-  test('shows the running Youtarr version', () => {
+  test('shows the running Tributary version', () => {
     renderWithProviders(<AboutSection />);
 
     expect(screen.getByText(`Version v${packageJson.version}`)).toBeInTheDocument();
@@ -16,7 +16,7 @@ describe('AboutSection', () => {
   test('tells the origin story of the project', () => {
     renderWithProviders(<AboutSection />);
 
-    expect(screen.getByRole('heading', { name: 'How Youtarr started' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'How Tributary started' })).toBeInTheDocument();
     expect(screen.getByText(/shell scripts wrapped around yt-dlp/i)).toBeInTheDocument();
     expect(screen.getByText(/published it on GitHub/i)).toBeInTheDocument();
   });
@@ -26,11 +26,11 @@ describe('AboutSection', () => {
 
     expect(screen.getByRole('link', { name: 'Documentation' })).toHaveAttribute(
       'href',
-      'https://dialmasterorg.github.io/Youtarr/'
+      'https://github.com/iamprivacy/tributary/tree/main/docs'
     );
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
       'href',
-      'https://github.com/DialmasterOrg/Youtarr'
+      'https://github.com/iamprivacy/tributary'
     );
     expect(screen.getByRole('link', { name: 'Discord' })).toHaveAttribute(
       'href',
@@ -44,10 +44,11 @@ describe('AboutSection', () => {
     expect(screen.getByRole('link', { name: 'Changelog' })).toHaveAttribute('href', '/changelog');
   });
 
-  test('offers both donation links', () => {
+  test('offers the Buy Me a Coffee link and both Youtarr links', () => {
     renderWithProviders(<AboutSection />);
 
-    expect(screen.getByRole('heading', { name: 'Support Youtarr' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Support Tributary' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /buy me a coffee/i })).toHaveAttribute('href', BUY_ME_A_COFFEE_URL);
     expect(screen.getByRole('link', { name: /github sponsors/i })).toHaveAttribute('href', GITHUB_SPONSORS_URL);
     expect(screen.getByRole('link', { name: /patreon/i })).toHaveAttribute('href', PATREON_URL);
   });

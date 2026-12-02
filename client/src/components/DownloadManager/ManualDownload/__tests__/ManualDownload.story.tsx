@@ -48,7 +48,7 @@ export const AddToQueue: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
 
-    const input = await body.findByPlaceholderText('Paste YouTube video URL here...');
+    const input = await body.findByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await userEvent.type(input, 'https://youtube.com/watch?v=test123');
 
     const addIcon = await body.findByTestId('AddIcon');

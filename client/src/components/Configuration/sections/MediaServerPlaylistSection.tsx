@@ -214,10 +214,10 @@ export const MediaServerPlaylistSection: React.FC<MediaServerPlaylistSectionProp
     !hasCredentials && !manualEntry
       ? `Enter the ${label} URL and API key above, then open this dropdown to load users.`
       : userId
-      ? `Account that will own Youtarr-managed playlists. ID: ${truncateId(userId)}`
+      ? `Account that will own Tributary-managed playlists. ID: ${truncateId(userId)}`
       : manualEntry
       ? `The user's internal ID from ${label}, not the username.`
-      : 'Account that will own Youtarr-managed playlists.';
+      : 'Account that will own Tributary-managed playlists.';
 
   const chipLabel = !enabled
     ? 'Disabled'
@@ -244,8 +244,8 @@ export const MediaServerPlaylistSection: React.FC<MediaServerPlaylistSectionProp
       <Alert severity="info" className="mb-4">
         <AlertTitle>Optional connection</AlertTitle>
         <Typography variant="body2">
-          Connecting {label} lets Youtarr refresh your {label} libraries after each download, show
-          Youtarr-managed YouTube playlists as native playlists in {label}, and sync Watch Status.
+          Connecting {label} lets Tributary refresh your {label} libraries after each download, show
+          Tributary-managed YouTube playlists as native playlists in {label}, and sync Watch Status.
           All downloads still work without this connection.
         </Typography>
       </Alert>
@@ -311,7 +311,7 @@ export const MediaServerPlaylistSection: React.FC<MediaServerPlaylistSectionProp
           <Box className="mb-1.5 flex items-center gap-1">
             <InputLabel id={userLabelId}>{label} User</InputLabel>
             <Tooltip
-              title={`Youtarr creates and updates playlists owned by this ${label} account. Open the dropdown to load the accounts on your server, then pick one.`}
+              title={`Tributary creates and updates playlists owned by this ${label} account. Open the dropdown to load the accounts on your server, then pick one.`}
             >
               <IconButton
                 aria-label={`About the ${label} user setting`}
@@ -396,7 +396,7 @@ export const MediaServerPlaylistSection: React.FC<MediaServerPlaylistSectionProp
             placeholder="comma,separated,library,ids"
             value={libraryIds.join(', ')}
             onChange={handleLibraryIdsChange}
-            helperText={`Optional. ${label} library IDs that contain your Youtarr videos, so only those libraries are refreshed after a download. Leave blank to refresh every library.`}
+            helperText={`Optional. ${label} library IDs that contain your Tributary videos, so only those libraries are refreshed after a download. Leave blank to refresh every library.`}
           />
         </Grid>
 

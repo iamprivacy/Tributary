@@ -58,4 +58,8 @@ describe('describeTabStats', () => {
   test('says when the total has not been looked up', () => {
     expect(describeTabStats(stats({ total: null, percent: null }))).toBe('Not counted on YouTube yet.');
   });
+
+  test('names the platform of a channel that never gets a count', () => {
+    expect(describeTabStats(stats({ total: null, percent: null }), 'rumble')).toBe("Rumble doesn't publish a video count.");
+  });
 });

@@ -1,4 +1,5 @@
 import { TabDownloadStats } from '../types/Channel';
+import { platformLabel } from '../platforms'; // Tributary
 
 export const PUBLIC_ONLY_NOTE =
   'Public videos only (members-only excluded). Upcoming, live, and region-blocked videos ' +
@@ -18,7 +19,12 @@ export function describeTabCounts(stats: TabDownloadStats): string {
   return parts.join(', ');
 }
 
-export function describeTabStats(stats: TabDownloadStats): string {
-  if (stats.total === null) return 'Not counted on YouTube yet.';
+// platform: the channel's (Channel.platform); only YouTube tabs are counted
+export function describeTabStats(stats: TabDownloadStats, platform?: string | null): string {
+  if (stats.total === null) {
+    return platform && platform !== 'youtube'
+      ? `${platformLabel(platform)} doesn't publish a video count.`
+      : 'Not counted on YouTube yet.';
+  }
   return `${describeTabCounts(stats)}. ${PUBLIC_ONLY_NOTE}`;
 }

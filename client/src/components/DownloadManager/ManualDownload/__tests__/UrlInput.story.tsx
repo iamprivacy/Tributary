@@ -17,7 +17,7 @@ type Story = StoryObj<typeof UrlInput>;
 export const SubmitWithEnter: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    const input = canvas.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = canvas.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await userEvent.type(input, 'https://youtube.com/watch?v=abc123');
     await userEvent.keyboard('{Enter}');
 

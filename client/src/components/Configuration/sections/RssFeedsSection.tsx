@@ -30,7 +30,7 @@ const MEDIA_TYPE_OPTIONS = [
   { value: 'short', label: 'Shorts' },
   { value: 'livestream', label: 'Livestreams' },
 ];
-const DOCS_URL = 'https://dialmasterorg.github.io/Youtarr/docs/usage-guide/#rss-feeds';
+const DOCS_URL = 'https://github.com/iamprivacy/tributary/blob/main/docs/USAGE_GUIDE.md#rss-feeds';
 
 type LinkTarget = 'youtube' | 'youtarr' | 'custom';
 
@@ -115,7 +115,7 @@ export const RssFeedsSection: React.FC<RssFeedsSectionProps> = ({
   return (
     <ConfigurationCard
       title="Download Feed"
-      subtitle="A private RSS feed of the videos Youtarr has downloaded, newest first. Add it to an RSS reader to see new videos without notifications."
+      subtitle="A private RSS feed of the videos Tributary has downloaded, newest first. Add it to an RSS reader to see new videos without notifications."
     >
       <FormControlLabel
         control={
@@ -209,7 +209,7 @@ export const RssFeedsSection: React.FC<RssFeedsSectionProps> = ({
                 onChange={handleLinkTargetChange}
               >
                 <MenuItem value="youtube">YouTube</MenuItem>
-                <MenuItem value="youtarr">This Youtarr</MenuItem>
+                <MenuItem value="youtarr">This Tributary</MenuItem>
                 <MenuItem value="custom">A custom link</MenuItem>
               </Select>
             </FormControl>

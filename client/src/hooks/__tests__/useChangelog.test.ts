@@ -17,6 +17,7 @@ describe('useChangelog', () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     jest.spyOn(console, 'error').mockImplementation(() => {});
+    localStorage.setItem('authToken', 'tok');
     // Each test starts 1 hour after the previous one to ensure cache expiration
     testCounter++;
     jest.setSystemTime(new Date(2024, 0, 1, testCounter, 0, 0));
@@ -44,9 +45,9 @@ describe('useChangelog', () => {
 
     expect(result.current.content).toBe(mockChangelogContent);
     expect(result.current.error).toBeNull();
-    expect(mockFetch).toHaveBeenCalledWith(
-      'https://raw.githubusercontent.com/DialmasterOrg/Youtarr/main/CHANGELOG.md'
-    );
+    expect(mockFetch).toHaveBeenCalledWith('/api/changelog', {
+      headers: { 'x-access-token': 'tok' },
+    });
   });
 
   test('handles fetch errors', async () => {

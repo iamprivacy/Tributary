@@ -528,6 +528,7 @@ function PlaylistPage({ token }: PlaylistPageProps) {
       )}
 
       <DownloadSettingsDialog
+        siteLabels={['YouTube']}
         open={downloadDialogOpen}
         onClose={() => setDownloadDialogOpen(false)}
         onConfirm={handleConfirmDownload}

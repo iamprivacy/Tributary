@@ -2442,8 +2442,15 @@ describe('server routes - storage', () => {
 });
 
 describe('server routes - version', () => {
-  test('GET /getCurrentReleaseVersion returns Docker Hub version', async () => {
+  test('GET /getCurrentReleaseVersion returns the newer Tributary release from GitHub', async () => {
     const { app } = await createServerModule();
+    const latestRelease = require('../modules/release/latestRelease');
+    latestRelease._reset();
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ tag_name: 'v99.0.0', html_url: 'https://github.com/iamprivacy/tributary/releases/tag/v99.0.0' }),
+    });
 
     const handlers = findRouteHandlers(app, 'get', '/getCurrentReleaseVersion');
     const versionHandler = handlers[handlers.length - 1];
@@ -2452,9 +2459,15 @@ describe('server routes - version', () => {
     const res = createMockResponse();
 
     await versionHandler(req, res);
+    fetchSpy.mockRestore();
+    latestRelease._reset();
 
     expect(res.statusCode).toBe(200);
-    expect(res.body).toEqual({ version: 'v1.0.0', ytDlpVersion: '2025.09.23' });
+    expect(res.body).toEqual({
+      version: 'v99.0.0',
+      releaseUrl: 'https://github.com/iamprivacy/tributary/releases/tag/v99.0.0',
+      ytDlpVersion: '2025.09.23',
+    });
   });
 
   test('GET /getCurrentReleaseVersion reuses cached yt-dlp version', async () => {
@@ -2473,17 +2486,11 @@ describe('server routes - version', () => {
     expect(childProcessMock.execSync).toHaveBeenCalledTimes(1);
   });
 
-  test('GET /getCurrentReleaseVersion handles error', async () => {
-    const { app, httpsMock } = await createServerModule();
-    httpsMock.get.mockImplementationOnce(() => {
-      return {
-        on: jest.fn((event, handler) => {
-          if (event === 'error') {
-            handler(new Error('Network error'));
-          }
-        })
-      };
-    });
+  test('GET /getCurrentReleaseVersion shows no version when GitHub cannot be reached', async () => {
+    const { app } = await createServerModule();
+    const latestRelease = require('../modules/release/latestRelease');
+    latestRelease._reset();
+    const fetchSpy = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('Network error'));
 
     const handlers = findRouteHandlers(app, 'get', '/getCurrentReleaseVersion');
     const versionHandler = handlers[handlers.length - 1];
@@ -2492,44 +2499,11 @@ describe('server routes - version', () => {
     const res = createMockResponse();
 
     await versionHandler(req, res);
-
-    expect(res.statusCode).toBe(500);
-    expect(res.body.error).toBeDefined();
-  });
-
-  test('GET /getCurrentReleaseVersion filters out dev tags', async () => {
-    const { app, httpsMock } = await createServerModule();
-
-    // Mock response with dev tags that should be filtered out
-    httpsMock.get.mockImplementationOnce((url, callback) => {
-      const mockResp = {
-        statusCode: 200,
-        on: jest.fn((event, handler) => {
-          if (event === 'data') {
-            // dev-latest and dev-rc tags should be filtered, leaving only stable version tags
-            handler('{"results":[{"name":"dev-latest"},{"name":"dev-rc.abc1234"},{"name":"v1.2.0"},{"name":"v1.1.0"},{"name":"latest"}]}');
-          } else if (event === 'end') {
-            handler();
-          }
-        })
-      };
-      callback(mockResp);
-      return { on: jest.fn() };
-    });
-
-    const handlers = findRouteHandlers(app, 'get', '/getCurrentReleaseVersion');
-    const versionHandler = handlers[handlers.length - 1];
-
-    const req = createMockRequest({});
-    const res = createMockResponse();
-
-    await versionHandler(req, res);
+    fetchSpy.mockRestore();
+    latestRelease._reset();
 
     expect(res.statusCode).toBe(200);
-    // Should not return dev tags - version should not start with 'dev'
-    expect(res.body.version).not.toMatch(/^dev/);
-    // Should not return 'latest' tag
-    expect(res.body.version).not.toBe('latest');
+    expect(res.body).toEqual({ version: null, ytDlpVersion: '2025.09.23' });
   });
 });
 

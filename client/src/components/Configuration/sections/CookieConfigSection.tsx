@@ -38,7 +38,7 @@ const ExternalFileSetupHelp: React.FC = () => (
       <ol className="list-decimal space-y-2 pl-5">
         <li>
           With the bundled Compose setup, have your script write a Netscape cookie file at{' '}
-          <code>config/cookies.external.txt</code> (up to 1 MB, readable by Youtarr).
+          <code>config/cookies.external.txt</code> (up to 1 MB, readable by Tributary).
         </li>
         <li>
           Add <code className="break-all">YOUTARR_COOKIES_FILE=/app/config/cookies.external.txt</code>{' '}
@@ -47,7 +47,7 @@ const ExternalFileSetupHelp: React.FC = () => (
         <li>Turn on Enable Cookies and save your configuration. No upload is needed.</li>
       </ol>
       <p>
-        New operations pick up updates automatically. Youtarr uses yt-dlp to check a private copy
+        New operations pick up updates automatically. Tributary uses yt-dlp to check a private copy
         and never modifies your source. Have your script write a temporary file and rename it over
         the source when complete.
       </p>
@@ -61,7 +61,7 @@ const ExternalFileSetupHelp: React.FC = () => (
         return to uploaded cookies.
       </p>
       <a
-        href="https://github.com/DialmasterOrg/Youtarr/blob/dev/docs/CONFIG.md#external-cookie-file"
+        href="https://github.com/iamprivacy/tributary/blob/main/docs/CONFIG.md#external-cookie-file"
         target="_blank"
         rel="noopener noreferrer"
         className="inline-block text-primary underline"
@@ -111,7 +111,7 @@ export const CookieConfigSection: React.FC<CookieConfigSectionProps> = ({
           Cookies let yt-dlp act as a signed-in YouTube account, which can get past
           "Sign in to confirm you're not a bot" checks. They also unlock members-only
           videos of channels that account is a member of: those download like any other,
-          and Youtarr remembers for 24 hours when the account is not a member, so
+          and Tributary remembers for 24 hours when the account is not a member, so
           automatic downloads skip those videos until then. Using cookies from your main
           account is at your own risk: YouTube can restrict or ban accounts used for
           automated downloads (see the{' '}

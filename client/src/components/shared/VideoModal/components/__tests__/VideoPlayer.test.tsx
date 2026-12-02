@@ -253,6 +253,19 @@ describe('VideoPlayer', () => {
     );
   });
 
+  test('stream error links another platform\'s video to its own page', async () => {
+    const user = userEvent.setup();
+    renderPlayer({ url: 'https://rumble.com/v6abc-test.html', platform: 'rumble' });
+
+    await user.click(screen.getByRole('button', { name: 'Play video' }));
+    fireEvent.error(screen.getByTestId('video-stream-element'));
+
+    expect(await screen.findByRole('link', { name: 'Open in Rumble' })).toHaveAttribute(
+      'href',
+      'https://rumble.com/v6abc-test.html'
+    );
+  });
+
   describe('MP3-only playback', () => {
     const mp3OnlyOverride: Partial<VideoModalData> = {
       filePath: null,

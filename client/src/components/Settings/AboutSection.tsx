@@ -1,12 +1,13 @@
 import React from 'react';
+import { supportedSitesText } from '../../platforms'; // Tributary
 import { Link as RouterLink } from 'react-router-dom';
 import { Typography } from '../ui';
 import { ConfigurationCard } from '../Configuration/common/ConfigurationCard';
-import { SupportLinkButtons } from '../shared/SupportLinkButtons';
+import { SupportLinkButtons, YoutarrCredit } from '../shared/SupportLinkButtons';
 import packageJson from '../../../package.json';
 
-const DOCS_URL = 'https://dialmasterorg.github.io/Youtarr/';
-const GITHUB_URL = 'https://github.com/DialmasterOrg/Youtarr';
+const DOCS_URL = 'https://github.com/iamprivacy/tributary/tree/main/docs';
+const GITHUB_URL = 'https://github.com/iamprivacy/tributary';
 const DISCORD_URL = 'https://discord.gg/68rvWnYMtD';
 
 const EXTERNAL_LINKS = [
@@ -20,10 +21,11 @@ const LINK_CLASS_NAME = 'text-primary underline';
 export function AboutSection() {
   return (
     <div className="flex flex-col">
-      <ConfigurationCard title="About Youtarr">
+      <ConfigurationCard title="About Tributary">
         <div className="flex flex-col gap-3">
           <Typography variant="body2">
-            Youtarr automatically downloads videos from the YouTube channels and playlists you follow, and
+            Tributary automatically downloads videos from the channels and playlists you follow on{' '}
+            {supportedSitesText()}, and
             organizes them for Plex, Jellyfin and Emby. It is free and open source.
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -48,15 +50,15 @@ export function AboutSection() {
         </div>
       </ConfigurationCard>
 
-      <ConfigurationCard title="How Youtarr started">
+      <ConfigurationCard title="How Tributary started">
         <div className="flex flex-col gap-3">
           <Typography variant="body2">
-            Youtarr started around 2021 as a parenting project: I didn't like what my kids were exposed to on
+            Tributary started around 2021 as a parenting project: I didn't like what my kids were exposed to on
             YouTube. The first version was nothing more than a handful of shell scripts wrapped around yt-dlp
             that automatically downloaded videos from a list of channels.
           </Typography>
           <Typography variant="body2">
-            Those scripts kept growing... They gained features, then a web UI, and by 2023 Youtarr had become
+            Those scripts kept growing... They gained features, then a web UI, and by 2023 Tributary had become
             something I thought other people might find useful too, so I published it on GitHub.
           </Typography>
           <Typography variant="body2">
@@ -69,13 +71,14 @@ export function AboutSection() {
         </div>
       </ConfigurationCard>
 
-      <ConfigurationCard title="Support Youtarr">
+      <ConfigurationCard title="Support Tributary">
         <div className="flex flex-col gap-3">
           <Typography variant="body2">
-            Youtarr is built and maintained in my spare time. If it is useful to you, please consider supporting
+            Tributary is built and maintained in my spare time. If it is useful to you, please consider supporting
             its development. Every contribution helps keep the project free and actively developed.
           </Typography>
           <SupportLinkButtons />
+          <YoutarrCredit />
         </div>
       </ConfigurationCard>
     </div>

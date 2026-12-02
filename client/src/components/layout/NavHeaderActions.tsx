@@ -6,7 +6,7 @@ import {
   Download as DownloadIcon,
   Heart as HeartIcon,
 } from '../../lib/icons';
-import { ABOUT_PAGE_PATH } from '../shared/SupportLinkButtons';
+import { BUY_ME_A_COFFEE_URL } from '../shared/SupportLinkButtons';
 import { ThemeLayoutPolicy } from '../../themes';
 import { StorageHeaderWidget } from './StorageHeaderWidget';
 import { DownloadActivityIndicator } from './DownloadActivityIndicator';
@@ -56,7 +56,7 @@ export const NavHeaderActions: React.FC<NavHeaderActionsProps> = ({
     const sections: string[] = [];
 
     if (hasAppUpdate && updateTooltip) {
-      sections.push(`Youtarr: ${updateTooltip}`);
+      sections.push(`Tributary: ${updateTooltip}`);
     }
 
     if (hasYtDlpUpdate && ytDlpUpdateTooltip) {
@@ -67,9 +67,9 @@ export const NavHeaderActions: React.FC<NavHeaderActionsProps> = ({
   }, [hasAppUpdate, hasYtDlpUpdate, updateTooltip, ytDlpUpdateTooltip]);
 
   const sharedUpdateAriaLabel = hasAppUpdate && hasYtDlpUpdate
-    ? 'Youtarr and yt-dlp updates available'
+    ? 'Tributary and yt-dlp updates available'
     : hasAppUpdate
-      ? 'Youtarr update available'
+      ? 'Tributary update available'
       : 'yt-dlp update available';
 
   const sharedUpdateIndicatorStyle: React.CSSProperties = useMemo(() => {
@@ -164,13 +164,16 @@ export const NavHeaderActions: React.FC<NavHeaderActionsProps> = ({
       {token && layoutPolicy.showStorageHeaderWidget && <StorageHeaderWidget token={token} />}
 
       {token && !isMobile && hasRoomForSupportHeart && (
-        <Tooltip title="About and support Youtarr" placement="bottom" arrow>
-          <IconButton
-            aria-label="About and support Youtarr"
-            onClick={() => navigate(ABOUT_PAGE_PATH)}
-            color="error"
-          >
-            <HeartIcon fill="currentColor" />
+        <Tooltip title="Buy Me a Coffee" placement="bottom" arrow>
+          <IconButton asChild color="error">
+            <a
+              href={BUY_ME_A_COFFEE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Buy Me a Coffee"
+            >
+              <HeartIcon fill="currentColor" />
+            </a>
           </IconButton>
         </Tooltip>
       )}

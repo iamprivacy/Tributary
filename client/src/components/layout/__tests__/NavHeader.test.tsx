@@ -41,7 +41,7 @@ const NAV_ITEMS = [
 type NavHeaderProps = React.ComponentProps<typeof NavHeader>;
 
 const BASE_PROPS: NavHeaderProps = {
-  appName: 'Youtarr',
+  appName: 'Tributary',
   layoutPolicy: resolveThemeLayoutPolicy(getThemeById('linear'), 'desktop'),
   navItems: NAV_ITEMS,
   token: 'test-token',
@@ -105,17 +105,17 @@ describe('NavHeader shared update indicator', () => {
     setMatchMedia();
   });
 
-  it('renders a single shared update indicator when both Youtarr and yt-dlp need updates', async () => {
+  it('renders a single shared update indicator when both Tributary and yt-dlp need updates', async () => {
     const user = userEvent.setup();
 
     renderHeader({
       updateAvailable: true,
-      updateTooltip: 'New version (v1.60.0) available! Please shut down and pull the latest image and files to update.',
+      updateTooltip: 'New version (v1.60.0) available! Pull the new image to update.',
       ytDlpUpdateAvailable: true,
       ytDlpUpdateTooltip: 'yt-dlp update available (2025.10.01). Go to Settings > YT-DLP to update.',
     });
 
-    const sharedIndicator = screen.getByRole('button', { name: /youtarr and yt-dlp updates available/i });
+    const sharedIndicator = screen.getByRole('button', { name: /tributary and yt-dlp updates available/i });
     expect(sharedIndicator).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /yt-dlp update available/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /new version available/i })).not.toBeInTheDocument();
@@ -123,7 +123,7 @@ describe('NavHeader shared update indicator', () => {
     await user.hover(sharedIndicator);
 
     const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip).toHaveTextContent(/Youtarr: New version \(v1.60.0\) available!/i);
+    expect(tooltip).toHaveTextContent(/Tributary: New version \(v1.60.0\) available!/i);
     expect(tooltip).toHaveTextContent(/yt-dlp: yt-dlp update available \(2025.10.01\)\./i);
   });
 
@@ -131,7 +131,7 @@ describe('NavHeader shared update indicator', () => {
     renderHeader({ layoutPolicy: resolveThemeLayoutPolicy(getThemeById('flat'), 'desktop') });
 
     const header = screen.getByRole('banner') as HTMLElement;
-    const titleLink = screen.getByRole('link', { name: /youtarr logo youtarr/i });
+    const titleLink = screen.getByRole('link', { name: /tributary logo tributary/i });
     expect(header.style.getPropertyValue('--layout-header-title-inset')).toBe('12px');
     expect(titleLink).toHaveStyle({ marginLeft: 'var(--layout-header-title-inset)' });
   });
@@ -193,7 +193,7 @@ describe('NavHeader shared update indicator', () => {
   });
 
   it('hides section icons in top-nav theme buttons when disabled', () => {
-    localStorage.setItem('uiSectionIconsVisible:linear', 'false');
+    localStorage.setItem('uiSectionIconsVisible:material', 'false');
 
     renderHeader();
 
@@ -266,17 +266,17 @@ describe('NavHeader shared update indicator', () => {
 
       renderHeader({ layoutPolicy: resolveThemeLayoutPolicy(getThemeById(themeId), 'desktop') });
 
-      expect(screen.getByRole('button', { name: /about and support youtarr/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /buy me a coffee/i })).toBeInTheDocument();
     }
   );
 
-  it('opens the About page from the support heart', async () => {
-    const user = userEvent.setup();
+  it('links the support heart to Buy Me a Coffee in a new tab', () => {
     renderHeader();
 
-    await user.click(screen.getByRole('button', { name: /about and support youtarr/i }));
-
-    expect(screen.getByTestId('current-path')).toHaveTextContent('/settings/about');
+    const link = screen.getByRole('link', { name: /buy me a coffee/i });
+    expect(link).toHaveAttribute('href', 'https://buymeacoffee.com/iamprivacy');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it.each(['playful', 'linear', 'flat'] as const)(
@@ -287,7 +287,7 @@ describe('NavHeader shared update indicator', () => {
 
       renderHeader({ layoutPolicy: resolveThemeLayoutPolicy(getThemeById(themeId), 'desktop') });
 
-      expect(screen.queryByRole('button', { name: /about and support youtarr/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /buy me a coffee/i })).not.toBeInTheDocument();
     }
   );
 
@@ -296,13 +296,13 @@ describe('NavHeader shared update indicator', () => {
 
     renderHeader({ layoutPolicy: resolveThemeLayoutPolicy(getThemeById('playful'), 'mobile') });
 
-    expect(screen.queryByRole('button', { name: /about and support youtarr/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /buy me a coffee/i })).not.toBeInTheDocument();
   });
 
   it('leaves the support heart out when signed out', () => {
     renderHeader({ token: null });
 
-    expect(screen.queryByRole('button', { name: /about and support youtarr/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /buy me a coffee/i })).not.toBeInTheDocument();
   });
 
   it('renders the download activity indicator in the playful mobile header', () => {
@@ -316,7 +316,7 @@ describe('NavHeader shared update indicator', () => {
   it('renders the header wordmark 30 percent larger across themes', () => {
     renderHeader({ layoutPolicy: resolveThemeLayoutPolicy(getThemeById('flat'), 'desktop') });
 
-    const wordmark = screen.getByRole('img', { name: 'Youtarr' });
+    const wordmark = screen.getByRole('img', { name: 'Tributary' });
 
     expect(wordmark).toHaveStyle({
       height: '40px',

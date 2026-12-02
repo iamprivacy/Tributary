@@ -250,6 +250,7 @@ export default function FindVideos({ token }: FindVideosProps) {
       )}
       <VideoListSelectionPill selection={selection} isMobile={isMobile} />
       <DownloadSettingsDialog
+        siteLabels={['YouTube']}
         open={download.dialogOpen}
         onClose={download.close}
         onConfirm={download.confirm}
