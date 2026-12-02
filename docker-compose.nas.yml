@@ -1,0 +1,123 @@
+# Tributary on a Synology NAS (Container Manager). Other hosts: docker-compose.yml
+# Two containers: Tributary and its database.
+#
+# Step-by-step guide: docs/synology.md
+#
+# Change the four lines marked CHANGE and leave the rest as it is.
+
+services:
+  tributary:
+    environment:
+      # CHANGE 1 and 2: the name and password you will sign in with.
+      # Use letters, numbers, - and _ only. These break the file: $ # : " '
+      # and spaces. Tributary refuses the password below until you change it.
+      - AUTH_PRESET_USERNAME=admin
+      - AUTH_PRESET_PASSWORD=change-this-password
+      # CHANGE 3: your time zone, such as Europe/London or America/Chicago
+      - TZ=America/New_York
+      # How Tributary reaches its database (the tributary-db service below)
+      - DB_HOST=tributary-db
+      - DB_PORT=3306
+      - DB_USER=tributary
+      # The database is reachable only inside this project, so this value
+      # need not change; if you change it, change it below as well
+      - DB_PASSWORD=tributary-db-internal
+      - DB_NAME=tributary
+      - YOUTUBE_OUTPUT_DIR=/usr/src/app/data
+
+      # ---- Optional: remove the "# " in front of a line to use it ----
+      # Tributary runs as the account that owns the videos folder. To run
+      # as another account, give its ids ("id" over SSH shows them)
+      # - PUID=1026
+      # - PGID=100
+      # Behind one reverse proxy, so the sign-in lockout counts each
+      # visitor's own address
+      # - TRUST_PROXY=1
+      # Sign in with Pocket ID or another OpenID Connect provider (docs/synology.md)
+      # - PUBLIC_URL=https://tributary.example.com
+      # - OIDC_ISSUER=https://id.example.com
+      # - OIDC_CLIENT_ID=your-client-id
+      # - OIDC_CLIENT_SECRET=your-client-secret
+      # Only the provider's button, no name and password form
+      # - LOCAL_LOGIN=false
+      # YouTube PO tokens need a yt-dlp plugin this image does not have.
+    volumes:
+      # CHANGE 4: left of the colon, the folder your videos go to. It must
+      # exist before the project starts.
+      - /volume1/Media/Tributary:/usr/src/app/data
+      # Tributary's own settings, jobs and thumbnails: the "data" folder
+      # next to this file
+      - ./data/config:/app/config
+      - ./data/jobs:/app/jobs
+      - ./data/images:/app/server/images
+
+    # Optional: an Intel graphics chip for hardware encoding of exact-cut
+    # clips. Remove the "# " from both lines, then turn it on in Settings
+    # devices:
+    #   - /dev/dri:/dev/dri
+
+    # ---- Nothing below needs changing ----
+    image: ghcr.io/iamprivacy/tributary:latest
+    container_name: tributary
+    restart: unless-stopped
+    # tini as PID 1 reaps ffmpeg children and passes SIGTERM on
+    init: true
+    # Room for downloads and recordings to stop cleanly
+    stop_grace_period: 30s
+    # Only what the start needs to hand the folders over and switch to
+    # their owner's account; nothing can gain privileges after that
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      # Lets Watchtower update this container (with WATCHTOWER_LABEL_ENABLE=true)
+      - com.centurylinklabs.watchtower.enable=true
+    ports:
+      # DSM itself answers on 5000 and 5001, so Tributary is on 5050
+      - "5050:3011"
+    depends_on:
+      tributary-db:
+        condition: service_healthy
+
+  # Tributary's database. Its files are in a Docker volume, not a shared
+  # folder: Synology's folder permissions keep MariaDB from writing there.
+  # Back it up with a dump (see the Synology guide)
+  tributary-db:
+    image: mariadb:10.3
+    container_name: tributary-db
+    restart: unless-stopped
+    environment:
+      # Reachable only inside this project: these values need not change
+      - MYSQL_ROOT_PASSWORD=tributary-root-internal
+      - MYSQL_DATABASE=tributary
+      - MYSQL_USER=tributary
+      - MYSQL_PASSWORD=tributary-db-internal
+    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci', '--innodb-file-per-table=1', '--innodb-large-prefix=ON']
+    volumes:
+      - tributary-db:/var/lib/mysql
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-ptributary-root-internal"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  tributary-db:
