@@ -18,7 +18,8 @@ import { CHANNEL_TAB_TYPES } from '../../../utils/channelTabs';
 const TAB_LABEL: Record<ChannelTabType, string> = {
   videos: 'Videos',
   shorts: 'Shorts',
-  streams: 'Live / Streams'
+  streams: 'Live / Streams',
+  clips: 'Clips' // Tributary: never detected on YouTube, so never shown here
 };
 
 export interface TabsEditorRefreshResult {

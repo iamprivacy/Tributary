@@ -155,4 +155,5 @@ export {
   Pencil,
   Radio,
   ClipboardList,
+  Scissors, // Tributary: clips
 } from 'lucide-react';

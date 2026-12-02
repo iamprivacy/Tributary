@@ -1,7 +1,7 @@
 import { CHANNEL_TABS, CHANNEL_TAB_TYPES, getTabLabel, getTabMediaType, isChannelTab } from '../channelTabs';
 
 test('lists the tabs in display order', () => {
-  expect(CHANNEL_TAB_TYPES).toEqual(['videos', 'shorts', 'streams']);
+  expect(CHANNEL_TAB_TYPES).toEqual(['videos', 'shorts', 'streams', 'clips']);
 });
 
 test('names each tab in the auto-download settings', () => {
@@ -9,11 +9,12 @@ test('names each tab in the auto-download settings', () => {
     'New Videos',
     'New Shorts',
     'New Live/Streams',
+    'New Clips',
   ]);
 });
 
 describe('isChannelTab', () => {
-  test.each(['videos', 'shorts', 'streams'])('knows the %s tab', (tabType) => {
+  test.each(['videos', 'shorts', 'streams', 'clips'])('knows the %s tab', (tabType) => {
     expect(isChannelTab(tabType)).toBe(true);
   });
 
@@ -27,6 +28,7 @@ describe('getTabLabel', () => {
     ['videos', 'Videos'],
     ['shorts', 'Shorts'],
     ['streams', 'Live'],
+    ['clips', 'Clips'],
   ])('labels the %s tab %s', (tabType, label) => {
     expect(getTabLabel(tabType)).toBe(label);
   });
@@ -41,6 +43,7 @@ describe('getTabMediaType', () => {
     ['videos', 'video'],
     ['shorts', 'short'],
     ['streams', 'livestream'],
+    ['clips', 'clip'],
   ])('maps the %s tab to the %s media type', (tabType, mediaType) => {
     expect(getTabMediaType(tabType)).toBe(mediaType);
   });

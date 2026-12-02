@@ -653,4 +653,29 @@ describe('tabManager', () => {
       expect(result.availableTabs).toEqual(['videos']);
     });
   });
+
+  // Tributary: the clips tab is Twitch and Kick only
+  describe('platform tabs', () => {
+    test('a YouTube channel is still probed for exactly videos, shorts and streams', async () => {
+      Channel.findOne.mockResolvedValue({ ...mockChannelData, available_tabs: null, auto_download_enabled_tabs: 'video' });
+      Channel.update.mockResolvedValue([1]);
+      tabManager.checkTabExistsViaYtdlp = jest.fn().mockResolvedValue(true);
+
+      const result = await tabManager.detectAndSaveChannelTabs('UC123456');
+
+      expect(tabManager.checkTabExistsViaYtdlp.mock.calls.map(([, tab]) => tab)).toEqual(['videos', 'shorts', 'streams']);
+      expect(result.availableTabs).toEqual(['videos', 'shorts', 'streams']);
+    });
+
+    test('a Twitch channel shows its clips tab from include_clips, not the cached tabs, without a probe', async () => {
+      const twitch = { channel_id: 'twitch-1', platform: 'twitch', available_tabs: 'videos', hidden_tabs: null };
+      tabManager.checkTabExistsViaYtdlp = jest.fn();
+
+      Channel.findOne.mockResolvedValue({ ...twitch, include_clips: true });
+      expect(await tabManager.getChannelAvailableTabs('twitch-1')).toEqual({ availableTabs: ['videos', 'clips'] });
+      Channel.findOne.mockResolvedValue({ ...twitch, include_clips: false });
+      expect(await tabManager.getChannelAvailableTabs('twitch-1')).toEqual({ availableTabs: ['videos'] });
+      expect(tabManager.checkTabExistsViaYtdlp).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -8,12 +8,14 @@ const TAB_TYPES = Object.freeze({
   VIDEOS: 'videos',
   SHORTS: 'shorts',
   LIVE: 'streams',
+  CLIPS: 'clips', // Tributary: Twitch and Kick clips; YouTube's probe list stays explicit
 });
 
 const MEDIA_TAB_TYPE_MAP = Object.freeze({
   videos: 'video',
   shorts: 'short',
   streams: 'livestream',
+  clips: 'clip', // Tributary: platform clips
 });
 
 const VALID_TAB_TYPES = new Set(Object.values(TAB_TYPES));

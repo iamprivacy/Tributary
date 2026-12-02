@@ -331,6 +331,21 @@ describe('GET /api/videos/:youtubeId/stream', () => {
     expect(res.json).toHaveBeenCalledWith({ error: 'Invalid YouTube ID' });
   });
 
+  // Tributary: Kick uuids (36) and live-<stream id> rows stream too; 65 characters do not
+  test('accepts ids up to 64 characters and refuses longer ones', async () => {
+    const getVideoStreamInfo = jest.fn().mockResolvedValue({ error: 'not_found', message: 'Video not found' });
+    const handler = getHandler({ getVideoStreamInfo });
+    const run = async (youtubeId) => {
+      const res = createResponse();
+      await handler({ params: { youtubeId }, query: {}, headers: {}, log: loggerMock }, res);
+      return res;
+    };
+    expect((await run('0b9d4a4e-2c1f-4a8e-9c55-3f1e2d7a6b10')).status).toHaveBeenCalledWith(404);
+    expect((await run('a'.repeat(64))).status).toHaveBeenCalledWith(404);
+    expect(getVideoStreamInfo).toHaveBeenCalledTimes(2);
+    expect((await run('a'.repeat(65))).json).toHaveBeenCalledWith({ error: 'Invalid YouTube ID' });
+  });
+
   test('returns 400 for invalid type parameter', async () => {
     const handler = getHandler();
     const req = {

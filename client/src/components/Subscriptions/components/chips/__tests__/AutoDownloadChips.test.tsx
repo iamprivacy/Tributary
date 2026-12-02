@@ -59,7 +59,7 @@ describe('AutoDownloadChips', () => {
 
   test('filters out unknown tab types', () => {
     renderWithProviders(
-      <AutoDownloadChips availableTabs="clips,community" autoDownloadTabs="video,livestream" isMobile={false} />
+      <AutoDownloadChips availableTabs="podcasts,community" autoDownloadTabs="video,livestream" isMobile={false} />
     );
 
     expect(screen.queryAllByTestId(/auto-download-chip-/)).toHaveLength(0);

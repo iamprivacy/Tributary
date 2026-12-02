@@ -21,6 +21,9 @@ const ExternalApiUsageBucket = require('./externalapiusagebucket');
 const VideoMembersAccess = require('./videomembersaccess');
 const ArrBridgeGrab = require('./arrbridgegrab');
 const ArrBridgeSearch = require('./arrbridgesearch');
+const Clip = require('./clip'); // Tributary: clips cut from downloads and recordings
+const Creator = require('./creator'); // Tributary: one person's channels across platforms
+const VideoConversion = require('./videoconversion'); // Tributary: conversions under way
 
 Job.hasMany(JobVideo, { foreignKey: 'job_id', as: 'jobVideos' });
 Job.hasMany(JobVideoDownload, { foreignKey: 'job_id', as: 'jobVideoDownloads' });
@@ -79,4 +82,7 @@ module.exports = {
   VideoMembersAccess,
   ArrBridgeGrab,
   ArrBridgeSearch,
+  Clip, // Tributary
+  Creator, // Tributary
+  VideoConversion, // Tributary
 };

@@ -275,7 +275,8 @@ function createVideoDetailRoutes({ verifyToken, videosModule, videoMetadataModul
     const { youtubeId } = req.params;
     const type = req.query.type || 'video';
 
-    if (!youtubeId || !/^[A-Za-z0-9_-]{6,20}$/.test(youtubeId)) {
+    // Tributary: up to 64 characters (Kick uuids and live-<id> recordings are longer; YouTube ids are 11)
+    if (!youtubeId || !/^[A-Za-z0-9_-]{6,64}$/.test(youtubeId)) {
       return res.status(400).json({ error: 'Invalid YouTube ID' });
     }
 

@@ -29,6 +29,8 @@ import FindVideos from './components/FindVideos';
 import FindChannels from './components/FindChannels';
 import InitialSetup from './components/InitialSetup';
 import ChannelPage from './components/ChannelPage';
+import ClipsPage from './components/Clips/ClipsPage'; // Tributary
+import ClipEditor from './components/Clips/ClipEditor'; // Tributary
 import PlaylistPage from './components/PlaylistPage';
 import ImportSubscriptionsPage from './components/SubscriptionImport';
 import RequestsPage from './components/ExternalRequests/RequestsPage';
@@ -107,7 +109,7 @@ function AppContent() {
     !isElfHosted
   );
   const updateTooltip = updateAvailable
-    ? `New version (${serverVersion}) available! Please shut down and pull the latest image and files to update.`
+    ? `New version (${serverVersion}) available! Pull the new image to update.` // Tributary: how Tributary updates
     : undefined;
 
   const ytDlpLabel = ytDlpVersion ? `yt-dlp: ${ytDlpVersion}` : '';
@@ -115,14 +117,16 @@ function AppContent() {
     ? `yt-dlp update available (${ytDlpLatestVersion}). Go to Settings > YT-DLP to update.`
     : undefined;
 
-  // On first load, sync dark mode from server config if user hasn't set a local preference
+  // Tributary: until this browser has a dark mode choice of its own (saved only
+  // when picked), the server's default applies, once the config has loaded
+  // (before that, appConfig holds the schema defaults)
+  const serverDarkMode = loadedConfig?.darkModeEnabled;
   useEffect(() => {
     const hasLocalPref = localStorage.getItem('uiColorMode') !== null;
-    if (!hasLocalPref && appConfig.darkModeEnabled !== undefined) {
-      setColorMode(appConfig.darkModeEnabled ? 'dark' : 'light');
+    if (!hasLocalPref && serverDarkMode !== undefined) {
+      setColorMode(serverDarkMode ? 'dark' : 'light', { remember: false });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appConfig.darkModeEnabled]);
+  }, [serverDarkMode, setColorMode]);
 
   const handleLogout = () => {
     localStorage.removeItem('authToken');
@@ -544,7 +548,7 @@ function AppContent() {
                   <AppShell
                     token={token}
                     isPlatformManaged={isPlatformManaged}
-                    appName="Youtarr"
+                    appName="Tributary"
                     versionLabel={ytDlpLabel ? `${clientVersion} • ${ytDlpLabel}` : clientVersion}
                     updateAvailable={updateAvailable}
                     updateTooltip={updateTooltip}
@@ -585,6 +589,9 @@ function AppContent() {
                           <Route path="/videos/find" element={<FindVideos token={token} />} />
                           <Route path="/requests" element={!configResolved ? null : platformManagedConfig.externalApiEnabled ? <RequestsPage token={token} /> : <Navigate to="/settings/api-keys" replace />} />
                           <Route path="/channel/:channel_id" element={<ChannelPage token={token} />} />
+                          {/* Tributary: clips */}
+                          <Route path="/clips" element={<ClipsPage token={token} />} />
+                          <Route path="/clip/:videoId" element={<ClipEditor token={token} />} />
                           <Route path="/playlist/:id" element={<PlaylistPage token={token} />} />
                           <Route path="/" element={<Navigate to="/subscriptions" replace />} />
                           <Route path="/*" element={<Navigate to="/subscriptions" replace />} />

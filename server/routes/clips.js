@@ -1,0 +1,213 @@
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const { Channel, Clip, Video } = require('../models');
+const configModule = require('../modules/configModule');
+const logger = require('../logger');
+
+const SEGMENT_NAME = /^p\d{3}_\d{5}\.ts$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NO_STORE = { 'Cache-Control': 'no-store' };
+
+const positiveId = (value) => (/^\d+$/.test(String(value)) ? Number(value) : null);
+const truthy = (value) => value === true || (typeof value === 'string' && ['1', 'true', 'yes'].includes(value.trim().toLowerCase()));
+
+/**
+ * Clip routes (Tributary): what the clip editor plays for a video, making,
+ * listing, playing and deleting clips, and a recording's live preview (HLS).
+ */
+function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder: injectedRecorder }) {
+  const router = express.Router();
+  // Loaded on first request, like routes/live.js
+  const maker = () => injectedMaker || require('../modules/clips/clipMaker');
+  const recorder = () => injectedRecorder || require('../modules/live/liveRecorder');
+
+  // <video> and <img> cannot set headers: the client passes ?token= (as in videoDetail.js)
+  const queryTokenToHeader = (req, res, next) => {
+    if (req.query.token && !req.headers['x-access-token']) {
+      req.headers['x-access-token'] = req.query.token;
+    }
+    next();
+  };
+
+  const findClip = async (req, res) => {
+    const id = positiveId(req.params.id);
+    const clip = id && await Clip.findByPk(id);
+    if (!clip) res.status(404).json({ error: 'Clip not found' });
+    return clip || null;
+  };
+
+  const sendOr404 = (res, file, options, message) => {
+    res.sendFile(file, options, (err) => {
+      if (err && !res.headersSent) res.status(404).json({ error: message });
+    });
+  };
+
+  router.get('/api/videos/:id/clip-source', verifyToken, async (req, res) => {
+    try {
+      const id = positiveId(req.params.id);
+      const video = id && await Video.findByPk(id);
+      if (!video) return res.status(404).json({ error: 'Video not found' });
+      const channel = await Channel.findOne({ where: { channel_id: video.channel_id } });
+      const source = await maker().sourceOf(video);
+      const mode = source ? source.mode : null;
+      let src = null;
+      if (mode === 'file') src = `/api/videos/${video.youtubeId}/stream`;
+      if (mode === 'live') src = `/api/live/${video.id}/preview/index.m3u8`;
+      return res.json({
+        video: {
+          id: video.id,
+          youtubeId: video.youtubeId,
+          title: video.youTubeVideoName,
+          channelId: video.channel_id,
+          channelName: channel ? channel.uploader : video.youTubeChannelName,
+          platform: channel ? channel.platform : null,
+          url: video.video_url || null,
+          liveState: video.live_state || null,
+          duration: video.duration,
+        },
+        mode,
+        seconds: source ? source.seconds : null,
+        recording: video.live_state === 'recording',
+        audioOnly: mode === 'file' && maker().isAudioFile(source.path),
+        src,
+        livePreview: (configModule.getConfig() || {}).livePreview !== false,
+      });
+    } catch (error) {
+      logger.error({ err: error }, 'Failed to read a clip source');
+      return res.status(500).json({ error: 'Could not read what this video can be clipped from' });
+    }
+  });
+
+  router.post('/api/videos/:id/clips', verifyToken, async (req, res) => {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ error: 'The request body must be a JSON object' });
+    }
+    try {
+      const id = positiveId(req.params.id);
+      const video = id && await Video.findByPk(id);
+      if (!video) return res.status(404).json({ error: 'Video not found' });
+      const clip = await maker().make(video, { start: body.start, end: body.end, title: body.title, exact: truthy(body.exact) });
+      return res.status(202).json(await maker().toJson(clip));
+    } catch (error) {
+      if (error && error.name === 'ClipError') return res.status(error.status).json({ error: error.message });
+      logger.error({ err: error }, 'Failed to make a clip');
+      return res.status(500).json({ error: 'Could not make the clip' });
+    }
+  });
+
+  router.get('/api/clips', verifyToken, async (req, res) => {
+    const { video_id: videoId, channel_id: channelId, limit = '50', offset = '0' } = req.query;
+    if (videoId && positiveId(videoId) === null) return res.status(400).json({ error: 'video_id must be a number' });
+    if (!/^\d+$/.test(String(limit)) || !/^\d+$/.test(String(offset))) {
+      return res.status(400).json({ error: 'limit and offset must be numbers' });
+    }
+    try {
+      return res.json(await maker().list({
+        videoId: videoId ? Number(videoId) : null,
+        channelId: channelId || null,
+        limit: Number(limit),
+        offset: Number(offset),
+      }));
+    } catch (error) {
+      logger.error({ err: error }, 'Failed to list clips');
+      return res.status(500).json({ error: 'Could not list the clips' });
+    }
+  });
+
+  router.get('/api/clips/:id', verifyToken, async (req, res) => {
+    try {
+      const clip = await findClip(req, res);
+      if (clip) res.json(await maker().toJson(clip));
+    } catch (error) {
+      logger.error({ err: error }, 'Failed to read a clip');
+      res.status(500).json({ error: 'Could not read the clip' });
+    }
+  });
+
+  router.delete('/api/clips/:id', verifyToken, async (req, res) => {
+    try {
+      const id = positiveId(req.params.id);
+      if (!id || !(await maker().delete(id))) return res.status(404).json({ error: 'Clip not found' });
+      return res.json({ message: 'Clip deleted' });
+    } catch (error) {
+      if (error && error.name === 'ClipError') return res.status(error.status).json({ error: error.message });
+      logger.error({ err: error }, 'Failed to delete a clip');
+      return res.status(500).json({ error: 'Could not delete the clip' });
+    }
+  });
+
+  router.get('/api/clips/:id/play', queryTokenToHeader, verifyToken, async (req, res) => {
+    try {
+      const clip = await findClip(req, res);
+      if (!clip) return;
+      if (!clip.file_path || clip.status !== 'ready') return res.status(404).json({ error: 'This clip has no file yet' });
+      const file = await maker().insideDownloads(clip.file_path);
+      if (!file) return res.status(403).json({ error: 'Access denied' });
+      if (truthy(req.query.download)) {
+        return res.download(file, path.basename(file), { headers: NO_STORE }, (err) => {
+          if (err && !res.headersSent) res.status(404).json({ error: 'The clip\'s file is gone' });
+        });
+      }
+      // Range requests are answered by send (206)
+      return sendOr404(res, file, { acceptRanges: true, cacheControl: false, headers: NO_STORE }, 'The clip\'s file is gone');
+    } catch (error) {
+      logger.error({ err: error }, 'Failed to play a clip');
+      return res.status(500).json({ error: 'Could not play the clip' });
+    }
+  });
+
+  router.get('/api/clips/:id/thumbnail', queryTokenToHeader, verifyToken, async (req, res) => {
+    try {
+      const clip = await findClip(req, res);
+      if (!clip) return;
+      if (!clip.file_path) return res.status(404).json({ error: 'This clip has no thumbnail' });
+      const file = await maker().insideDownloads(maker().thumbnailPath(clip.file_path));
+      if (!file) return res.status(403).json({ error: 'Access denied' });
+      return sendOr404(res, file, { cacheControl: false, headers: NO_STORE }, 'This clip has no thumbnail');
+    } catch (error) {
+      logger.error({ err: error }, 'Failed to send a clip thumbnail');
+      return res.status(500).json({ error: 'Could not send the thumbnail' });
+    }
+  });
+
+  router.get('/api/live/:videoId/preview/index.m3u8', queryTokenToHeader, verifyToken, async (req, res) => {
+    try {
+      const id = positiveId(req.params.videoId);
+      const video = id && await Video.findByPk(id);
+      if (!video) return res.status(404).json({ error: 'Video not found' });
+      let text;
+      try {
+        text = await fs.promises.readFile(path.join(recorder().workDir(id), 'preview', 'index.m3u8'), 'utf8');
+      } catch {
+        return res.status(404).json({ error: 'This recording has no preview yet' });
+      }
+      // recorder.py never ends the playlist; it ends once the stream is no longer recording
+      if (video.live_state !== 'recording') text += `${text.endsWith('\n') ? '' : '\n'}#EXT-X-ENDLIST\n`;
+      res.set({ 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-cache' });
+      // An eight hour stream lists thousands of segments, reloaded every few seconds
+      if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+        res.set({ 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+        return res.send(zlib.gzipSync(text));
+      }
+      return res.send(text);
+    } catch (error) {
+      logger.error({ err: error }, 'Failed to read a recording preview');
+      return res.status(500).json({ error: 'Could not read the preview' });
+    }
+  });
+
+  router.get('/api/live/:videoId/preview/:name', queryTokenToHeader, verifyToken, (req, res) => {
+    const id = positiveId(req.params.videoId);
+    if (!id || !SEGMENT_NAME.test(req.params.name)) return res.status(404).json({ error: 'No such segment' });
+    const file = path.join(recorder().workDir(id), 'preview', req.params.name);
+    // A segment never changes once it is listed
+    return sendOr404(res, file, { maxAge: DAY_MS, headers: { 'Content-Type': 'video/mp2t' } }, 'No such segment');
+  });
+
+  return router;
+}
+
+module.exports = createClipRoutes;

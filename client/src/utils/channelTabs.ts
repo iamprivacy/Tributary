@@ -8,12 +8,14 @@ interface ChannelTabDefinition {
   autoDownloadLabel: string;
 }
 
-// The channel tabs Youtarr knows, in display order. A new ChannelTabType needs
+// The channel tabs Tributary knows, in display order. A new ChannelTabType needs
 // an entry here, and in every other map typed by it, before the client compiles.
 export const CHANNEL_TABS: Record<ChannelTabType, ChannelTabDefinition> = {
   videos: { label: 'Videos', mediaType: 'video', autoDownloadLabel: 'New Videos' },
   shorts: { label: 'Shorts', mediaType: 'short', autoDownloadLabel: 'New Shorts' },
   streams: { label: 'Live', mediaType: 'livestream', autoDownloadLabel: 'New Live/Streams' },
+  // Tributary: Twitch and Kick, when the channel includes clips
+  clips: { label: 'Clips', mediaType: 'clip', autoDownloadLabel: 'New Clips' },
 };
 
 export const CHANNEL_TAB_TYPES = Object.keys(CHANNEL_TABS) as ChannelTabType[];

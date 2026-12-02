@@ -37,7 +37,7 @@ const APP_BAR_TOGGLE_SIZE = 44;
 export function AppShell({
   token,
   isPlatformManaged,
-  appName = 'Youtarr',
+  appName = 'Tributary',
   versionLabel,
   onLogout,
   updateAvailable = false,
@@ -108,6 +108,7 @@ export function AppShell({
     () => [
       { key: 'videos-downloaded', label: 'Downloaded Videos', to: '/videos' },
       { key: 'videos-find', label: 'Find Videos on YouTube', to: '/videos/find' },
+      { key: 'videos-clips', label: 'Clips', to: '/clips' }, // Tributary
     ],
     []
   );
