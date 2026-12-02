@@ -4,7 +4,7 @@ import { useSocketEvents } from '../hooks/useSocketEvents';
 
 const ACTIVITY_MESSAGE_TYPES = ['videoActivityUpdated'];
 
-export type VideoActivityState = 'queued' | 'downloading';
+export type VideoActivityState = 'queued' | 'downloading' | 'converting';
 interface Snapshot {
   instanceId: string;
   revision: number;

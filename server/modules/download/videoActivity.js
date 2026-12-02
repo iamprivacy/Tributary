@@ -2,8 +2,8 @@ const { normalizeUrlToVideoId } = require('../youtubeUrlParser');
 const MessageEmitter = require('../messageEmitter');
 const { VIDEO_ID_PATTERN } = require('../constants/youtube');
 
-// Transient queue ownership. Jobs cannot resume after a server restart, so
-// activity must not outlive this process or be persisted as file availability.
+// Transient queue ownership, never persisted as file availability. Tributary:
+// queued jobs resume after a restart, and restore() shows their videos again.
 class VideoActivity {
   constructor() {
     this.entries = new Map();
@@ -25,7 +25,7 @@ class VideoActivity {
       revision: this.revision,
       videos: Object.fromEntries([...this.entries].map(([id, owners]) => {
         const entries = [...owners].map(([jobId, state]) => ({ jobId, state }));
-        return [id, entries.find(entry => entry.state === 'downloading') || entries[0]];
+        return [id, entries.find(entry => entry.state !== 'queued') || entries[0]];
       })),
     };
   }
@@ -63,6 +63,21 @@ class VideoActivity {
     return { acceptedUrls, acceptedIds, alreadyActiveIds: [...alreadyActiveIds] };
   }
 
+  // Tributary: a queued job loaded after a restart owns its videos again, beside any other owner
+  restore(jobId, urls) {
+    let changed = false;
+    for (const url of urls) {
+      let id;
+      try { id = normalizeUrlToVideoId(url).id; } catch { continue; }
+      const owners = this.entries.get(id) || new Map();
+      if (owners.has(jobId)) continue;
+      owners.set(jobId, 'queued');
+      this.entries.set(id, owners);
+      changed = true;
+    }
+    if (changed) this.changed();
+  }
+
   start(jobId, youtubeId) {
     if (!VIDEO_ID_PATTERN.test(youtubeId)) return;
     let changed = false;
@@ -82,6 +97,16 @@ class VideoActivity {
       changed = true;
     }
     if (changed) this.changed();
+  }
+
+  // Tributary: a conversion's entry (owner 'convert', state queued or converting),
+  // for any platform's id; it also keeps a download of the video from starting
+  set(owner, youtubeId, state) {
+    const owners = this.entries.get(youtubeId) || new Map();
+    if (owners.get(owner) === state) return;
+    owners.set(owner, state);
+    this.entries.set(youtubeId, owners);
+    this.changed();
   }
 
   finish(jobId, youtubeId) {

@@ -1,6 +1,6 @@
 import type { RemovalReason } from '../../utils/videoRemoval';
 
-export type SearchResultStatus = 'downloaded' | 'deleted' | 'missing' | 'never_downloaded' | 'queued' | 'downloading';
+export type SearchResultStatus = 'downloaded' | 'deleted' | 'missing' | 'never_downloaded' | 'queued' | 'downloading' | 'converting';
 
 export interface SearchResult {
   youtubeId: string;

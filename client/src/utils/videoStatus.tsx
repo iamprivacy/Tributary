@@ -3,7 +3,7 @@ import { CheckCircle as CheckCircleIcon, CloudOff as CloudOffIcon, Lock as LockI
 import { ChannelVideo, MembersAccessState } from '../types/ChannelVideo';
 import { getRemovalState } from './videoRemoval';
 
-export type VideoStatus = 'never_downloaded' | 'downloaded' | 'missing' | 'deleted' | 'members_only' | 'ignored' | 'queued' | 'downloading';
+export type VideoStatus = 'never_downloaded' | 'downloaded' | 'missing' | 'deleted' | 'members_only' | 'ignored' | 'queued' | 'downloading' | 'converting';
 
 interface MembersOnlyFields {
   availability?: string | null;
@@ -74,7 +74,7 @@ export const getMembersAccessInfo = (access: MembersAccessState | null | undefin
   }
 };
 
-// Previously downloaded, but the file is gone: deleted by Youtarr (or marked
+// Previously downloaded, but the file is gone: deleted by Tributary (or marked
 // as deleted), or missing from disk.
 export const isRemovedStatus = (status: VideoStatus): status is 'missing' | 'deleted' =>
   status === 'missing' || status === 'deleted';
@@ -83,6 +83,7 @@ export const getStatusColor = (status: VideoStatus) => {
   switch (status) {
     case 'queued':
     case 'downloading':
+    case 'converting':
       return 'info';
     case 'downloaded':
       return 'success';
@@ -104,6 +105,7 @@ export const getStatusIcon = (status: VideoStatus) => {
     case 'queued':
       return <ScheduleIcon size={16} />;
     case 'downloading':
+    case 'converting':
       return <ScheduleIcon size={16} className="animate-pulse motion-reduce:animate-none" />;
     case 'downloaded':
       return <CheckCircleIcon size={16} data-testid="CheckCircleIcon" />;
@@ -126,6 +128,8 @@ export const getStatusLabel = (status: VideoStatus) => {
       return 'Queued…';
     case 'downloading':
       return 'Downloading…';
+    case 'converting':
+      return 'Converting…';
     case 'downloaded':
       return 'Downloaded';
     case 'missing':
@@ -155,6 +159,7 @@ export const getStatusChipStyle = (status: VideoStatus): React.CSSProperties => 
   switch (status) {
     case 'queued':
     case 'downloading':
+    case 'converting':
       return { backgroundColor: 'transparent', color: 'var(--info)' };
     case 'downloaded':
       return {
@@ -171,7 +176,7 @@ export const getStatusChipStyle = (status: VideoStatus): React.CSSProperties => 
         backgroundColor: 'transparent',
         color: 'var(--warning)',
       };
-    // Deleted is a neutral state, not a warning: Youtarr removed the file on purpose.
+    // Deleted is a neutral state, not a warning: Tributary removed the file on purpose.
     case 'deleted':
     case 'ignored':
       return {
