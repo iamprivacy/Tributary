@@ -8,7 +8,7 @@ const BRIDGE_KEY: ServerOwnedSecretSource = {
 };
 
 /**
- * The key Sonarr and Radarr send to Youtarr.
+ * The key Sonarr and Radarr send to Tributary.
  * @param token - Session token
  * @param enabled - Whether to load it; the server creates the key on first request
  */

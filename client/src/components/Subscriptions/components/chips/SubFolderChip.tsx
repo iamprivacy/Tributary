@@ -46,7 +46,7 @@ const SubFolderChip: React.FC<SubFolderChipProps> = ({ subFolder }) => {
     );
   }
 
-  // Specific subfolder — filled grey with folder icon to match quality chip style
+  // Specific subfolder: filled grey with folder icon to match quality chip style
   return (
     <Chip
       data-testid="subfolder-chip"

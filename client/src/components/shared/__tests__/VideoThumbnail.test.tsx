@@ -89,7 +89,7 @@ describe('VideoThumbnail', () => {
     expect(screen.queryByTestId('video-thumbnail-deleted-overlay')).not.toBeInTheDocument();
   });
 
-  test('renders the neutral deleted overlay when Youtarr removed the file', () => {
+  test('renders the neutral deleted overlay when Tributary removed the file', () => {
     renderThumbnail({ video: { ...baseVideo, removed: true, removed_reason: 'user_deleted' } });
 
     expect(screen.getByTestId('video-thumbnail-deleted-overlay')).toBeInTheDocument();

@@ -47,7 +47,7 @@ describe('getSetupValues', () => {
   });
 
   // Inside Docker, the address the browser uses means nothing to Sonarr.
-  test('for apps in Docker on Youtarr\'s network, the values are the container name and port', () => {
+  test('for apps in Docker on Tributary\'s network, the values are the container name and port', () => {
     expect(getSetupValues({ protocol: 'https:', hostname: 'youtarr.example.com', port: '' }, 'docker')).toEqual({
       indexerUrl: 'http://youtarr:3011/arr/newznab',
       apiPath: '/api',
@@ -287,12 +287,12 @@ describe('blockedGrabText', () => {
   const waiting = { blockedAt: '2025-06-10T10:02:00.000Z', nextTryAt: 'T', downloadsPaused: false };
 
   test('names the grab\'s own block and the next check', () => {
-    expect(blockedGrabText(waiting, formatTime)).toBe('YouTube blocked this download. Youtarr checks again at <T>.');
+    expect(blockedGrabText(waiting, formatTime)).toBe('YouTube blocked this download. Tributary checks again at <T>.');
   });
 
   test('names another grab\'s block for a grab that was not blocked itself', () => {
     expect(blockedGrabText({ ...waiting, blockedAt: null }, formatTime)).toBe(
-      'YouTube blocked another grab, so this one waits too. Youtarr checks again at <T>.'
+      'YouTube blocked another grab, so this one waits too. Tributary checks again at <T>.'
     );
   });
 
@@ -301,13 +301,13 @@ describe('blockedGrabText', () => {
     ['the time cannot be shown', 'T', () => ''],
   ])('says soon when %s', (_name, nextTryAt, format) => {
     expect(blockedGrabText({ ...waiting, nextTryAt }, format)).toBe(
-      'YouTube blocked this download. Youtarr checks again soon.'
+      'YouTube blocked this download. Tributary checks again soon.'
     );
   });
 
   test.each([['T'], [null]])('promises no time while downloads are paused (next check %p)', (nextTryAt) => {
     expect(blockedGrabText({ ...waiting, nextTryAt, downloadsPaused: true }, formatTime)).toBe(
-      'YouTube blocked this download. Youtarr checks again when downloads resume.'
+      'YouTube blocked this download. Tributary checks again when downloads resume.'
     );
   });
 });
@@ -325,7 +325,7 @@ describe('requestedRetryNote', () => {
 
   test('says the try comes in a moment once downloads run again', () => {
     expect(requestedRetryNote({ retryRequested: true, downloadsPaused: false })).toBe(
-      'Youtarr will try again in a moment.'
+      'Tributary will try again in a moment.'
     );
   });
 });
@@ -349,7 +349,7 @@ describe('grabRetryNote', () => {
 
   test('says a try that could not start waits for the next check', () => {
     expect(grabRetryNote({ state: 'blocked' }, 'deferred')).toBe(
-      'Youtarr could not start it right now. It waits for the next check.'
+      'Tributary could not start it right now. It waits for the next check.'
     );
   });
 });
@@ -375,19 +375,19 @@ describe('removeAfterImportWarning', () => {
 
   test('says no video is removed when neither app is connected', () => {
     expect(removeAfterImportWarning({ sonarr: false, radarr: false })).toBe(
-      'Sonarr and Radarr are not connected in step 3. Youtarr cannot confirm an import without a connection, so it keeps every grabbed video.'
+      'Sonarr and Radarr are not connected in step 3. Tributary cannot confirm an import without a connection, so it keeps every grabbed video.'
     );
   });
 
   test('names Sonarr when only Radarr is connected', () => {
     expect(removeAfterImportWarning({ sonarr: false, radarr: true })).toBe(
-      'Sonarr is not connected in step 3. Youtarr cannot confirm its imports, so it keeps every video Sonarr grabs.'
+      'Sonarr is not connected in step 3. Tributary cannot confirm its imports, so it keeps every video Sonarr grabs.'
     );
   });
 
   test('names Radarr when only Sonarr is connected', () => {
     expect(removeAfterImportWarning({ sonarr: true, radarr: false })).toBe(
-      'Radarr is not connected in step 3. Youtarr cannot confirm its imports, so it keeps every video Radarr grabs.'
+      'Radarr is not connected in step 3. Tributary cannot confirm its imports, so it keeps every video Radarr grabs.'
     );
   });
 });

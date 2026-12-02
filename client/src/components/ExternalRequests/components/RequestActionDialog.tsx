@@ -46,10 +46,10 @@ export default function RequestActionDialog({
         <DialogContentText>
           {action === 'approve'
             ? request.type === 'channel'
-              ? 'Youtarr rechecks the requester now, then adds the channel in the background and optionally grants it to that key.'
+              ? 'Tributary rechecks the requester now, then adds the channel in the background and optionally grants it to that key.'
               : request.type === 'delete_video'
-                ? 'Youtarr rechecks policy now, then deletes the local video files in the background.'
-                : 'Youtarr rechecks policy now, then downloads the video in the background.'
+                ? 'Tributary rechecks policy now, then deletes the local video files in the background.'
+                : 'Tributary rechecks policy now, then downloads the video in the background.'
             : 'Rejecting this request is final. The client may submit a new request later.'}
         </DialogContentText>
         {action === 'reject' && (

@@ -19,7 +19,7 @@ import { REMOVAL_TOOLTIP_CLASS } from './RemovalDescription';
 
 export interface AvailabilityChipProps {
   // present = Available; missing = red, a file was expected and not found;
-  // deleted = neutral, Youtarr removed the file (or the user marked it deleted).
+  // deleted = neutral, Tributary removed the file (or the user marked it deleted).
   state: RemovalState;
   // Plain-language explanation (see RemovalDescription); shown on hover or tap.
   tooltip?: React.ReactNode;

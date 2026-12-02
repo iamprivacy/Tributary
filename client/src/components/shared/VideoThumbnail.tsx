@@ -27,7 +27,7 @@ function VideoThumbnail({ video, width, height, iconSize, onClick, children }: V
   useEffect(() => setImageFailed(false), [video.youtubeId]);
 
   // Missing (file not found) keeps the red warning tint; deleted (removed by
-  // Youtarr) gets a neutral one, since nothing is wrong.
+  // Tributary) gets a neutral one, since nothing is wrong.
   const removalState = getRemovalState(video.removed, video.removed_reason);
   const isRemoved = removalState !== 'present';
   const isMissing = removalState === 'missing';

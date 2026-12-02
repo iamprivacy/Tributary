@@ -29,7 +29,7 @@ export const AutoRemovalUsageControls: React.FC<AutoRemovalUsageControlsProps> =
               testId="auto-removal-usage-limit"
             />
             <InfoTooltip
-              text="Adds up the size of every video Youtarr has downloaded (video and MP3 files), using the sizes recorded at download time and refreshed by the nightly rescan. Unlike the low disk space rule, this works on network shares and cloud storage where free space is reported incorrectly. Thumbnails, subtitles and metadata files are not counted."
+              text="Adds up the size of every video Tributary has downloaded (video and MP3 files), using the sizes recorded at download time and refreshed by the nightly rescan. Unlike the low disk space rule, this works on network shares and cloud storage where free space is reported incorrectly. Thumbnails, subtitles and metadata files are not counted."
             />
           </Box>
         </Grid>

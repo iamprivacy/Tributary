@@ -109,7 +109,7 @@ export function statusLabel(v: PlaylistVideo): PlaylistVideoStatus {
   if (v.youtube_removed) return { label: 'Removed on YT', color: 'error' };
   if (v.downloaded) return { label: 'Downloaded', color: 'success' };
   if (v.previously_downloaded) {
-    // Missing (file not found) is a warning; deleted (removed by Youtarr) is not.
+    // Missing (file not found) is a warning; deleted (removed by Tributary) is not.
     const state = removedState(v.removed_reason);
     const tooltip = (
       <RemovalDescription

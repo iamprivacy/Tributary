@@ -32,7 +32,7 @@ describe('SettingsIndex', () => {
     ]);
   });
 
-  test('lists the tools that connect to Youtarr under Integrations', () => {
+  test('lists the tools that connect to Tributary under Integrations', () => {
     renderWithProviders(<SettingsIndex />);
     expect(groupLinks('Integrations')).toEqual([
       '/settings/api-keys', '/settings/notifications', '/settings/rss-feeds', '/settings/sonarr-radarr',

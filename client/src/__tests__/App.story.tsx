@@ -209,7 +209,7 @@ export const RequiresSetup: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
 
-    await expect(await body.findByText(/welcome to youtarr setup/i)).toBeInTheDocument();
+    await expect(await body.findByText(/welcome to tributary setup/i)).toBeInTheDocument();
     await expect(await body.findByRole('button', { name: /complete setup/i })).toBeInTheDocument();
   },
 };

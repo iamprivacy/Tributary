@@ -119,7 +119,7 @@ export const SCHEDULE_FIELDS = [
     key: 'archiveBackfillFrequency',
     group: 'maintenance',
     label: 'Repair library records',
-    description: 'Add back videos yt-dlp has downloaded that are missing from Youtarr\'s library, using yt-dlp\'s download history. This also runs at startup.',
+    description: 'Add back videos yt-dlp has downloaded that are missing from Tributary\'s library, using yt-dlp\'s download history. This also runs at startup.',
     settingsPath: 'maintenance',
     settingsLabel: 'Maintenance',
     enabledKey: null,

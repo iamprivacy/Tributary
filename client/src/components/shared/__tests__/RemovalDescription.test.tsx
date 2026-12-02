@@ -25,7 +25,7 @@ describe('RemovalDescription', () => {
     );
 
     expect(container).toHaveTextContent(
-      `Youtarr expected a file at: /d/v.mp4 and could not find it (checked ${formatDate(AT)}). If the drive is mounted and the file is really gone, mark it as deleted.`
+      `Tributary expected a file at: /d/v.mp4 and could not find it (checked ${formatDate(AT)}). If the drive is mounted and the file is really gone, mark it as deleted.`
     );
   });
 
@@ -33,7 +33,7 @@ describe('RemovalDescription', () => {
     const { container } = render(<RemovalDescription row={{ removed: true, removed_reason: 'not_found' }} />);
 
     expect(container).toHaveTextContent(
-      'Youtarr expected a file and could not find it. If the drive is mounted and the file is really gone, mark it as deleted.'
+      'Tributary expected a file and could not find it. If the drive is mounted and the file is really gone, mark it as deleted.'
     );
     expect(screen.queryByRole('code')).not.toBeInTheDocument();
   });
@@ -43,7 +43,7 @@ describe('RemovalDescription', () => {
       <RemovalDescription row={{ removed: true, removed_reason: 'user_deleted', removed_at: AT, filePath: '/d/v.mp4' }} />
     );
 
-    expect(container).toHaveTextContent(`Deleted in Youtarr on ${formatDate(AT)}. It can be downloaded again.`);
+    expect(container).toHaveTextContent(`Deleted in Tributary on ${formatDate(AT)}. It can be downloaded again.`);
     expect(screen.queryByText('/d/v.mp4')).not.toBeInTheDocument();
   });
 });

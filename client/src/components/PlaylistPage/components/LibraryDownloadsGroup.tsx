@@ -114,7 +114,7 @@ const LibraryDownloadsGroup: React.FC<LibraryDownloadsGroupProps> = ({
           label="Auto-download new videos"
         />
         <InfoTooltip label="About auto-download" text={<>
-          After setup, Youtarr downloads newly discovered entries wherever they appear in this
+          After setup, Tributary downloads newly discovered entries wherever they appear in this
           playlist. Selecting existing videos queues the full selection immediately. Each scheduled run can queue up to
           your limit in new discoveries, plus the same number of older saved selections to retry.
           Older retries take turns, starting with those tried least recently. Pausing preserves tracking and saved selections.
@@ -156,7 +156,7 @@ const LibraryDownloadsGroup: React.FC<LibraryDownloadsGroupProps> = ({
           {setupError === 'PLAYLIST_TOO_LARGE'
             ? `Auto-download is off. Automatic following supports up to ${MAX_PLAYLIST_VIDEOS.toLocaleString()} entries. You can still choose tracked videos manually.`
             : autoDownload
-              ? 'Waiting for a complete starting snapshot from YouTube. No automatic downloads can start yet; Youtarr will retry on scheduled runs.'
+              ? 'Waiting for a complete starting snapshot from YouTube. No automatic downloads can start yet; Tributary will retry on scheduled runs.'
               : 'Auto-download setup is incomplete. YouTube did not provide a complete starting snapshot. Retry setup when you are ready.'}
           <Button variant="text" size="sm" onClick={() => onToggleAutoDownload(true)} disabled={actionRunning || togglePending}>
             Retry following setup

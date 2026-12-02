@@ -322,7 +322,7 @@ describe('DownloadProgress', () => {
       expect(screen.queryByText(/skipped/)).not.toBeInTheDocument();
     });
 
-    test('shows the kept result and when Youtarr last checked', async () => {
+    test('shows the kept result and when Tributary last checked', async () => {
       await showSummary({
         finalSummary: {
           totalDownloaded: 12,

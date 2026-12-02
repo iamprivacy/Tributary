@@ -40,7 +40,7 @@ interface FolderNotVisibleProps {
 }
 
 // What to do about an app that cannot see the folder. An app that sees it
-// under a path Youtarr found only needs that path; otherwise the advice
+// under a path Tributary found only needs that path; otherwise the advice
 // follows where the app runs: a volume only helps an app in Docker.
 const FolderNotVisible: React.FC<FolderNotVisibleProps> = ({ name, check, hostFolder, stagingPath, onUsePath }) => {
   const { suggestedPath, runsIn } = check;
@@ -80,7 +80,7 @@ const FolderNotVisible: React.FC<FolderNotVisibleProps> = ({ name, check, hostFo
                 </>
               )}{' '}
               With the folder as a volume of its own, {name} copies the file at import instead of linking it, so the
-              video takes its space twice while Youtarr keeps its copy.
+              video takes its space twice while Tributary keeps its copy.
             </li>
           )}
           {outsideDocker ? (
@@ -93,7 +93,7 @@ const FolderNotVisible: React.FC<FolderNotVisibleProps> = ({ name, check, hostFo
           )}
           {runsIn !== 'docker' && (
             <li>
-              A Remote Path Mapping in {name} works too, in its Download Clients settings: the Host of its Youtarr
+              A Remote Path Mapping in {name} works too, in its Download Clients settings: the Host of its Tributary
               download client, Remote Path <code className="break-all">{check.path}</code>, and as Local Path the
               folder as {name} sees it.
             </li>
@@ -115,7 +115,7 @@ const FolderCheckRow: React.FC<FolderCheckRowProps> = ({
   if (!connected) {
     content = (
       <Typography variant="body2" color="text.secondary">
-        {name}: not checked. Connect {name} in step 3 and Youtarr checks this for you.
+        {name}: not checked. Connect {name} in step 3 and Tributary checks this for you.
       </Typography>
     );
   } else if (!check || checking) {
@@ -188,7 +188,7 @@ export const ArrBridgeSharedFolder: React.FC<ArrBridgeSharedFolderProps> = ({
           </>
         )}
         . They must be able to see that folder, the same way they see the folder of any other download client.
-        Youtarr creates it; nothing about Youtarr&apos;s own container needs to change.
+        Tributary creates it; nothing about Tributary&apos;s own container needs to change.
       </Typography>
 
       <Box className="flex flex-col gap-2">
@@ -235,7 +235,7 @@ export const ArrBridgeSharedFolder: React.FC<ArrBridgeSharedFolderProps> = ({
               onChange={(event: ChangeEvent<HTMLInputElement>) => onStagingPathChange(event.target.value)}
               helperText={
                 stagingPathSaved
-                  ? 'An absolute path, such as /downloads/.arr-staging or E:\\Youtube\\.arr-staging. Leave it empty when they see the folder under the same path as Youtarr.'
+                  ? 'An absolute path, such as /downloads/.arr-staging or E:\\Youtube\\.arr-staging. Leave it empty when they see the folder under the same path as Tributary.'
                   : 'An absolute path, such as /downloads/.arr-staging or E:\\Youtube\\.arr-staging. Save to check this path.'
               }
             />

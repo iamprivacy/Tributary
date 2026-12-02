@@ -313,7 +313,7 @@ export const NavDrawerContent: React.FC<NavDrawerContentProps> = ({
             if (!isNavCollapsed) return button;
 
             return (
-              <Tooltip key={item.key} title={`${item.label} — ${item.oldLabel}`} placement="right" arrow>
+              <Tooltip key={item.key} title={`${item.label}: ${item.oldLabel}`} placement="right" arrow>
                 {button}
               </Tooltip>
             );
@@ -381,7 +381,7 @@ export const NavDrawerContent: React.FC<NavDrawerContentProps> = ({
                 onClick={() => navigate('/changelog')}
                 style={{ fontWeight: 600, cursor: 'pointer' }}
               >
-                {versionLabel || 'Youtarr'}
+                {versionLabel || 'Tributary'}
               </Typography>
             </Tooltip>
           </div>

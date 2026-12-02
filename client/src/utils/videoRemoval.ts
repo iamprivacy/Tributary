@@ -2,9 +2,9 @@ import { formatDate, stripInternalPath } from './formatters';
 
 // Why a video has no file, layered on the `removed` flag. Mirrors
 // server/modules/videoRemovalState.js: a removed row whose reason is
-// 'not_found' is MISSING (Youtarr expected a file and could not find it);
+// 'not_found' is MISSING (Tributary expected a file and could not find it);
 // any other removed row, including one with no recorded reason (removed
-// before Youtarr kept track), is DELETED.
+// before Tributary kept track), is DELETED.
 export type RemovalReason = 'user_deleted' | 'auto_removal' | 'not_found' | 'marked_deleted';
 export type RemovalState = 'present' | 'deleted' | 'missing';
 export type RemovedState = Exclude<RemovalState, 'present'>;
@@ -75,7 +75,7 @@ export function describeRemoval(state: RemovalState, info: RemovalInfo = NO_REMO
 
   if (state === 'missing') {
     const { path, rest } = describeMissing(info, filePath);
-    return `Youtarr expected a file${path ? ` at ${path}` : ''} ${rest}`;
+    return `Tributary expected a file${path ? ` at ${path}` : ''} ${rest}`;
   }
 
   const date = info.at ? formatDate(info.at) : null;
@@ -83,13 +83,13 @@ export function describeRemoval(state: RemovalState, info: RemovalInfo = NO_REMO
 
   switch (info.reason) {
     case 'user_deleted':
-      return `Deleted in Youtarr${on}. ${CAN_REDOWNLOAD}`;
+      return `Deleted in Tributary${on}. ${CAN_REDOWNLOAD}`;
     case 'auto_removal':
       return `Deleted by automatic cleanup${on}${info.detail ? ` (${info.detail})` : ''}. ${CAN_REDOWNLOAD}`;
     case 'marked_deleted':
       return `Marked as deleted${on}. Its file was missing from disk when it was marked. ${CAN_REDOWNLOAD}`;
     default:
-      return `Removed before Youtarr recorded why. ${CAN_REDOWNLOAD}`;
+      return `Removed before Tributary recorded why. ${CAN_REDOWNLOAD}`;
   }
 }
 

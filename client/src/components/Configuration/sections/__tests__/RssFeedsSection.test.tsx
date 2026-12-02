@@ -277,18 +277,18 @@ describe('RssFeedsSection', () => {
       expect(screen.queryByLabelText('Custom link')).not.toBeInTheDocument();
     });
 
-    test('saves this Youtarr as a link template', async () => {
+    test('saves this Tributary as a link template', async () => {
       const props = setupSection();
 
-      await chooseOption('Clicking an item opens', 'This Youtarr');
+      await chooseOption('Clicking an item opens', 'This Tributary');
 
       expect(props.onConfigChange).toHaveBeenCalledWith({ downloadsFeedLinkTemplate: YOUTARR_TEMPLATE });
     });
 
-    test('recognizes a saved link to this Youtarr', () => {
+    test('recognizes a saved link to this Tributary', () => {
       setupSection({ config: createConfig({ downloadsFeedLinkTemplate: YOUTARR_TEMPLATE }) });
 
-      expect(screen.getByLabelText('Clicking an item opens')).toHaveTextContent('This Youtarr');
+      expect(screen.getByLabelText('Clicking an item opens')).toHaveTextContent('This Tributary');
     });
 
     test('clears the template when going back to YouTube', async () => {

@@ -155,7 +155,7 @@ const JobSummaryChips: React.FC<JobSummaryChipsProps> = ({ job, failedCount, sho
         <AvailabilityChip
           state="deleted"
           label={`${deletedCount} deleted`}
-          tooltip={`${deletedCount} of ${videos.length} videos ${deletedCount === 1 ? 'was' : 'were'} deleted by Youtarr or marked as deleted`}
+          tooltip={`${deletedCount} of ${videos.length} videos ${deletedCount === 1 ? 'was' : 'were'} deleted by Tributary or marked as deleted`}
         />
       )}
       {failedCount > 0 && (

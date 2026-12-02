@@ -133,7 +133,7 @@ const DownloadNew: React.FC<DownloadNewProps> = ({
               defaultProtect={config.protectManualDownloads}
             />
             <Typography variant="body2" color="text.secondary" className="mb-4">
-              Tip: queue videos right from YouTube with the "Send to Youtarr" browser bookmarklet or a phone
+              Tip: queue videos right from YouTube with the "Send to Tributary" browser bookmarklet or a phone
               shortcut.{' '}
               <Link className="underline font-medium" to={API_KEYS_SETTINGS_PATH}>
                 Set up the bookmarklet

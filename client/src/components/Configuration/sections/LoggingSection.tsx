@@ -88,16 +88,16 @@ export function LoggingSection({
         <div className="flex flex-col gap-4">
           {fileStatus?.enabled && (
             <Typography variant="body2" color="text.secondary">
-              {`Logs are saved in the logs folder inside your Youtarr config folder. A new file starts at ${formatFileSize(fileStatus.maxSizeBytes)}, and the ${fileStatus.maxFiles} most recent older files are kept.`}
+              {`Logs are saved in the logs folder inside your Tributary config folder. A new file starts at ${formatFileSize(fileStatus.maxSizeBytes)}, and the ${fileStatus.maxFiles} most recent older files are kept.`}
             </Typography>
           )}
           {fileStatus && !fileStatus.enabled && (
             <Alert severity="warning">
-              {`Log files are off because Youtarr cannot write to its logs folder${folderError}. Logs still go to the container output (docker logs).`}
+              {`Log files are off because Tributary cannot write to its logs folder${folderError}. Logs still go to the container output (docker logs).`}
             </Alert>
           )}
           <Typography variant="body2" color="text.secondary">
-            Downloads hide the API keys, tokens and proxy passwords Youtarr knows about. Logs can
+            Downloads hide the API keys, tokens and proxy passwords Tributary knows about. Logs can
             still include video titles, channel names, file paths and server addresses, so check them
             before sharing.
           </Typography>

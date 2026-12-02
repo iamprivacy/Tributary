@@ -49,11 +49,11 @@ describe('ArrBridgeCategories', () => {
     expect(screen.getByLabelText('TV grabs are saved to')).toHaveAttribute('data-mode', 'download');
   });
 
-  test('calls no choice Youtarr\'s normal download location, not a channel setting', () => {
+  test('calls no choice Tributary\'s normal download location, not a channel setting', () => {
     setup();
 
     expect(screen.getByLabelText('TV grabs are saved to'))
-      .toHaveAttribute('data-no-override-label', "Youtarr's normal download location");
+      .toHaveAttribute('data-no-override-label', "Tributary's normal download location");
   });
 
   test('changing a subfolder reports the whole list', () => {
@@ -64,7 +64,7 @@ describe('ArrBridgeCategories', () => {
     expect(onChange).toHaveBeenCalledWith([{ name: 'tv', subfolder: 'Shows' }, { name: 'movies', subfolder: 'Films' }]);
   });
 
-  describe('with the two categories Youtarr starts with', () => {
+  describe('with the two categories Tributary starts with', () => {
     test('keeps the second-instance controls out of the way', () => {
       setup();
 

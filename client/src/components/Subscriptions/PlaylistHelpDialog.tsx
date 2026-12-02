@@ -67,13 +67,13 @@ function PlaylistHelpDialog({ open, onClose, isMobile }: PlaylistHelpDialogProps
             defaultExpanded
           >
             <p>
-              Subscribe to a YouTube playlist the same way you subscribe to a channel. Youtarr
+              Subscribe to a YouTube playlist the same way you subscribe to a channel. Tributary
               tracks the playlist, pulls in its list of videos, and keeps that list in sync when the
               playlist changes on YouTube.
             </p>
             <p>
               Private videos can&apos;t be accessed, so they&apos;re left out of the list and never
-              downloaded. The video count reflects only the videos Youtarr can see. Members-only
+              downloaded. The video count reflects only the videos Tributary can see. Members-only
               videos download only with cookies from an account that is a member of the channel.
             </p>
           </Section>
@@ -114,7 +114,7 @@ function PlaylistHelpDialog({ open, onClose, isMobile }: PlaylistHelpDialogProps
               Saved retries appear separately in Download History.
             </p>
             <p>
-              <strong>Recently discovered by Youtarr</strong> sorts by when this installation first
+              <strong>Recently discovered by Tributary</strong> sorts by when this installation first
               saw an entry. <strong>Recently downloaded</strong> uses download time, and
               <strong> Newest published</strong> uses the video&apos;s publication date. These are
               different dates; none tells you when the owner added a video to YouTube&apos;s playlist.
@@ -132,7 +132,7 @@ function PlaylistHelpDialog({ open, onClose, isMobile }: PlaylistHelpDialogProps
 
           <Section icon={<FileTextIcon size={16} style={iconColor} />} title="Playlist files (.m3u)">
             <p>
-              For every playlist you subscribe to, Youtarr writes a standard <code>.m3u</code> file
+              For every playlist you subscribe to, Tributary writes a standard <code>.m3u</code> file
               into a <code>__playlists__</code> folder next to your videos. It uses relative paths, so
               it keeps working if you move your library, and it&apos;s generated whether or not
               you&apos;ve connected a media server. Any player that reads <code>.m3u</code> files can
@@ -147,7 +147,7 @@ function PlaylistHelpDialog({ open, onClose, isMobile }: PlaylistHelpDialogProps
 
           <Section icon={<ServerIcon size={16} style={iconColor} />} title="Syncing to Plex, Jellyfin, and Emby">
             <p>
-              Youtarr can push playlists into Plex, Jellyfin, and Emby as native playlists. Set up the
+              Tributary can push playlists into Plex, Jellyfin, and Emby as native playlists. Set up the
               connection first under Settings, then turn on sync for the playlists you want. A few
               things worth knowing:
             </p>
@@ -169,7 +169,7 @@ function PlaylistHelpDialog({ open, onClose, isMobile }: PlaylistHelpDialogProps
             </ul>
             <p>
               Playlists set to MP3 Only sync as music playlists (your server needs a music-type
-              library that includes the Youtarr folder); every other playlist syncs as a video
+              library that includes the Tributary folder); every other playlist syncs as a video
               playlist. The playlist&apos;s Download Type setting decides this, and items
               downloaded in the other format are left out of the synced playlist.
             </p>

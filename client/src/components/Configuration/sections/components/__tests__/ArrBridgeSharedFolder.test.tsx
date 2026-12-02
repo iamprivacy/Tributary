@@ -31,7 +31,7 @@ const setup = (overrides: Partial<React.ComponentProps<typeof ArrBridgeSharedFol
 const checkOf = (app: string) => within(screen.getByRole('listitem', { name: `${app} folder check` }));
 
 describe('ArrBridgeSharedFolder', () => {
-  test('names the folder as the user knows it, not by its path inside Youtarr', () => {
+  test('names the folder as the user knows it, not by its path inside Tributary', () => {
     setup();
 
     expect(screen.getByText('/mnt/media/youtube/.arr-staging')).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe('ArrBridgeSharedFolder', () => {
       expect(checkOf('Sonarr').queryByText(/volumes/)).not.toBeInTheDocument();
     });
 
-    describe('that sees it under a path Youtarr found', () => {
+    describe('that sees it under a path Tributary found', () => {
       const FOUND = 'E:\\Youtube16TB\\.arr-staging';
       const found = { ...NOT_SEEN, runsIn: 'windows' as const, suggestedPath: FOUND };
 

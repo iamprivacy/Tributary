@@ -8,7 +8,7 @@ import { NavSidebar } from '../NavSidebar';
 import { ThemeEngineProvider } from '../../../contexts/ThemeEngineContext';
 import { TooltipProvider } from '../../ui/tooltip';
 
-// Suppress storage widget — it makes real API calls
+// Suppress storage widget: it makes real API calls
 jest.mock('../StorageFooterWidget', () => ({
   StorageFooterWidget: () => null,
 }));
@@ -237,12 +237,12 @@ describe('NavSidebar – sub-items re-appear after navigation', () => {
     // Sub-items are visible initially
     expect(screen.getByText('Core')).toBeInTheDocument();
 
-    // Navigate away to /channels — wait for Collapse animation to unmount
+    // Navigate away to /channels: wait for Collapse animation to unmount
     await user.click(screen.getByTestId('go-to--channels'));
     act(() => { jest.runAllTimers(); });
     expect(screen.queryByText('Core')).not.toBeInTheDocument();
 
-    // Navigate back to a settings sub-page — sub-items MUST reappear (regression guard)
+    // Navigate back to a settings sub-page: sub-items MUST reappear (regression guard)
     await user.click(screen.getByTestId('go-to--settings-core'));
     act(() => { jest.runAllTimers(); });
     expect(screen.getByText('Core')).toBeInTheDocument();
@@ -274,13 +274,13 @@ describe('NavSidebar – sub-items re-appear after navigation', () => {
     expect(screen.getByText('Core')).toBeInTheDocument();
     expect(screen.queryByText('Activity')).not.toBeInTheDocument();
 
-    // Navigate to downloads — wait for settings section to collapse/unmount
+    // Navigate to downloads: wait for settings section to collapse/unmount
     await user.click(screen.getByTestId('go-to--downloads-activity'));
     act(() => { jest.runAllTimers(); });
     expect(screen.queryByText('Core')).not.toBeInTheDocument();
     expect(screen.getByText('Activity')).toBeInTheDocument();
 
-    // Navigate back to settings — downloads section collapses, settings expands
+    // Navigate back to settings: downloads section collapses, settings expands
     await user.click(screen.getByTestId('go-to--settings-appearance'));
     act(() => { jest.runAllTimers(); });
     expect(screen.getByText('Core')).toBeInTheDocument();

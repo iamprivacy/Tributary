@@ -60,13 +60,13 @@ const RescanAnywayDialog: React.FC<RescanAnywayDialogProps> = ({
     >
       <div className="space-y-3">
         <Typography variant="body2" className="break-words">
-          {folderMessage ?? 'The last rescan could not find most of the videos stored in a folder.'} Youtarr is not
+          {folderMessage ?? 'The last rescan could not find most of the videos stored in a folder.'} Tributary is not
           marking the videos stored there missing, in case a drive or network share is unmounted. Only continue if you
           removed the files yourself. If a drive or network share is unmounted, mount it instead.
         </Typography>
         <Typography variant="body2">
           If you moved your library on the host, change the volume mapping for the downloads folder in your Docker
-          setup and restart Youtarr instead. Changing YOUTUBE_OUTPUT_DIR alone does not move it.
+          setup and restart Tributary instead. Changing YOUTUBE_OUTPUT_DIR alone does not move it.
         </Typography>
         <Typography variant="body2" className="font-semibold">
           {describeAffected(affected, present, exact)}

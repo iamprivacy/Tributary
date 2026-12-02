@@ -43,7 +43,7 @@ export const ArrConnectionCard: React.FC<ArrConnectionCardProps> = ({
   let keyHelp = `In ${appName}: Settings -> General -> API Key.`;
   if (connection.keySet) keyHelp = 'A key is saved. Type it again only to change the address or the key.';
   if (connection.keySet && urlChanged && apiKey === '') {
-    keyHelp = 'Type the API key again. Youtarr never sends a saved key to a new address.';
+    keyHelp = 'Type the API key again. Tributary never sends a saved key to a new address.';
   }
 
   // A result describes what was tested, so it goes once the fields differ.
@@ -95,7 +95,7 @@ export const ArrConnectionCard: React.FC<ArrConnectionCardProps> = ({
         value={url}
         placeholder={`http://${app}:${DEFAULT_PORT[app]}`}
         onChange={(event: ChangeEvent<HTMLInputElement>) => edit(setUrl, event.target.value)}
-        helperText={`The address Youtarr reaches ${appName} at, with its URL Base if it has one. Not an address behind a login page.`}
+        helperText={`The address Tributary reaches ${appName} at, with its URL Base if it has one. Not an address behind a login page.`}
       />
       <TextField
         fullWidth

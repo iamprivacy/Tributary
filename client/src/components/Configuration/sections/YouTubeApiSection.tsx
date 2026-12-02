@@ -72,7 +72,7 @@ const benefitItems = [
   },
   {
     title: 'Safe fallback',
-    description: 'If the key is invalid, restricted, or out of quota, Youtarr falls back to yt-dlp automatically.',
+    description: 'If the key is invalid, restricted, or out of quota, Tributary falls back to yt-dlp automatically.',
     icon: <ShieldCheck size={18} />,
   },
 ];
@@ -150,7 +150,7 @@ export const YouTubeApiSection: React.FC<YouTubeApiSectionProps> = ({
               Click the pencil icon next to the new key, set{' '}
               <b>API restrictions</b> to <b>Restrict key</b> and select{' '}
               <b>YouTube Data API v3</b> only. Leave <b>Application restrictions</b>{' '}
-              as <b>None</b> unless you know your Youtarr host IP.
+              as <b>None</b> unless you know your Tributary host IP.
             </li>
             <li>
               Paste the key below and click <b>Test Key</b>.
@@ -171,7 +171,7 @@ export const YouTubeApiSection: React.FC<YouTubeApiSectionProps> = ({
 
       {status === 'quota_exhausted' && (
         <Alert severity="warning" className="mb-4">
-          Today's quota is exhausted. Youtarr will transparently fall back to
+          Today's quota is exhausted. Tributary will transparently fall back to
           yt-dlp until the quota resets at midnight Pacific time.
         </Alert>
       )}

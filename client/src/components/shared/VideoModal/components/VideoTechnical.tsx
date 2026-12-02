@@ -131,7 +131,7 @@ function VideoTechnical({ video, metadata, loading }: VideoTechnicalProps) {
     }
   }
 
-  // File info — most fields come from video props (always available)
+  // File info: most fields come from video props (always available)
   const hasVideoFile = video.filePath !== null;
   const hasAudioFile = video.audioFilePath !== null;
   const relatedFiles = !loading ? (metadata?.relatedFiles ?? null) : null;
@@ -145,7 +145,7 @@ function VideoTechnical({ video, metadata, loading }: VideoTechnicalProps) {
 
   return (
     <Box style={{ display: 'flex', flexDirection: 'column', gap: 'var(--video-modal-section-gap, 12px)' }}>
-      {/* Video Details — always rendered; YouTube ID never requires metadata */}
+      {/* Video Details: always rendered; YouTube ID never requires metadata */}
       <Accordion defaultExpanded style={{ width: '100%' }}>
         <AccordionSummary>Video Details</AccordionSummary>
         <AccordionDetails>

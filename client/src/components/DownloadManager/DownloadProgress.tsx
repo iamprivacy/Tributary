@@ -628,7 +628,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                 <Alert severity="warning">
                   <AlertTitle>Terminated or Deleted Channels Could Not Be Auto-Disabled</AlertTitle>
                   <Typography variant="body2" component="div" className="mb-1">
-                    YouTube reported the following channel{finalSummary.terminationFailures.length !== 1 ? 's' : ''} as terminated or deleted, but Youtarr could not disable scheduled downloads. Check the channel manually:
+                    YouTube reported the following channel{finalSummary.terminationFailures.length !== 1 ? 's' : ''} as terminated or deleted, but Tributary could not disable scheduled downloads. Check the channel manually:
                   </Typography>
                   <Box className="mt-1 pl-4">
                     {finalSummary.terminationFailures.map((channelId) => (

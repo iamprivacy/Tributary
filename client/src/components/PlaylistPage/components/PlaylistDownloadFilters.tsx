@@ -57,7 +57,7 @@ function waitingMessage(count: number, autoDownload: boolean): string {
 }
 
 /**
- * The download filters of a playlist: which videos Youtarr picks by itself.
+ * The download filters of a playlist: which videos Tributary picks by itself.
  * Controlled, with durations in seconds; the preview asks the server about the
  * values as entered, so a filter can be checked before it is saved.
  */

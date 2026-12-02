@@ -98,7 +98,7 @@ describe('ArrBridgeResolutionField', () => {
 
       expect(
         screen.getByText(
-          'Sonarr and Radarr prefer a higher resolution. A lower label makes them pick Youtarr only when nothing '
+          'Sonarr and Radarr prefer a higher resolution. A lower label makes them pick Tributary only when nothing '
           + 'better is offered. The video is still downloaded at the resolution above, and they read its real '
           + 'quality when they import it.'
         )

@@ -545,7 +545,7 @@ describe('usePlaylistDetail sorting and pagination', () => {
     expect(axios.get).toHaveBeenCalledTimes(callsBefore);
   });
 
-  test('markVideoDeleted records the row as deleted in Youtarr', async () => {
+  test('markVideoDeleted records the row as deleted in Tributary', async () => {
     axios.get.mockImplementation((url: string) => {
       if (url.endsWith('/videos')) {
         return Promise.resolve({ data: { total: 1, videos: [makeVideo(1, { downloaded: true })] } });

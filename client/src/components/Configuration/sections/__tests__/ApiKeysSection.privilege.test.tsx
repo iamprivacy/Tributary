@@ -245,7 +245,7 @@ describe('ApiKeysSection privilege confirmation', () => {
       name: 'Edit Second Client external access',
     }));
 
-    expect(await screen.findByText('Edit External Access — Second Client')).toBeInTheDocument();
+    expect(await screen.findByText('Edit External Access: Second Client')).toBeInTheDocument();
     const secondChannelCheckbox = await screen.findByLabelText('Second Channel');
     await waitFor(() => expect(secondChannelCheckbox).toBeChecked());
 
@@ -254,7 +254,7 @@ describe('ApiKeysSection privilege confirmation', () => {
       slowChannels.resolve([safeChannel]);
     });
 
-    expect(screen.getByText('Edit External Access — Second Client')).toBeInTheDocument();
+    expect(screen.getByText('Edit External Access: Second Client')).toBeInTheDocument();
     expect(secondChannelCheckbox).toBeChecked();
     expect(screen.queryByLabelText('Safe Channel')).not.toBeInTheDocument();
   });
@@ -334,7 +334,7 @@ describe('API key dialog lifecycle', () => {
     expect(api.updateExternalAccess).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await user.keyboard('{Escape}');
-    expect(screen.getByText('Edit External Access — External Client')).toBeInTheDocument();
+    expect(screen.getByText('Edit External Access: External Client')).toBeInTheDocument();
     await act(async () => saved.resolve({ success: true }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });

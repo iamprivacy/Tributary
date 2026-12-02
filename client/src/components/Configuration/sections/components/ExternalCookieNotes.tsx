@@ -26,7 +26,7 @@ export const ExternalCookieNotes: React.FC<ExternalCookieNotesProps> = ({ extern
     )}
     <Typography variant="body2" className="text-muted-foreground">
       {cookiesEnabled
-        ? 'Valid file updates apply to new operations without restarting. Youtarr never modifies the source file.'
+        ? 'Valid file updates apply to new operations without restarting. Tributary never modifies the source file.'
         : 'Enable Cookies and save your configuration to use this file.'}
       {' '}Uploads are unavailable while YOUTARR_COOKIES_FILE is set; previously uploaded cookies are kept.
       Status refreshes every 30 seconds.

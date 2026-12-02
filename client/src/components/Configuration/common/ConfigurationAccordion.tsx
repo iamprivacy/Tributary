@@ -22,14 +22,14 @@ interface ConfigurationAccordionProps {
   title: string;
   chipLabel?: string;
   chipColor?: 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning';
-  /** @deprecated No longer has effect — sections are always expanded */
+  /** @deprecated No longer has effect: sections are always expanded */
   defaultExpanded?: boolean;
   statusBanner?: StatusBannerConfig;
   children: React.ReactNode;
 }
 
 /**
- * Configuration section container — always fully visible (no collapse).
+ * Configuration section container: always fully visible (no collapse).
  */
 export const ConfigurationAccordion: React.FC<ConfigurationAccordionProps> = ({
   title,

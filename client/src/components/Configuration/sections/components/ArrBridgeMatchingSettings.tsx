@@ -87,7 +87,7 @@ export const ArrBridgeMatchingSettings: React.FC<ArrBridgeMatchingSettingsProps>
         </Typography>
         {loose && (
           <Alert severity="warning" className="mt-2">
-            Loose matching can offer the wrong video. Turn off &quot;Enable Automatic Search&quot; for the Youtarr
+            Loose matching can offer the wrong video. Turn off &quot;Enable Automatic Search&quot; for the Tributary
             indexer in Sonarr and Radarr while this is on.
           </Alert>
         )}

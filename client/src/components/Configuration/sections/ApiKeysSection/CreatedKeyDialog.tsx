@@ -57,7 +57,7 @@ function BookmarkletDetails({ apiKey, onCopy }: { apiKey: string; onCopy: Create
             cursor: 'grab',
           }}
         >
-          📥 Send to Youtarr
+          📥 Send to Tributary
         </a>
       </Box>
 
@@ -101,11 +101,11 @@ function StatusKeyDetails({ onCopy }: { onCopy: CreatedKeyDialogProps['onCopy'] 
   return (
     <>
       <Typography variant="subtitle2" gutterBottom>
-        Your Youtarr address
+        Your Tributary address
       </Typography>
       <Paper className="p-4 mb-2 flex items-center justify-between bg-muted/50 font-mono break-all">
         <code>{origin}</code>
-        <IconButton aria-label="Copy Youtarr address" onClick={() => onCopy(origin, 'Youtarr address')} size="small">
+        <IconButton aria-label="Copy Tributary address" onClick={() => onCopy(origin, 'Tributary address')} size="small">
           <ContentCopyIcon size={16} />
         </IconButton>
       </Paper>
@@ -121,7 +121,7 @@ function StatusKeyDetails({ onCopy }: { onCopy: CreatedKeyDialogProps['onCopy'] 
       )}
 
       <Typography variant="body2" className="mb-1">
-        Homarr, LobsterBoard and other dashboards with a Youtarr integration ask for both the key and the address.
+        Homarr, LobsterBoard and other dashboards with a Tributary integration ask for both the key and the address.
       </Typography>
       <Typography variant="body2" className="mb-4">
         <a href={DASHBOARDS_DOCS_URL} target="_blank" rel="noopener noreferrer" className="text-primary underline">

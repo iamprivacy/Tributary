@@ -13,7 +13,7 @@ export const PLAYLIST_TOTAL_NOTE =
   'Ignored videos count toward the total, and the percentage compares downloaded videos with it.';
 
 export const PLAYLIST_LIMIT_NOTE =
-  `Youtarr tracks up to the first ${MAX_LABEL} videos of a playlist, in playlist order. Larger ` +
+  `Tributary tracks up to the first ${MAX_LABEL} videos of a playlist, in playlist order. Larger ` +
   `playlists show ${MAX_LABEL}+, and videos past that point aren't listed, downloaded, or ` +
   'synced to media servers.';
 

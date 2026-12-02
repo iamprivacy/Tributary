@@ -66,7 +66,7 @@ describe('CoreFoldersSection', () => {
   test('says the downloads folder is shown from YOUTUBE_OUTPUT_DIR but set by the volume mapping', () => {
     renderSection();
     expect(screen.getByLabelText('Downloads folder')).toHaveAccessibleDescription(
-      'Shown from YOUTUBE_OUTPUT_DIR. The volume mapping for the downloads folder decides which folder Youtarr '
+      'Shown from YOUTUBE_OUTPUT_DIR. The volume mapping for the downloads folder decides which folder Tributary '
       + 'really uses: to move the library, change both and restart.'
     );
   });

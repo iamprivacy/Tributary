@@ -100,7 +100,7 @@ const AddChannelSettingsDialog: React.FC<AddChannelSettingsDialogProps> = ({
             )}
             {tabOptions.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
-                Youtarr couldn&apos;t detect this channel&apos;s tabs yet, so new videos will download automatically by
+                Tributary couldn&apos;t detect this channel&apos;s tabs yet, so new videos will download automatically by
                 default. You can change this from the channel page after saving.
               </Typography>
             ) : (

@@ -76,7 +76,7 @@ describe('ArrBridgeGrabList', () => {
     );
   });
 
-  test('shows the video id when Youtarr does not know the title', () => {
+  test('shows the video id when Tributary does not know the title', () => {
     setup({ grabs: [grab({ videoTitle: null, channelName: null })] });
 
     expect(screen.getByRole('link', { name: 'g7VYYfoNaf0' })).toBeInTheDocument();
@@ -148,26 +148,26 @@ describe('ArrBridgeGrabList', () => {
       ...overrides,
     });
 
-    test('says that YouTube blocked it and when Youtarr checks again', () => {
+    test('says that YouTube blocked it and when Tributary checks again', () => {
       setup({ grabs: [blocked()] });
 
       const row = within(rows()[0]);
       expect(row.getByText('Waiting: blocked by YouTube')).toBeInTheDocument();
-      expect(row.getByText(`YouTube blocked this download. Youtarr checks again at ${nextTryTime}.`)).toBeInTheDocument();
+      expect(row.getByText(`YouTube blocked this download. Tributary checks again at ${nextTryTime}.`)).toBeInTheDocument();
     });
 
     test('says so when it only waits behind another grab\'s block', () => {
       setup({ grabs: [blocked({ blockedAt: null })] });
 
       expect(
-        screen.getByText(`YouTube blocked another grab, so this one waits too. Youtarr checks again at ${nextTryTime}.`)
+        screen.getByText(`YouTube blocked another grab, so this one waits too. Tributary checks again at ${nextTryTime}.`)
       ).toBeInTheDocument();
     });
 
     test('says a check is coming soon when one is due', () => {
       setup({ grabs: [blocked({ nextTryAt: null })] });
 
-      expect(screen.getByText('YouTube blocked this download. Youtarr checks again soon.')).toBeInTheDocument();
+      expect(screen.getByText('YouTube blocked this download. Tributary checks again soon.')).toBeInTheDocument();
     });
 
     test('gives the cookie advice and says how to stop the wait', () => {
@@ -215,8 +215,8 @@ describe('ArrBridgeGrabList', () => {
     test.each([
       ['started', 'downloading', 'Trying again now.'],
       ['queued', 'downloading', 'Queued. It starts when the current download finishes.'],
-      ['ready', 'ready', 'The video is already in your Youtarr library, so it is ready to import.'],
-      ['deferred', 'blocked', 'Youtarr could not start it right now. It waits for the next check.'],
+      ['ready', 'ready', 'The video is already in your Tributary library, so it is ready to import.'],
+      ['deferred', 'blocked', 'Tributary could not start it right now. It waits for the next check.'],
       ['not-waiting', 'blocked', 'This grab is no longer waiting. Refresh the list.'],
       ['failed', 'blocked', 'Could not try again. Try once more in a moment.'],
     ] as const)('says what a try that ended as "%s" led to', (outcome, state, text) => {
@@ -229,7 +229,7 @@ describe('ArrBridgeGrabList', () => {
       setup({ grabs: [blocked()], outcomes: { g1: 'started' } });
 
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
-      expect(screen.getByText(`YouTube blocked this download. Youtarr checks again at ${nextTryTime}.`)).toBeInTheDocument();
+      expect(screen.getByText(`YouTube blocked this download. Tributary checks again at ${nextTryTime}.`)).toBeInTheDocument();
     });
 
     test('shows the outcome only on the grab that was tried', () => {
@@ -257,7 +257,7 @@ describe('ArrBridgeGrabList', () => {
       test('says the try comes in a moment once downloads run again', () => {
         setup({ grabs: [blocked({ retryRequested: true })] });
 
-        expect(screen.getByText('Youtarr will try again in a moment.')).toBeInTheDocument();
+        expect(screen.getByText('Tributary will try again in a moment.')).toBeInTheDocument();
       });
 
       test('says nothing of it once the try was made and blocked again', () => {
@@ -270,9 +270,9 @@ describe('ArrBridgeGrabList', () => {
     test('promises no time on any blocked grab while downloads are paused', () => {
       setup({ grabs: [blocked({ downloadsPaused: true }), blocked({ id: 'g2', blockedAt: null, downloadsPaused: true })] });
 
-      expect(screen.getByText('YouTube blocked this download. Youtarr checks again when downloads resume.')).toBeInTheDocument();
+      expect(screen.getByText('YouTube blocked this download. Tributary checks again when downloads resume.')).toBeInTheDocument();
       expect(screen.getByText(
-        'YouTube blocked another grab, so this one waits too. Youtarr checks again when downloads resume.'
+        'YouTube blocked another grab, so this one waits too. Tributary checks again when downloads resume.'
       )).toBeInTheDocument();
       expect(screen.queryByText(/checks again at/)).not.toBeInTheDocument();
     });
@@ -281,11 +281,11 @@ describe('ArrBridgeGrabList', () => {
   describe('a failed grab', () => {
     const HIDDEN_UNTIL = '2025-06-17T10:05:00.000Z';
 
-    test('says the release is blocklisted and until when Youtarr will not offer the video', () => {
+    test('says the release is blocklisted and until when Tributary will not offer the video', () => {
       setup({ grabs: [grab({ state: 'failed', failMessage: 'Video unavailable', hiddenUntil: HIDDEN_UNTIL })] });
 
       expect(screen.getByText(
-        `This release is now blocklisted in Sonarr or Radarr, and Youtarr will not offer this video again until ${
+        `This release is now blocklisted in Sonarr or Radarr, and Tributary will not offer this video again until ${
           new Date(HIDDEN_UNTIL).toLocaleDateString()
         }.`
       )).toBeInTheDocument();
@@ -317,11 +317,11 @@ describe('ArrBridgeGrabList', () => {
     });
   });
 
-  describe('the copy in Youtarr of a grab that was taken', () => {
+  describe('the copy in Tributary of a grab that was taken', () => {
     test.each([
-      ['removed', 'Imported. Youtarr removed its own copy.'],
-      ['kept', 'Youtarr kept its copy: Sonarr or Radarr did not confirm the import through the connection in step 3.'],
-      ['checking', 'Asking Sonarr or Radarr whether it was imported, before Youtarr removes its own copy.'],
+      ['removed', 'Imported. Tributary removed its own copy.'],
+      ['kept', 'Tributary kept its copy: Sonarr or Radarr did not confirm the import through the connection in step 3.'],
+      ['checking', 'Asking Sonarr or Radarr whether it was imported, before Tributary removes its own copy.'],
     ] as const)('says what happened when it is %s', (libraryCopy, text) => {
       setup({ grabs: [grab({ libraryCopy })] });
 

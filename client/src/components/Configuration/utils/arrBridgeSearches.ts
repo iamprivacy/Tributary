@@ -79,14 +79,14 @@ export const REJECTION_LABELS: Record<string, string> = {
 
 export const SEARCH_NOTE_LABELS: Record<string, string> = {
   'no-query':
-    'No search: the app asked for the newest releases (its RSS sync, or the indexer Test). Youtarr answers with one placeholder.',
+    'No search: the app asked for the newest releases (its RSS sync, or the indexer Test). Tributary answers with one placeholder.',
   'daily-needs-api': 'Not searched: a daily show needs a YouTube API key, and the API is not available right now.',
   'no-search-text': 'Not searched: the name has no letters or numbers to search for.',
-  'not-searchable': 'Not searched: Youtarr cannot answer this kind of request.',
+  'not-searchable': 'Not searched: Tributary cannot answer this kind of request.',
   'search-held-too-long':
-    'YouTube searches were backed up and this one waited too long. The app was told that Youtarr could not search.',
-  'search-failed': 'The YouTube search failed. The app was told that Youtarr could not search.',
-  'later-page': 'Not searched: the app asked for a second page, and Youtarr answers with one page.',
+    'YouTube searches were backed up and this one waited too long. The app was told that Tributary could not search.',
+  'search-failed': 'The YouTube search failed. The app was told that Tributary could not search.',
+  'later-page': 'Not searched: the app asked for a second page, and Tributary answers with one page.',
   'no-text': 'Not searched: the request had a season or an episode but no series name. Prowlarr sends these.',
   'unknown-kind': 'Not searched: plain text with no TV or movie category.',
   'no-season': 'Not searched: a TV search needs a season. A search by text alone is not answered.',

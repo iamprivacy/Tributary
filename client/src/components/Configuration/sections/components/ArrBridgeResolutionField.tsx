@@ -58,8 +58,8 @@ export const ArrBridgeResolutionField: React.FC<ArrBridgeResolutionFieldProps> =
           ))}
         </Select>
         <FormHelperText>
-          Youtarr downloads the best quality up to this resolution. A video that only exists in a lower resolution
-          downloads at that, and Sonarr or Radarr show the file&apos;s real quality after import. A video Youtarr
+          Tributary downloads the best quality up to this resolution. A video that only exists in a lower resolution
+          downloads at that, and Sonarr or Radarr show the file&apos;s real quality after import. A video Tributary
           already has is handed over as it is.
         </FormHelperText>
       </FormControl>
@@ -78,7 +78,7 @@ export const ArrBridgeResolutionField: React.FC<ArrBridgeResolutionFieldProps> =
           ))}
         </Select>
         <FormHelperText>
-          Sonarr and Radarr prefer a higher resolution. A lower label makes them pick Youtarr only when nothing better
+          Sonarr and Radarr prefer a higher resolution. A lower label makes them pick Tributary only when nothing better
           is offered. The video is still downloaded at the resolution above, and they read its real quality when they
           import it.
         </FormHelperText>

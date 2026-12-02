@@ -36,7 +36,7 @@ const STATUS = {
   },
 };
 const STEP_HEADINGS = [
-  'Step 2: Add Youtarr to Sonarr and Radarr',
+  'Step 2: Add Tributary to Sonarr and Radarr',
   'Step 3: Connect your Sonarr and Radarr (recommended)',
   'Step 4: Check the shared folder',
 ];
@@ -343,12 +343,12 @@ describe('ArrBridgeSection', () => {
   });
 
   describe('the shared folder step', () => {
-    test('names the folder inside the user\'s downloads folder, never the path inside Youtarr', () => {
+    test('names the folder inside the user\'s downloads folder, never the path inside Tributary', () => {
       setupSection();
 
       expect(screen.getByText('/mnt/media/youtube/.arr-staging')).toBeInTheDocument();
       expect(screen.queryByText(IN_YOUTARR)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Staging folder in Youtarr/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Staging folder in Tributary/)).not.toBeInTheDocument();
     });
 
     test('shows what each connected app answered', () => {
@@ -432,9 +432,9 @@ describe('ArrBridgeSection', () => {
       expect(screen.getByText(/The highest label is currently 720p: it follows/)).toBeInTheDocument();
     });
 
-    test('keep Youtarr\'s copy of a grab unless removing it after the import is switched on', () => {
+    test('keep Tributary\'s copy of a grab unless removing it after the import is switched on', () => {
       const props = setupSection();
-      const remove = screen.getByRole('checkbox', { name: 'Remove a video from Youtarr after Sonarr or Radarr imports it' });
+      const remove = screen.getByRole('checkbox', { name: 'Remove a video from Tributary after Sonarr or Radarr imports it' });
 
       expect(remove).not.toBeChecked();
       fireEvent.click(remove);
@@ -442,18 +442,18 @@ describe('ArrBridgeSection', () => {
       expect(props.onConfigChange).toHaveBeenCalledWith({ arrBridgeRemoveAfterImport: true });
     });
 
-    test('say that subtitles are handed over when Youtarr downloads them', () => {
+    test('say that subtitles are handed over when Tributary downloads them', () => {
       setupSection({ config: createConfig({ subtitlesEnabled: true, subtitleLanguage: 'en,de' }) });
 
       const note = within(screen.getByRole('group', { name: 'Subtitles' }));
-      expect(note.getByText(/Youtarr downloads subtitles \(en, de\) with each video/)).toBeInTheDocument();
+      expect(note.getByText(/Tributary downloads subtitles \(en, de\) with each video/)).toBeInTheDocument();
     });
 
-    test('say that grabs have no subtitles while Youtarr downloads none', () => {
+    test('say that grabs have no subtitles while Tributary downloads none', () => {
       setupSection({ config: createConfig({ subtitlesEnabled: false }) });
 
       const note = within(screen.getByRole('group', { name: 'Subtitles' }));
-      expect(note.getByText(/Subtitles are off in Youtarr/)).toBeInTheDocument();
+      expect(note.getByText(/Subtitles are off in Tributary/)).toBeInTheDocument();
     });
 
     test('say that removing after the import needs the connection in step 3', () => {
@@ -466,7 +466,7 @@ describe('ArrBridgeSection', () => {
       setupSection({ config: createConfig({ arrBridgeRemoveAfterImport: true }) });
 
       expect(
-        screen.getByText('Radarr is not connected in step 3. Youtarr cannot confirm its imports, so it keeps every video Radarr grabs.')
+        screen.getByText('Radarr is not connected in step 3. Tributary cannot confirm its imports, so it keeps every video Radarr grabs.')
       ).toBeInTheDocument();
     });
 
@@ -487,10 +487,10 @@ describe('ArrBridgeSection', () => {
   describe('what to expect', () => {
     const expectations = () => within(screen.getByRole('group', { name: 'What to expect' }));
 
-    test('says a grab stays in the Youtarr library by default', () => {
+    test('says a grab stays in the Tributary library by default', () => {
       setupSection();
 
-      expect(expectations().getByText(/stays in your Youtarr library/)).toBeInTheDocument();
+      expect(expectations().getByText(/stays in your Tributary library/)).toBeInTheDocument();
     });
 
     test('says a grab is a one-off download outside the subscriptions', () => {
@@ -500,17 +500,17 @@ describe('ArrBridgeSection', () => {
       expect(expectations().getByText(/nothing is added to your Channels page/)).toBeInTheDocument();
     });
 
-    test('says where a kept grab shows up in Youtarr', () => {
+    test('says where a kept grab shows up in Tributary', () => {
       setupSection();
 
       expect(expectations().getByText(/shows in Download History and on the Videos page/)).toBeInTheDocument();
     });
 
-    test('says a grab leaves the Youtarr library when removing after the import is on', () => {
+    test('says a grab leaves the Tributary library when removing after the import is on', () => {
       setupSection({ config: createConfig({ arrBridgeRemoveAfterImport: true }) });
 
-      expect(expectations().getByText(/Youtarr removes its own copy/)).toBeInTheDocument();
-      expect(expectations().queryByText(/stays in your Youtarr library/)).not.toBeInTheDocument();
+      expect(expectations().getByText(/Tributary removes its own copy/)).toBeInTheDocument();
+      expect(expectations().queryByText(/stays in your Tributary library/)).not.toBeInTheDocument();
     });
 
     test('recommends a YouTube API key, with a link to its page, while none is set', () => {

@@ -8,7 +8,7 @@ import { CHANNEL_TABS, CHANNEL_TAB_TYPES } from '../../../utils/channelTabs';
 
 export const LOADED_EXCEEDS_TOTAL_NOTE =
   'More videos are loaded than YouTube lists because some were made private or deleted ' +
-  'after Youtarr loaded them.';
+  'after Tributary loaded them.';
 
 const loadedExceedsTotal = (stats: TabDownloadStats) =>
   stats.loaded !== undefined && stats.total !== null && stats.loaded > stats.total;

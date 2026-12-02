@@ -26,7 +26,7 @@ export const WATCHED_FILTER_OPTIONS: PlaylistSelectOption<PlaylistWatchedState>[
 export const SORT_OPTIONS: PlaylistSelectOption<PlaylistSortOrder>[] = [
   { value: 'asc', label: 'Playlist order' },
   { value: 'desc', label: 'Reverse playlist order' },
-  { value: 'recent', label: 'Recently discovered by Youtarr' },
+  { value: 'recent', label: 'Recently discovered by Tributary' },
   { value: 'downloaded', label: 'Recently downloaded' },
   { value: 'published', label: 'Newest published' },
 ];

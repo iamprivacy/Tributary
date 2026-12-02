@@ -33,12 +33,12 @@ describe('describeRemoval', () => {
   });
 
   test('explains a row removed before the reason was recorded', () => {
-    expect(describeRemoval('deleted', { reason: null, at: null, detail: null })).toBe('Removed before Youtarr recorded why. It can be downloaded again.');
+    expect(describeRemoval('deleted', { reason: null, at: null, detail: null })).toBe('Removed before Tributary recorded why. It can be downloaded again.');
   });
 
-  test('explains a delete made in Youtarr', () => {
+  test('explains a delete made in Tributary', () => {
     expect(describeRemoval('deleted', { reason: 'user_deleted', at: AT, detail: null })).toBe(
-      `Deleted in Youtarr${ON}. It can be downloaded again.`
+      `Deleted in Tributary${ON}. It can be downloaded again.`
     );
   });
 
@@ -59,10 +59,10 @@ describe('describeRemoval', () => {
 
   test('explains a missing file, with the path it looked at and when', () => {
     expect(describeRemoval('missing', { reason: 'not_found', at: AT, detail: null }, '/data/Channel/video.mp4')).toBe(
-      `Youtarr expected a file at /data/Channel/video.mp4 and could not find it (checked ${formatDate(AT)}). If the drive is mounted and the file is really gone, mark it as deleted.`
+      `Tributary expected a file at /data/Channel/video.mp4 and could not find it (checked ${formatDate(AT)}). If the drive is mounted and the file is really gone, mark it as deleted.`
     );
     expect(describeRemoval('missing', { reason: 'not_found', at: null, detail: null })).toBe(
-      'Youtarr expected a file and could not find it. If the drive is mounted and the file is really gone, mark it as deleted.'
+      'Tributary expected a file and could not find it. If the drive is mounted and the file is really gone, mark it as deleted.'
     );
   });
 });
@@ -99,7 +99,7 @@ describe('row helpers', () => {
 
   test('describeRow derives the state and text from a listing row', () => {
     expect(describeRow({ removed: true, removed_reason: 'not_found', removed_at: null, removed_detail: null, filePath: '/d/v.mp4' })).toBe(
-      'Youtarr expected a file at /d/v.mp4 and could not find it. If the drive is mounted and the file is really gone, mark it as deleted.'
+      'Tributary expected a file at /d/v.mp4 and could not find it. If the drive is mounted and the file is really gone, mark it as deleted.'
     );
     expect(describeRow({ removed: false })).toBe('Video file exists on disk');
   });

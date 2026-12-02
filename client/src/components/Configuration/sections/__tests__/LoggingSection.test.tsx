@@ -69,7 +69,7 @@ describe('LoggingSection', () => {
     const status = { ...STATUS, file: { ...STATUS.file, enabled: false, error: 'EACCES: permission denied' } };
     renderWithProviders(<LoggingSection {...defaultProps} loggingStatus={status} />);
 
-    expect(screen.getByText(/Log files are off because Youtarr cannot write to its logs folder \(EACCES: permission denied\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Log files are off because Tributary cannot write to its logs folder \(EACCES: permission denied\)/)).toBeInTheDocument();
   });
 
   test('Download logs starts the download', async () => {

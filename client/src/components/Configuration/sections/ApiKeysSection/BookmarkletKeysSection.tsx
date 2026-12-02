@@ -30,13 +30,13 @@ export default function BookmarkletKeysSection({
     <>
       <Box className="mb-6">
         <Typography variant="subtitle1" gutterBottom>
-          Get the "Send to Youtarr" button
+          Get the "Send to Tributary" button
         </Typography>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           <li>
             Click <strong>Create Key</strong>, give it a name like "Laptop browser", and click <strong>Create</strong>.
           </li>
-          <li>In the window that opens, drag the <strong>Send to Youtarr</strong> button to your bookmarks bar.</li>
+          <li>In the window that opens, drag the <strong>Send to Tributary</strong> button to your bookmarks bar.</li>
           <li>On any YouTube video, click the button to queue it.</li>
         </ol>
         <Typography variant="body2" color="secondary" className="mt-2">
@@ -51,14 +51,14 @@ export default function BookmarkletKeysSection({
 
       <Box className="mb-6">
         <Typography variant="subtitle1" gutterBottom>
-          Show Youtarr on a dashboard
+          Show Tributary on a dashboard
         </Typography>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           <li>
             Click <strong>Create Key</strong>, give it a name, tick <strong>Read-only status key</strong>, and
             click <strong>Create</strong>.
           </li>
-          <li>Enter the key and your Youtarr address in Homarr, LobsterBoard, or another dashboard.</li>
+          <li>Enter the key and your Tributary address in Homarr, LobsterBoard, or another dashboard.</li>
         </ol>
         <Typography variant="body2" color="secondary" className="mt-2">
           A read-only status key reads your library and download status and cannot start downloads.{' '}
@@ -77,7 +77,7 @@ export default function BookmarkletKeysSection({
 
       {keys.length === 0 ? (
         <Paper className="p-6 text-center">
-          <Typography color="secondary">No API keys yet. Create one to get your Send to Youtarr button.</Typography>
+          <Typography color="secondary">No API keys yet. Create one to get your Send to Tributary button.</Typography>
         </Paper>
       ) : (
         <div className="grid gap-2" aria-label="Bookmarklet API key rows">

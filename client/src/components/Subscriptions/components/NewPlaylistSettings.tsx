@@ -16,9 +16,9 @@ interface NewPlaylistSettingsProps {
 }
 
 const MP3_ONLY_SYNC_HINT =
-  ' MP3 Only playlists sync to media servers as music playlists: the server needs a music-type library that includes your Youtarr output folder.';
+  ' MP3 Only playlists sync to media servers as music playlists: the server needs a music-type library that includes your Tributary output folder.';
 const VIDEO_MP3_SYNC_HINT =
-  ' Video + MP3 playlists sync to media servers as video playlists: the server needs a video-type library that includes your Youtarr output folder.';
+  ' Video + MP3 playlists sync to media servers as video playlists: the server needs a video-type library that includes your Tributary output folder.';
 
 /** Settings chosen in the Add Playlist dialog before subscribing. */
 const NewPlaylistSettings: React.FC<NewPlaylistSettingsProps> = ({ token, values, onChange, readOnly = false }) => {

@@ -126,7 +126,7 @@ describe('ArrConnectionCard', () => {
 
     type(addressField(), 'http://192.168.1.20:8989');
 
-    expect(screen.getByText('Type the API key again. Youtarr never sends a saved key to a new address.')).toBeInTheDocument();
+    expect(screen.getByText('Type the API key again. Tributary never sends a saved key to a new address.')).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
     expect(testButton()).toBeDisabled();
   });

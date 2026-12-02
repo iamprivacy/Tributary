@@ -329,7 +329,7 @@ describe('PlaylistSettingsDialog', () => {
 
     expect(
       screen.getByText(
-        'MP3 files are saved at 192kbps in the same folder as videos. MP3 Only playlists sync to media servers as music playlists: the server needs a music-type library that includes your Youtarr output folder.'
+        'MP3 files are saved at 192kbps in the same folder as videos. MP3 Only playlists sync to media servers as music playlists: the server needs a music-type library that includes your Tributary output folder.'
       )
     ).toBeInTheDocument();
 
@@ -351,7 +351,7 @@ describe('PlaylistSettingsDialog', () => {
 
     expect(
       screen.getByText(
-        'MP3 files are saved at 192kbps in the same folder as videos. Video + MP3 playlists sync to media servers as video playlists: the server needs a video-type library that includes your Youtarr output folder.'
+        'MP3 files are saved at 192kbps in the same folder as videos. Video + MP3 playlists sync to media servers as video playlists: the server needs a video-type library that includes your Tributary output folder.'
       )
     ).toBeInTheDocument();
   });

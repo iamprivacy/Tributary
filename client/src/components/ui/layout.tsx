@@ -216,7 +216,7 @@ const Link = React.forwardRef<HTMLAnchorElement, LinkProps>(
 Link.displayName = 'Link';
 
 /* ─── CssBaseline ─────────────────────────────────────────── */
-// No-op — base styles are handled by Tailwind's preflight + ThemeEngineContext
+// No-op: base styles are handled by Tailwind's preflight + ThemeEngineContext
 const CssBaseline: React.FC = () => null;
 
 /* ─── Toolbar ─────────────────────────────────────────────── */

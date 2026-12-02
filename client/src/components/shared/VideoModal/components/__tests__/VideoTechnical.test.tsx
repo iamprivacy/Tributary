@@ -205,7 +205,7 @@ describe('VideoTechnical', () => {
         filePath: '/usr/src/app/data/Channel/video.mp4',
         removal: { reason: 'not_found', at: null, detail: null },
       });
-      expect(screen.getByText(/^Youtarr expected a file and could not find it\./)).toBeInTheDocument();
+      expect(screen.getByText(/^Tributary expected a file and could not find it\./)).toBeInTheDocument();
     });
 
     test('lays the Status sentence out left-aligned, as prose', () => {
@@ -214,7 +214,7 @@ describe('VideoTechnical', () => {
         status: 'deleted',
         removal: { reason: 'user_deleted', at: null, detail: null },
       });
-      expect(screen.getByText(/^Deleted in Youtarr\./)).toHaveStyle({ textAlign: 'left' });
+      expect(screen.getByText(/^Deleted in Tributary\./)).toHaveStyle({ textAlign: 'left' });
     });
 
     test('has no Status row for a present file', () => {

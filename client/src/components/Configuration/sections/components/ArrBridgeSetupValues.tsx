@@ -27,7 +27,7 @@ import { locationUtils } from '../../../../utils/location';
 const DEFAULT_CATEGORY: Record<ArrApp, string> = { sonarr: 'tv', radarr: 'movies' };
 const LOCATION_QUESTION = 'Where do Sonarr and Radarr run?';
 const LOCATION_CHOICES: Array<{ value: ArrLocation; label: string }> = [
-  { value: 'docker', label: 'In Docker, on the same network as Youtarr' },
+  { value: 'docker', label: 'In Docker, on the same network as Tributary' },
   { value: 'elsewhere', label: 'Somewhere else' },
 ];
 
@@ -45,7 +45,7 @@ interface ArrBridgeSetupValuesProps {
   setSnackbar: React.Dispatch<React.SetStateAction<SnackbarState>>;
 }
 
-// The category to type into this app: its usual one when Youtarr still has
+// The category to type into this app: its usual one when Tributary still has
 // it, otherwise whichever the user set up.
 function categoryFor(app: ArrApp, categories: ArrCategory[]): string {
   const names = categories.map((category) => category.name);
@@ -78,7 +78,7 @@ const ValueList: React.FC<ValueListProps> = ({ title, where, rows }) => (
 /**
  * The bridge key and the exact values to type into Sonarr and Radarr. The
  * address depends on where those apps run, which only the user knows, so the
- * page asks; Docker on Youtarr's network is the usual setup.
+ * page asks; Docker on Tributary's network is the usual setup.
  */
 export const ArrBridgeSetupValues: React.FC<ArrBridgeSetupValuesProps> = ({
   bridgeKey,
@@ -180,8 +180,8 @@ export const ArrBridgeSetupValues: React.FC<ArrBridgeSetupValuesProps> = ({
             <Typography variant="body2" color="text.secondary">
               {location === 'docker' ? (
                 <>
-                  <code>{YOUTARR_CONTAINER_NAME}</code> is the name of Youtarr&apos;s container; if you gave it
-                  another name, use that. {YOUTARR_CONTAINER_PORT} is the port Youtarr listens on inside Docker,
+                  <code>{YOUTARR_CONTAINER_NAME}</code> is the name of Tributary&apos;s container; if you gave it
+                  another name, use that. {YOUTARR_CONTAINER_PORT} is the port Tributary listens on inside Docker,
                   whatever port you publish.
                 </>
               ) : (
@@ -227,7 +227,7 @@ export const ArrBridgeSetupValues: React.FC<ArrBridgeSetupValuesProps> = ({
 
           <Typography variant="body2">
             Leave the username and password empty, then press Test on both. In each app, the quality profile of a
-            series or movie must allow WEBDL at the resolution a video really has, because Youtarr labels each release
+            series or movie must allow WEBDL at the resolution a video really has, because Tributary labels each release
             with it. The highest label is currently {resolution}p: it follows <strong>Resolution</strong> and{' '}
             <strong>Offer releases as</strong> under Downloads below.
           </Typography>

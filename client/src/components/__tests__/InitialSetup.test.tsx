@@ -35,7 +35,7 @@ describe('InitialSetup Component', () => {
     test('renders all required fields including the setup token field', () => {
       render(<InitialSetup onSetupComplete={mockOnSetupComplete} />);
 
-      expect(screen.getByText('Welcome to Youtarr Setup')).toBeInTheDocument();
+      expect(screen.getByText('Welcome to Tributary Setup')).toBeInTheDocument();
       expect(screen.getByLabelText(/setup token/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/^username/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/^password/i)).toBeInTheDocument();
@@ -51,7 +51,7 @@ describe('InitialSetup Component', () => {
       expect(screen.getAllByText(/config\/setup-token/).length).toBeGreaterThan(0);
       expect(screen.getByText(/AUTH_PRESET_USERNAME/)).toBeInTheDocument();
       expect(screen.getByText(/AUTH_PRESET_PASSWORD/)).toBeInTheDocument();
-      expect(screen.getByText(/restart Youtarr/i)).toBeInTheDocument();
+      expect(screen.getByText(/restart Tributary/i)).toBeInTheDocument();
     });
 
     test('uses admin as the default username', () => {
@@ -314,7 +314,7 @@ describe('InitialSetup Component', () => {
     test('displays the post-setup access footer', () => {
       render(<InitialSetup onSetupComplete={mockOnSetupComplete} />);
 
-      expect(screen.getByText(/after setup, you can access youtarr normally/i)).toBeInTheDocument();
+      expect(screen.getByText(/after setup, you can access tributary normally/i)).toBeInTheDocument();
     });
   });
 });

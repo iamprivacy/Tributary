@@ -68,7 +68,7 @@ const showDownloadCompleteNotification = async (videos: unknown[]) => {
   };
 
   const displayNotification = () => {
-    new Notification('Youtarr', options);
+    new Notification('Tributary', options);
   };
 
   switch (Notification.permission) {

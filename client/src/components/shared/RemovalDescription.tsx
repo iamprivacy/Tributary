@@ -26,7 +26,7 @@ function RemovalDescription({ row }: RemovalDescriptionProps) {
 
   return (
     <>
-      Youtarr expected a file at:{' '}
+      Tributary expected a file at:{' '}
       <code className="my-1 block break-all rounded bg-background/15 px-1.5 py-0.5 font-mono">{path}</code>{' '}
       {rest}
     </>

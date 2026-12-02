@@ -170,7 +170,7 @@ export const YtdlpOptionsSection: React.FC<YtdlpOptionsSectionProps> = ({
           <Alert severity='warning' style={{ marginBottom: 8 }}>
             <AlertTitle>Power user feature</AlertTitle>
             <Typography variant='body2'>
-              Custom arguments are applied to every yt-dlp call. Incorrect flags can prevent downloads from working entirely or break Youtarr&apos;s behavior in unexpected ways. Use at your own risk; remove the args if you encounter problems.
+              Custom arguments are applied to every yt-dlp call. Incorrect flags can prevent downloads from working entirely or break Tributary&apos;s behavior in unexpected ways. Use at your own risk; remove the args if you encounter problems.
             </Typography>
           </Alert>
 

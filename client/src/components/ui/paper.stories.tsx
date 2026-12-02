@@ -30,7 +30,7 @@ export const Outlined: Story = {
   name: 'Paper / Outlined',
   render: () => (
     <Paper variant="outlined" className="w-64 p-4">
-      <p className="text-sm text-foreground">Outlined paper — no shadow, just a border.</p>
+      <p className="text-sm text-foreground">Outlined paper: no shadow, just a border.</p>
     </Paper>
   ),
 };
@@ -40,7 +40,7 @@ export const Square: Story = {
   name: 'Paper / Square (no border-radius)',
   render: () => (
     <Paper square elevation={3} className="w-64 p-4">
-      <p className="text-sm text-foreground">Square paper — no rounded corners.</p>
+      <p className="text-sm text-foreground">Square paper: no rounded corners.</p>
     </Paper>
   ),
 };

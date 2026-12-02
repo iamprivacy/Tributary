@@ -157,7 +157,7 @@ const Collapse: React.FC<CollapseProps> = ({
       setMounted(true);
       const el = containerRef.current;
       if (el) {
-        // Already mounted in DOM — animate height immediately
+        // Already mounted in DOM: animate height immediately
         setHeight(el.scrollHeight);
         const id = setTimeout(() => setHeight('auto'), duration);
         return () => clearTimeout(id);
@@ -190,7 +190,7 @@ const Collapse: React.FC<CollapseProps> = ({
       const id = setTimeout(() => setHeight('auto'), duration);
       return () => clearTimeout(id);
     }
-  // Only fire when `mounted` flips to true — other deps are intentionally omitted
+  // Only fire when `mounted` flips to true: other deps are intentionally omitted
   // because they are stable within this transition window.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted]);

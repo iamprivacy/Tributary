@@ -111,7 +111,7 @@ export const YtdlpUpdateSection: React.FC<YtdlpUpdateSectionProps> = ({
 
       {platformManaged ? (
         <Typography variant="caption" color="text.secondary">
-          yt-dlp is managed by {isElfhosted ? 'Elfhosted' : 'the platform'} and cannot be updated from Youtarr. Updates are applied automatically by the platform.
+          yt-dlp is managed by {isElfhosted ? 'Elfhosted' : 'the platform'} and cannot be updated from Tributary. Updates are applied automatically by the platform.
         </Typography>
       ) : (
         <>
@@ -136,7 +136,7 @@ export const YtdlpUpdateSection: React.FC<YtdlpUpdateSectionProps> = ({
                 <span style={{ display: 'flex', alignItems: 'center' }}>
                   Stable is the official tested release. Nightly gets extractor fixes days earlier but may occasionally break.
                   <InfoTooltip
-                    text="Youtarr keeps yt-dlp on the selected channel: manual updates, automatic updates, and app restarts all install the latest release of this channel. Switching back to Stable downgrades to the latest stable release."
+                    text="Tributary keeps yt-dlp on the selected channel: manual updates, automatic updates, and app restarts all install the latest release of this channel. Switching back to Stable downgrades to the latest stable release."
                   />
                 </span>
               </FormHelperText>
@@ -155,7 +155,7 @@ export const YtdlpUpdateSection: React.FC<YtdlpUpdateSectionProps> = ({
               label="Automatically update yt-dlp"
             />
             <InfoTooltip
-              text="Checks for a new yt-dlp release on the selected update channel on the configured schedule and installs it automatically. If an update fails, Youtarr keeps running on the previous version."
+              text="Checks for a new yt-dlp release on the selected update channel on the configured schedule and installs it automatically. If an update fails, Tributary keeps running on the previous version."
             />
           </Box>
 
@@ -203,7 +203,7 @@ export const YtdlpUpdateSection: React.FC<YtdlpUpdateSectionProps> = ({
           <strong>{ytDlpVersionInfo?.latestVersion || 'latest version'}</strong>.
         </DialogContentText>
         <DialogContentText className="mt-4">
-          Newer versions are not guaranteed to be fully compatible with Youtarr. Updating is only recommended if you are experiencing issues with downloading videos.
+          Newer versions are not guaranteed to be fully compatible with Tributary. Updating is only recommended if you are experiencing issues with downloading videos.
         </DialogContentText>
       </ConfirmDialog>
     </ConfigurationCard>

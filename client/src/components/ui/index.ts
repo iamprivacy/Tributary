@@ -1,4 +1,4 @@
-// Central barrel — import all UI primitives from '@/components/ui' or './components/ui'
+// Central barrel: import all UI primitives from '@/components/ui' or './components/ui'
 export * from './accordion';
 export * from './alert';
 export * from './avatar';

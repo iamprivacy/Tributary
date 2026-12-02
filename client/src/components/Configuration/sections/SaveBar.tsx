@@ -15,7 +15,7 @@ interface SaveBarProps {
 /**
  * Sliding top banner (below the AppBar) that appears only when there are unsaved changes.
  * Only becomes visible (slides down) when the user has made changes, making
- * it clear that action is required — without always cluttering the UI.
+ * it clear that action is required: without always cluttering the UI.
  *
  * For the default 'fixed' placement, the bar stays mounted while hidden so the
  * save button remains accessible to tests and assistive technology.

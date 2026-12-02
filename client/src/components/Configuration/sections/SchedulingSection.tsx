@@ -85,7 +85,7 @@ export function SchedulingSection({
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             <li>Changes apply after saving.</li>
             <li>If a run is still in progress at its next scheduled time, that occurrence is skipped.</li>
-            <li>Youtarr must be running at the scheduled time; missed runs are not replayed.</li>
+            <li>Tributary must be running at the scheduled time; missed runs are not replayed.</li>
             <li>Run now starts a task immediately with your saved settings.</li>
           </ul>
         </details>

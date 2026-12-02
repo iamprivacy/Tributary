@@ -60,7 +60,7 @@ export const SponsorBlockSection: React.FC<SponsorBlockSectionProps> = ({
         <AlertTitle>What is SponsorBlock?</AlertTitle>
         <Typography variant="body2">
           SponsorBlock is a crowdsourced database that identifies segments in YouTube videos like sponsors, intros, outros, and self-promotions.
-          When enabled, Youtarr can automatically remove or mark these segments during download.
+          When enabled, Tributary can automatically remove or mark these segments during download.
         </Typography>
       </Alert>
 

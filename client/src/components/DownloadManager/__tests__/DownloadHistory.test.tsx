@@ -861,7 +861,7 @@ describe('DownloadHistory', () => {
       render(<DownloadHistory {...defaultProps} jobs={[job]} />);
       await user.hover(screen.getByText('1 deleted'));
 
-      expect(await screen.findByRole('tooltip')).toHaveTextContent('1 of 2 videos was deleted by Youtarr or marked as deleted');
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('1 of 2 videos was deleted by Tributary or marked as deleted');
     });
 
     test('desktop summary row hides the aggregate chip when no videos are removed', () => {

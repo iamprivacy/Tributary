@@ -10,7 +10,7 @@ import {
   hasOnlyDefaultCategories,
 } from '../../utils/arrBridgeSetup';
 
-const NO_SUBFOLDER_LABEL = "Youtarr's normal download location";
+const NO_SUBFOLDER_LABEL = "Tributary's normal download location";
 
 interface ArrBridgeCategoriesProps {
   token: string | null;

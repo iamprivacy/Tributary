@@ -78,7 +78,7 @@ export const PlexPlaylistScopeControl: React.FC<PlexPlaylistScopeControlProps> =
           name="plexPlaylistToken"
           value={tokenValue}
           onChange={handleTokenChange}
-          helperText="Paste the X-Plex-Token for the account that should own Youtarr playlists."
+          helperText="Paste the X-Plex-Token for the account that should own Tributary playlists."
           inputProps={{ 'data-testid': 'plex-playlist-token-input' }}
         />
       )}
@@ -89,7 +89,7 @@ export const PlexPlaylistScopeControl: React.FC<PlexPlaylistScopeControlProps> =
           <Typography variant="body2">
             On an unclaimed server, Plex Web browses without a token, so playlists
             created under your admin account will not be visible. Choose{' '}
-            <b>Unclaimed server (anonymous LAN access)</b> above so Youtarr playlists
+            <b>Unclaimed server (anonymous LAN access)</b> above so Tributary playlists
             appear in your Plex Web session.
           </Typography>
         </Alert>
@@ -97,9 +97,9 @@ export const PlexPlaylistScopeControl: React.FC<PlexPlaylistScopeControlProps> =
 
       <Alert severity="info">
         <Typography variant="body2">
-          On a claimed Plex server, Youtarr playlists are created under your admin
+          On a claimed Plex server, Tributary playlists are created under your admin
           account and are visible to you. To let other Plex users see a playlist,
-          share it from Plex Web (open the playlist &rarr; menu &rarr; Share). Youtarr
+          share it from Plex Web (open the playlist &rarr; menu &rarr; Share). Tributary
           cannot grant per-user access automatically.
         </Typography>
       </Alert>

@@ -12,7 +12,7 @@ describe('AvailabilityChip', () => {
     expect(screen.queryByText('Missing')).not.toBeInTheDocument();
   });
 
-  test('renders Missing for a file Youtarr could not find', () => {
+  test('renders Missing for a file Tributary could not find', () => {
     renderWithProviders(<AvailabilityChip state="missing" />);
     expect(screen.getByText('Missing')).toBeInTheDocument();
     expect(screen.queryByText('Available')).not.toBeInTheDocument();
@@ -39,7 +39,7 @@ describe('AvailabilityChip', () => {
     };
     const renderInRow = (onRowClick: jest.Mock) => renderWithProviders(
       <div onClick={onRowClick}>
-        <AvailabilityChip state="missing" tooltip="Youtarr expected a file and could not find it." />
+        <AvailabilityChip state="missing" tooltip="Tributary expected a file and could not find it." />
       </div>
     );
 
@@ -56,7 +56,7 @@ describe('AvailabilityChip', () => {
       await user.pointer({ keys: '[TouchA]', target: screen.getByText('Missing') });
 
       expect(onRowClick).not.toHaveBeenCalled();
-      expect(await screen.findByRole('tooltip')).toHaveTextContent('Youtarr expected a file and could not find it.');
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Tributary expected a file and could not find it.');
     });
 
     // A laptop with a touchscreen reports a fine pointer; there the tooltip
@@ -78,7 +78,7 @@ describe('AvailabilityChip', () => {
     const onRowClick = jest.fn();
     renderWithProviders(
       <div onClick={onRowClick}>
-        <AvailabilityChip state="missing" tooltip="Youtarr expected a file and could not find it." />
+        <AvailabilityChip state="missing" tooltip="Tributary expected a file and could not find it." />
       </div>
     );
 
@@ -87,7 +87,7 @@ describe('AvailabilityChip', () => {
     expect(onRowClick).toHaveBeenCalledTimes(1);
   });
 
-  test('renders Deleted for a file Youtarr removed', () => {
+  test('renders Deleted for a file Tributary removed', () => {
     renderWithProviders(<AvailabilityChip state="deleted" />);
     expect(screen.getByText('Deleted')).toBeInTheDocument();
     expect(screen.getByTestId('DeletedChipIcon')).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe('AvailabilityChip', () => {
   test('shows a formatted explanation in its tooltip', async () => {
     const user = userEvent.setup();
     renderWithProviders(
-      <AvailabilityChip state="missing" tooltip={<>Youtarr expected a file at: <code>/d/v.mp4</code></>} />
+      <AvailabilityChip state="missing" tooltip={<>Tributary expected a file at: <code>/d/v.mp4</code></>} />
     );
 
     await user.hover(screen.getByText('Missing'));

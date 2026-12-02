@@ -55,7 +55,7 @@ const meta: Meta<typeof NavHeader> = {
     ),
   ],
   args: {
-    appName: 'Youtarr',
+    appName: 'Tributary',
     layoutPolicy: resolveThemeLayoutPolicy(getThemeById('linear'), 'desktop'),
     navItems,
     token: 'storybook-token',
@@ -89,7 +89,7 @@ function makeStory(themeMode: 'playful' | 'linear' | 'flat', breakpoint: 'mobile
     },
     play: async ({ canvasElement }) => {
       const canvas = within(canvasElement);
-      const expectedLinkName = themeMode === 'playful' ? 'Youtarr' : /youtarr logo youtarr/i;
+      const expectedLinkName = themeMode === 'playful' ? 'Tributary' : /tributary logo tributary/i;
       await expect(canvas.getByRole('link', { name: expectedLinkName })).toBeInTheDocument();
 
       const header = canvasElement.querySelector('[data-nav-container]') as HTMLElement;
@@ -128,7 +128,7 @@ export const FlatDesktopWithoutSectionIcons: Story = {
   ],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('link', { name: /youtarr logo youtarr/i })).toBeInTheDocument();
+    await expect(canvas.getByRole('link', { name: /tributary logo tributary/i })).toBeInTheDocument();
 
     const channelsLink = canvas.getByRole('link', { name: 'Channels' });
     await expect(within(channelsLink).queryByText('C')).not.toBeInTheDocument();

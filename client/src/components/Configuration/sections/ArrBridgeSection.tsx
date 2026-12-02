@@ -37,7 +37,7 @@ interface ArrBridgeSectionProps {
 
 /**
  * Settings -> Sonarr / Radarr. The Setup tab is in the order someone sets
- * it up: turn it on, add Youtarr to the apps, connect them, check the
+ * it up: turn it on, add Tributary to the apps, connect them, check the
  * shared folder; the settings to tune come after. The Activity tab lists
  * the grabs and the searches. The switch and the settings are saved with
  * the page's Save button; the key and the connections are server-owned and
@@ -90,8 +90,8 @@ export const ArrBridgeSection: React.FC<ArrBridgeSectionProps> = ({
     <>
       <ConfigurationCard
         title="Sonarr / Radarr"
-        subtitle={`Sonarr and Radarr can search YouTube through Youtarr and import what it downloads. ${
-          removeAfterImport ? 'Youtarr removes its own copy after the import.' : 'Youtarr keeps its own copy.'
+        subtitle={`Sonarr and Radarr can search YouTube through Tributary and import what it downloads. ${
+          removeAfterImport ? 'Tributary removes its own copy after the import.' : 'Tributary keeps its own copy.'
         }`}
       >
         <Box
@@ -102,17 +102,17 @@ export const ArrBridgeSection: React.FC<ArrBridgeSectionProps> = ({
           <Typography variant="subtitle2">What to expect</Typography>
           <ul className="m-0 mt-1 list-disc pl-5 text-sm">
             <li>
-              Youtarr answers the searches Sonarr and Radarr run. It does not announce new uploads, so a new episode
+              Tributary answers the searches Sonarr and Radarr run. It does not announce new uploads, so a new episode
               is found when a search runs, not on its own.
             </li>
             <li>
-              A grab is a one-off download, separate from your subscriptions. Youtarr does not subscribe to the channel
+              A grab is a one-off download, separate from your subscriptions. Tributary does not subscribe to the channel
               or download anything else from it, and nothing is added to your Channels page.
             </li>
             <li>
               {removeAfterImport
-                ? 'A grab is downloaded by Youtarr like any other video. Once Sonarr or Radarr confirms the import through the connection in step 3, Youtarr removes its own copy.'
-                : 'A grab is downloaded by Youtarr like any other video and stays in your Youtarr library, where it shows in Download History and on the Videos page. Sonarr or Radarr import their own copy.'}
+                ? 'A grab is downloaded by Tributary like any other video. Once Sonarr or Radarr confirms the import through the connection in step 3, Tributary removes its own copy.'
+                : 'A grab is downloaded by Tributary like any other video and stays in your Tributary library, where it shows in Download History and on the Videos page. Sonarr or Radarr import their own copy.'}
             </li>
             <li>
               Setup takes the four steps on this page.{' '}
@@ -151,8 +151,8 @@ export const ArrBridgeSection: React.FC<ArrBridgeSectionProps> = ({
       {enabled && (
         <>
           <ConfigurationCard
-            title="Step 2: Add Youtarr to Sonarr and Radarr"
-            subtitle="In each app, add Youtarr as an indexer and as a download client, with these values."
+            title="Step 2: Add Tributary to Sonarr and Radarr"
+            subtitle="In each app, add Tributary as an indexer and as a download client, with these values."
           >
             <ArrBridgeSetupValues
               bridgeKey={bridgeKey}
@@ -171,7 +171,7 @@ export const ArrBridgeSection: React.FC<ArrBridgeSectionProps> = ({
 
           <ConfigurationCard
             title="Step 3: Connect your Sonarr and Radarr (recommended)"
-            subtitle="Youtarr reads episode titles and runtimes from your own Sonarr and Radarr. Without it, most official uploads are not found: they are titled with the episode's name and carry no season number. It also lets Youtarr check the shared folder in step 4. It only reads."
+            subtitle="Tributary reads episode titles and runtimes from your own Sonarr and Radarr. Without it, most official uploads are not found: they are titled with the episode's name and carry no season number. It also lets Tributary check the shared folder in step 4. It only reads."
           >
             {connections.error && <Alert severity="error">{connections.error}</Alert>}
             {!connections.error && !status && (
@@ -240,12 +240,12 @@ export const ArrBridgeSection: React.FC<ArrBridgeSectionProps> = ({
                       }
                     />
                   }
-                  label="Remove a video from Youtarr after Sonarr or Radarr imports it"
+                  label="Remove a video from Tributary after Sonarr or Radarr imports it"
                 />
                 <Typography variant="body2" color="text.secondary">
-                  Off, a grabbed video stays in your Youtarr library. On, Youtarr deletes its own copy once Sonarr or
+                  Off, a grabbed video stays in your Tributary library. On, Tributary deletes its own copy once Sonarr or
                   Radarr confirms the import: only a video it downloaded for the grab, never one you already had.
-                  This needs the connection in step 3, because Youtarr asks the app whether it imported the grab. A
+                  This needs the connection in step 3, because Tributary asks the app whether it imported the grab. A
                   video whose import is not confirmed is kept.
                 </Typography>
                 {removeAfterImport && status && connectionWarning && (
@@ -261,7 +261,7 @@ export const ArrBridgeSection: React.FC<ArrBridgeSectionProps> = ({
             </Box>
           </ConfigurationCard>
 
-          <ConfigurationCard title="Matching" subtitle="Which YouTube videos Youtarr offers for an episode or a movie.">
+          <ConfigurationCard title="Matching" subtitle="Which YouTube videos Tributary offers for an episode or a movie.">
             <ArrBridgeMatchingSettings
               config={config}
               onConfigChange={onConfigChange}
@@ -300,7 +300,7 @@ export const ArrBridgeSection: React.FC<ArrBridgeSectionProps> = ({
 
           <ConfigurationCard
             title="Recent searches"
-            subtitle="What Sonarr and Radarr asked for, what Youtarr found on YouTube, and why each video was or was not offered."
+            subtitle="What Sonarr and Radarr asked for, what Tributary found on YouTube, and why each video was or was not offered."
           >
             <ArrBridgeSearchList list={searches} />
           </ConfigurationCard>

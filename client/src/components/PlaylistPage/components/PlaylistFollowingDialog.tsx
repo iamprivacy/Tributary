@@ -115,7 +115,7 @@ export default function PlaylistFollowingDialog({ playlist, token, mode, default
         <div className="flex flex-col gap-4 pt-1">
           {mode === 'restart' ? (
             <Alert severity="warning">
-              Youtarr will refresh this playlist and skip its current undownloaded backlog, including saved batch requests.
+              Tributary will refresh this playlist and skip its current undownloaded backlog, including saved batch requests.
               Only entries discovered afterward will be eligible for automatic downloads. Files and already queued downloads are kept.
               <p className="mt-2">{playlist.auto_download
                 ? 'Automatic downloads will stay enabled.'
@@ -124,13 +124,13 @@ export default function PlaylistFollowingDialog({ playlist, token, mode, default
           ) : (
             <p className="text-sm text-muted-foreground">
               {mode === 'setup'
-                ? 'Youtarr will refresh this playlist, then follow newly discovered entries wherever the owner places them. Choose whether to download any existing videos too.'
+                ? 'Tributary will refresh this playlist, then follow newly discovered entries wherever the owner places them. Choose whether to download any existing videos too.'
                 : 'Choose a batch from the tracked videos below. This does not change which future additions download automatically. Refresh the playlist first if you need to check for changes on YouTube.'}
             </p>
           )}
           {mode !== 'batch' && (
             <p className="text-xs text-muted-foreground">
-              Automatic following supports playlists with up to {MAX_PLAYLIST_VIDEOS.toLocaleString()} entries. Youtarr must verify the complete playlist before saving a starting point.
+              Automatic following supports playlists with up to {MAX_PLAYLIST_VIDEOS.toLocaleString()} entries. Tributary must verify the complete playlist before saving a starting point.
             </p>
           )}
           {mode === 'setup' && (
@@ -160,7 +160,7 @@ export default function PlaylistFollowingDialog({ playlist, token, mode, default
               </div>
               {currentPreview && order === 'published' && currentPreview.missingDates > 0 && (
                 <Alert severity="info">
-                  Publication dates are missing for {currentPreview.missingDates} {currentPreview.missingDates === 1 ? 'video' : 'videos'}, so Youtarr cannot reliably choose the newest.
+                  Publication dates are missing for {currentPreview.missingDates} {currentPreview.missingDates === 1 ? 'video' : 'videos'}, so Tributary cannot reliably choose the newest.
                   Choose the beginning or end of the playlist, or check videos manually below.
                 </Alert>
               )}

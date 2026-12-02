@@ -323,7 +323,7 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
             >
               Apprise
             </Link>
-            {' '}— supports 100+ services including Discord, Telegram, Slack, and email.
+            {' '}- supports 100+ services including Discord, Telegram, Slack, and email.
             <InfoTooltip
               text="Receive notifications when new videos are downloaded successfully."
             />

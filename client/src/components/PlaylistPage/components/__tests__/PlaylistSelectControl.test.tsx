@@ -37,7 +37,7 @@ describe('PlaylistSelectControl', () => {
     renderSort({ onChange });
 
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Sort' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Recently discovered by Youtarr' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Recently discovered by Tributary' }));
 
     expect(onChange).toHaveBeenCalledWith('recent');
   });

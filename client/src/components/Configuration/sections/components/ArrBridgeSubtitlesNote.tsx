@@ -12,7 +12,7 @@ const LINK_CLASS = 'text-primary underline';
 const DEFAULT_SUBTITLE_LANGUAGE = 'en';
 
 interface ArrBridgeSubtitlesNoteProps {
-  /** The subtitlesEnabled setting: whether Youtarr downloads subtitles with a video. */
+  /** The subtitlesEnabled setting: whether Tributary downloads subtitles with a video. */
   subtitlesEnabled: boolean;
   /** The subtitleLanguage setting, a comma-separated list. A saved null reaches the page as it is. */
   subtitleLanguage: string | null;
@@ -24,7 +24,7 @@ const languageList = (subtitleLanguage: string | null) =>
 
 /**
  * What it takes for Sonarr and Radarr to import a grab's subtitles: a grab
- * hands over the subtitle files a video has, which Youtarr downloads only
+ * hands over the subtitle files a video has, which Tributary downloads only
  * while subtitles are on, and the apps take them only with a setting that is
  * off by default in both.
  */
@@ -40,12 +40,12 @@ export const ArrBridgeSubtitlesNote: React.FC<ArrBridgeSubtitlesNoteProps> = ({
       <Typography variant="body2" color="text.secondary">
         {subtitlesEnabled ? (
           <>
-            Youtarr downloads subtitles ({languages}) with each video, and a grab hands over the subtitle files a
+            Tributary downloads subtitles ({languages}) with each video, and a grab hands over the subtitle files a
             video has. Sonarr and Radarr import them only with{' '}
           </>
         ) : (
           <>
-            Subtitles are off in Youtarr, so a video downloaded now has none to hand over; one already in your
+            Subtitles are off in Tributary, so a video downloaded now has none to hand over; one already in your
             library keeps the subtitles it has. Turn them on in{' '}
             <RouterLink to="/settings/core" className={LINK_CLASS}>
               Core settings

@@ -125,7 +125,7 @@ export const StorageLimitsSection: React.FC<StorageLimitsSectionProps> = ({
                     testId="download-pause-usage-limit"
                   />
                   <InfoTooltip
-                    text="Adds up the size of every video Youtarr has downloaded (video and MP3 files), using the sizes recorded at download time and refreshed by the nightly rescan. Works on network shares and cloud storage, where free space may be reported incorrectly. Thumbnails, subtitles and metadata files are not counted. A download job already running is allowed to finish all of its videos, so the total can go over the limit until that job ends."
+                    text="Adds up the size of every video Tributary has downloaded (video and MP3 files), using the sizes recorded at download time and refreshed by the nightly rescan. Works on network shares and cloud storage, where free space may be reported incorrectly. Thumbnails, subtitles and metadata files are not counted. A download job already running is allowed to finish all of its videos, so the total can go over the limit until that job ends."
                   />
                 </Box>
               </Grid>

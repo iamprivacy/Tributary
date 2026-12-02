@@ -272,7 +272,7 @@ describe('FindVideos page', () => {
     expect(screen.queryByTestId('select-row-downloaded1')).not.toBeInTheDocument();
   });
 
-  test('a video Youtarr deleted is selectable and counts as previously downloaded', async () => {
+  test('a video Tributary deleted is selectable and counts as previously downloaded', async () => {
     renderWithRouter(<FindVideos token="t" />);
     await searchFor('q', [
       result({ youtubeId: 'deleted0001', title: 'Gone video', duration: 600, status: 'deleted', removedReason: 'user_deleted' }),

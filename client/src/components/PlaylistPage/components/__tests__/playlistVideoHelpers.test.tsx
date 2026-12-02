@@ -132,12 +132,12 @@ describe('statusLabel', () => {
       color: 'error',
     });
   });
-  test('explains a missing video with the path Youtarr looked at', () => {
+  test('explains a missing video with the path Tributary looked at', () => {
     const { tooltip } = statusLabel(makeVideo({ previously_downloaded: true, removed_reason: 'not_found', file_path: '/d/v.mp4' }));
     render(<>{tooltip}</>);
     expect(screen.getByRole('code')).toHaveTextContent('/d/v.mp4');
   });
-  test('returns a neutral Deleted for a previously-downloaded video Youtarr removed, explaining it', () => {
+  test('returns a neutral Deleted for a previously-downloaded video Tributary removed, explaining it', () => {
     const status = statusLabel(makeVideo({ previously_downloaded: true, removed_reason: 'auto_removal', removed_detail: 'older than 30 days' }));
     expect(status).toMatchObject({ label: 'Deleted', color: 'default' });
     const { container } = render(<>{status.tooltip}</>);
@@ -147,7 +147,7 @@ describe('statusLabel', () => {
     const status = statusLabel(makeVideo({ previously_downloaded: true }));
     expect(status).toMatchObject({ label: 'Deleted', color: 'default' });
     const { container } = render(<>{status.tooltip}</>);
-    expect(container).toHaveTextContent('Removed before Youtarr recorded why. It can be downloaded again.');
+    expect(container).toHaveTextContent('Removed before Tributary recorded why. It can be downloaded again.');
   });
   test('returns Tracked for a plain tracked video', () => {
     expect(statusLabel(makeVideo())).toEqual({ label: 'Tracked', color: 'default' });
@@ -214,7 +214,7 @@ describe('toModalData', () => {
     expect(data.status).toBe('missing');
   });
 
-  test('shows a previously downloaded video Youtarr removed as deleted', () => {
+  test('shows a previously downloaded video Tributary removed as deleted', () => {
     expect(toModalData(makeVideo({ previously_downloaded: true, removed_reason: 'user_deleted' })).status).toBe('deleted');
   });
 

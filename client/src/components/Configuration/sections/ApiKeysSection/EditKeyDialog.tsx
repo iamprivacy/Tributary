@@ -45,10 +45,10 @@ export default function EditKeyDialog(props: Props) {
   return (
     <>
       <Dialog open onClose={closeEditDialog} maxWidth="md" fullWidth>
-        <DialogTitle>Edit External Access — {apiKey.name}</DialogTitle>
+        <DialogTitle>Edit External Access: {apiKey.name}</DialogTitle>
         <DialogContent>
           <Alert severity="info" className="mb-4">
-            Permissions, policy, and channel grants are enforced by Youtarr on
+            Permissions, policy, and channel grants are enforced by Tributary on
             every request.
           </Alert>
           {editLoadError && (

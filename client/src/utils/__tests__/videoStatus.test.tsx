@@ -100,13 +100,13 @@ describe('videoStatus Utility', () => {
       expect(getVideoStatus(neverDownloadedVideo)).toBe('never_downloaded');
     });
 
-    test('returns "deleted" when Youtarr removed the video\'s file', () => {
+    test('returns "deleted" when Tributary removed the video\'s file', () => {
       expect(getVideoStatus({ ...baseMockVideo, added: true, removed: true, removed_reason: 'user_deleted' })).toBe('deleted');
       expect(getVideoStatus({ ...baseMockVideo, added: true, removed: true, removed_reason: 'auto_removal' })).toBe('deleted');
       expect(getVideoStatus({ ...baseMockVideo, added: true, removed: true, removed_reason: 'marked_deleted' })).toBe('deleted');
     });
 
-    test('returns "deleted" for a video removed before Youtarr recorded why', () => {
+    test('returns "deleted" for a video removed before Tributary recorded why', () => {
       expect(getVideoStatus({ ...baseMockVideo, added: true, removed: true })).toBe('deleted');
     });
 

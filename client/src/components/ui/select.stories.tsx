@@ -121,7 +121,7 @@ export const WithPlaceholder: StoryObj = {
           value={value}
           onChange={(e) => setValue(e.target.value as string)}
           displayEmpty
-          placeholder="— Select an option —"
+          placeholder="- Select an option -"
         >
           <MenuItem value="one">One</MenuItem>
           <MenuItem value="two">Two</MenuItem>
