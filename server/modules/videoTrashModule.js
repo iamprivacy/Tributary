@@ -10,6 +10,7 @@ const configModule = require('./configModule');
 const messageEmitter = require('./messageEmitter');
 const archiveModule = require('./archiveModule');
 const archiveAccess = require('./download/archiveAccess');
+const goneVideoArchive = require('./goneVideoArchive'); // Tributary
 const logger = require('../logger');
 const {
   LIBRARY_CHECK_REASONS, checkLibraryAvailable, libraryCheckCoversRows, countRowsUnderLibraryCheck,
@@ -70,7 +71,9 @@ class VideoTrashModule {
    *   libraryCheck: failing while it covers present or missing videos (the Maintenance card warns and
    *   offers Rescan anyway), passing otherwise; missingActionsBlocked: it covers missing videos, so
    *   marking all of them as deleted or emptying them from the trash is refused;
-   *   downloadsActive: a purge that removes archive entries would be refused right now
+   *   downloadsActive: a purge that removes archive entries would be refused right now;
+   *   heldCount: download archive lines of videos with no file on record (not ignored), which
+   *   Forget download history would free; historyKept: the keepDownloadHistory setting (Tributary)
    */
   async getRemovedSummary() {
     const deleted = await Video.count({ where: stateWhere(REMOVAL_STATES.DELETED) });
@@ -93,7 +96,18 @@ class VideoTrashModule {
       libraryCheck: normalizeLibraryCheck(coversRecorded ? libraryCheck : PASSING_CHECK),
       missingActionsBlocked,
       downloadsActive: archiveAccess.isDownloading(),
+      heldCount: await this._heldCount(),
+      historyKept: goneVideoArchive.historyKept(),
     };
+  }
+
+  async _heldCount() {
+    try {
+      return await goneVideoArchive.heldCount();
+    } catch (err) {
+      logger.warn({ err }, 'Could not count download archive lines without a file');
+      return 0;
+    }
   }
 
   // The failing library check that puts missing videos in doubt, or null. The
@@ -140,10 +154,33 @@ class VideoTrashModule {
   }
 
   /**
+   * Tributary: free download archive lines on request, whatever the
+   * keepDownloadHistory setting: those of the given videos, or every line,
+   * as long as the video has no file on record and is not ignored.
+   * @param {{youtubeIds?: string[], all?: boolean}} options
+   * @returns {Promise<{released: number}>}
+   * @throws with code ARCHIVE_BUSY while a download is using the archive
+   */
+  async forgetDownloadHistory({ youtubeIds = null, all = false }) {
+    const releaseArchive = archiveAccess.acquirePurge();
+    try {
+      const released = await goneVideoArchive.forget({ youtubeIds, all });
+      if (released > 0) {
+        logger.info({ released, all }, 'Forgot download history');
+        messageEmitter.emitMessage('broadcast', null, 'videos', 'videosUpdated', { source: 'forget-history', released });
+      }
+      return { released };
+    } finally {
+      releaseArchive();
+    }
+  }
+
+  /**
    * Forget removed videos entirely: their videos row, job links, synced watch
    * status, playlist download dates, cached info.json and thumbnails, and (if
-   * asked) their download archive entries. Nothing on disk under the
-   * downloads folder is touched.
+   * asked) their download archive entries. Tributary: unless download history
+   * is kept, the archive entries of videos automatic cleanup did not remove go
+   * anyway, so they download again. Nothing on disk under the downloads folder is touched.
    * @param {{states: string[], removeFromArchive: boolean}} options - states: 'deleted' and/or 'missing'
    * @param {{reloadJobVideos?: Function}} [deps] - Download History holds jobs in memory; given, it is
    *   called with the affected job ids before the pages are told to refetch, so they never see ghosts
@@ -160,7 +197,9 @@ class VideoTrashModule {
     this._purgeRunning = true;
     let releaseArchive = null;
     try {
-      if (removeFromArchive) releaseArchive = archiveAccess.acquirePurge();
+      // Tributary: 'all' (asked), 'gone' (history not kept: all but cleanup-removed) or null
+      const archiveMode = removeFromArchive ? 'all' : (goneVideoArchive.historyKept() ? null : 'gone');
+      if (archiveMode) releaseArchive = archiveAccess.acquirePurge();
       if (states.includes(REMOVAL_STATES.MISSING)) {
         const libraryCheck = await this._checkCoveringMissing();
         if (libraryCheck) throw new LibraryUnavailableError(libraryCheck);
@@ -171,7 +210,7 @@ class VideoTrashModule {
       const archiveProgress = { removed: 0 };
       let failure = null;
       try {
-        await this._forgetInChunks(states.map((state) => stateWhere(state)), jobIds, purgedYoutubeIds, removeFromArchive, archiveProgress);
+        await this._forgetInChunks(states.map((state) => stateWhere(state)), jobIds, purgedYoutubeIds, archiveMode, archiveProgress);
       } catch (err) {
         // Chunks that committed before the failure are gone for good, so the
         // steps below still run for them; the failure is rethrown after.
@@ -214,10 +253,11 @@ class VideoTrashModule {
    * @param {Object[]} stateClauses - stateWhere() clauses, any of which a row may match
    * @param {Set<string>} jobIds - Jobs that lost videos
    * @param {string[]} purgedYoutubeIds - Videos forgotten so far
-   * @param {boolean} removeFromArchive - Remove archive entries before committing each chunk
+   * @param {('all'|'gone'|null)} archiveMode - Archive entries to remove before committing each chunk:
+   *   all of them, those of videos not removed by automatic cleanup (and not ignored), or none
    * @param {{removed: number}} archiveProgress - Archive entries removed by committed chunks
    */
-  async _forgetInChunks(stateClauses, jobIds, purgedYoutubeIds, removeFromArchive, archiveProgress) {
+  async _forgetInChunks(stateClauses, jobIds, purgedYoutubeIds, archiveMode, archiveProgress) {
     const where = { [Op.or]: stateClauses };
     for (;;) {
       // Each chunk's rows are gone once it commits, so the same query finds the next chunk.
@@ -231,7 +271,7 @@ class VideoTrashModule {
         // restored since the select is present again and must stay.
         const rows = await Video.findAll({
           where: { id: candidates.map((row) => row.id), [Op.or]: stateClauses },
-          attributes: ['id', 'youtubeId'],
+          attributes: ['id', 'youtubeId', 'removed_reason'],
           transaction,
           lock: true,
           raw: true,
@@ -251,8 +291,12 @@ class VideoTrashModule {
         // be lost and another purge could never retry the requested cleanup.
         // If the subsequent commit fails, rows remain and removing their
         // already-absent archive entries on retry is harmless.
-        if (removeFromArchive) {
+        if (archiveMode === 'all') {
           archiveEntriesRemoved = await archiveModule.removeVideosFromArchive(youtubeIds);
+        } else if (archiveMode === 'gone') {
+          const gone = rows.filter((row) => goneVideoArchive.isReleasableRemoval(row.removed_reason)).map((row) => row.youtubeId);
+          const releasable = await goneVideoArchive.withoutIgnored(gone);
+          if (releasable.length > 0) archiveEntriesRemoved = await archiveModule.removeVideosFromArchive(releasable);
         }
         return rows;
       });

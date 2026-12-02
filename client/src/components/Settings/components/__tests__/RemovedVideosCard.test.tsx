@@ -24,13 +24,15 @@ const summary = (overrides: Partial<RemovedVideosSummary> = {}): RemovedVideosSu
   libraryCheck: { ok: true, reason: null, path: null, message: null },
   missingActionsBlocked: false,
   downloadsActive: false,
+  heldCount: 0,
+  historyKept: true,
   ...overrides,
 });
 
 type CardProps = Partial<React.ComponentProps<typeof RemovedVideosCard>>;
 
 const EMPTY_ROOT = { ok: false, reason: 'empty', path: '/d', message: 'The downloads folder is empty.' };
-const NOT_FOUND = { ok: false, reason: 'not-found', path: '/d', message: 'Most downloaded videos are not where Youtarr saved them.' };
+const NOT_FOUND = { ok: false, reason: 'not-found', path: '/d', message: 'Most downloaded videos are not where Tributary saved them.' };
 const rescanThatStarts = () => jest.fn().mockResolvedValue({ started: true });
 // The dialog asks the user to say they removed the files before it confirms.
 const confirmRescanAnyway = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -50,6 +52,7 @@ function setup(
     refetch: jest.fn().mockResolvedValue(undefined),
     markAllMissingDeleted: jest.fn().mockResolvedValue({ updated: 4 }),
     emptyTrash: jest.fn().mockResolvedValue({ purged: 16, archiveEntriesRemoved: 16, jobsAffected: 2 }),
+    forgetAllHistory: jest.fn().mockResolvedValue({ released: 3 }),
     actionPending: false,
     actionError: null,
     ...overrides,
@@ -65,13 +68,13 @@ describe('RemovedVideosCard', () => {
   test('explains the two states and shows the counts', () => {
     setup();
     expect(screen.getByText('Deleted and missing videos')).toBeInTheDocument();
-    expect(screen.getByText(/Deleted means Youtarr removed the file/)).toBeInTheDocument();
+    expect(screen.getByText(/Deleted means Tributary removed the file/)).toBeInTheDocument();
     expect(screen.getByText('Deleted: 12. Missing: 4.')).toBeInTheDocument();
   });
 
   test('says how many deleted videos predate the reason being recorded', () => {
     setup(summary({ legacy: 3 }));
-    expect(screen.getByText('Deleted: 12 (3 removed before Youtarr recorded why). Missing: 4.')).toBeInTheDocument();
+    expect(screen.getByText('Deleted: 12 (3 removed before Tributary recorded why). Missing: 4.')).toBeInTheDocument();
   });
 
   test('disables the missing action with the warning while the downloads folder looks unmounted', () => {
@@ -361,5 +364,52 @@ describe('RemovedVideosCard', () => {
   test('shows a load error', () => {
     setup(null, { error: 'Failed to load the deleted and missing video counts' });
     expect(screen.getByText('Failed to load the deleted and missing video counts')).toBeInTheDocument();
+  });
+
+  describe('Forget download history (Tributary)', () => {
+    test('is disabled while nothing is held', () => {
+      setup(summary({ heldCount: 0 }));
+      expect(screen.getByRole('button', { name: 'Forget download history...' })).toBeDisabled();
+    });
+
+    test('confirms with the count and the cleanup warning, then reports', async () => {
+      const { user, hook } = setup(summary({ heldCount: 3 }));
+
+      expect(screen.getByText(/Still marked as downloaded without a file: 3\./)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Forget download history...' }));
+      expect(screen.getByText(/automatic cleanup removed/)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Forget 3 videos' }));
+
+      expect(hook.forgetAllHistory).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText(/Forgot 3 videos/)).toBeInTheDocument();
+    });
+
+    test('warns that files may only be out of reach while the library check fails', async () => {
+      const { user } = setup(summary({ heldCount: 2, libraryCheck: { ok: false, reason: 'missing', path: '/d', message: 'The downloads folder does not exist.' } }));
+
+      await user.click(screen.getByRole('button', { name: 'Forget download history...' }));
+
+      expect(screen.getByText(/could download a second time/)).toBeInTheDocument();
+    });
+
+    test('cannot confirm while a download runs', async () => {
+      const { user } = setup(summary({ heldCount: 2, downloadsActive: true }));
+
+      await user.click(screen.getByRole('button', { name: 'Forget download history...' }));
+
+      expect(screen.getByRole('button', { name: 'Forget 2 videos' })).toBeDisabled();
+    });
+  });
+
+  test('replaces the archive choice when download history is not kept', async () => {
+    const { user, hook } = setup(summary({ historyKept: false }));
+
+    await user.click(screen.getByRole('button', { name: 'Empty trash...' }));
+    expect(screen.queryByText('Keep them in the download archive (recommended)')).not.toBeInTheDocument();
+    expect(screen.getByText(/Videos removed by automatic cleanup stay in it/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'I understand this cannot be undone' }));
+    await user.click(screen.getByRole('button', { name: 'Empty trash (12 videos)' }));
+
+    expect(hook.emptyTrash).toHaveBeenCalledWith({ states: ['deleted'], removeFromArchive: false });
   });
 });

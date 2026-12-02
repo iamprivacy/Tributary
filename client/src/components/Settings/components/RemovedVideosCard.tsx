@@ -44,9 +44,12 @@ const MOSTLY_MISSING_MIN = 25;
 // Settings > Maintenance: what Deleted and Missing mean, how many there are,
 // and the two ways to clear them out.
 function RemovedVideosCard({ token, onRescanAnyway, rescanRunning = false, rescanHeldBack = 0 }: RemovedVideosCardProps) {
-  const { summary, loading, error, refetch, markAllMissingDeleted, emptyTrash, actionPending, actionError } = useRemovedVideos(token);
+  const {
+    summary, loading, error, refetch, markAllMissingDeleted, emptyTrash, forgetAllHistory, actionPending, actionError,
+  } = useRemovedVideos(token);
   const [markAllOpen, setMarkAllOpen] = useState(false);
   const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
+  const [forgetOpen, setForgetOpen] = useState(false);
   const [rescanAnywayOpen, setRescanAnywayOpen] = useState(false);
   const [rescanAnywayError, setRescanAnywayError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -58,6 +61,7 @@ function RemovedVideosCard({ token, onRescanAnyway, rescanRunning = false, resca
   const missing = summary?.missing ?? 0;
   const legacy = summary?.legacy ?? 0;
   const present = summary?.present ?? 0;
+  const heldCount = summary?.heldCount ?? 0;
   const libraryWarning = summary && !summary.libraryCheck.ok ? summary.libraryCheck.message : null;
   const checkReason = summary?.libraryCheck.reason ?? '';
   // The failing folder holds missing videos, so they are in doubt.
@@ -76,7 +80,7 @@ function RemovedVideosCard({ token, onRescanAnyway, rescanRunning = false, resca
   const needsEmptiedAcknowledgement = missingBlocked && folderLooksEmpty;
   const mostlyMissingWarning = missing >= MOSTLY_MISSING_MIN && missing >= present
     ? `${formatCount(missing)} of your ${formatCount(missing + present)} downloaded videos are missing. If you moved your library `
-      + 'or changed the volume mapping, fix that, restart Youtarr and rescan before you mark them as deleted or empty the trash.'
+      + 'or changed the volume mapping, fix that, restart Tributary and rescan before you mark them as deleted or empty the trash.'
     : null;
   // Mostly missing is treated like an unmounted folder here too: no check may
   // be failing (a wrong folder that is not empty), so the user says so instead.
@@ -142,13 +146,22 @@ function RemovedVideosCard({ token, onRescanAnyway, rescanRunning = false, resca
     setSuccessMessage(`Emptied trash: ${result.purged} ${videos(result.purged)} removed${archive}.`);
   };
 
+  const handleForgetAll = async () => {
+    setSuccessMessage(null);
+    setRescanAnywayError(null);
+    awaitingRescanAnyway.current = false;
+    const result = await forgetAllHistory();
+    setForgetOpen(false);
+    if (result) setSuccessMessage(`Forgot ${formatCount(result.released)} ${videos(result.released)}: channel downloads and Download all can fetch them again.`);
+  };
+
   return (
     <ConfigurationCard title="Deleted and missing videos">
       <div className="flex flex-col gap-4">
         <Typography variant="body2" color="text.secondary">
-          Videos whose files are no longer on disk stay in Youtarr&apos;s library so they can be re-downloaded.
-          Deleted means Youtarr removed the file: a delete in the app, automatic cleanup, or you marked a missing
-          video as deleted. Missing means Youtarr expected a file and could not find it. The Videos page hides
+          Videos whose files are no longer on disk stay in Tributary&apos;s library so they can be re-downloaded.
+          Deleted means Tributary removed the file: a delete in the app, automatic cleanup, or you marked a missing
+          video as deleted. Missing means Tributary expected a file and could not find it. The Videos page hides
           deleted videos by default and shows missing ones so you can check on them.
         </Typography>
 
@@ -157,7 +170,13 @@ function RemovedVideosCard({ token, onRescanAnyway, rescanRunning = false, resca
         )}
         {summary && (
           <Typography variant="body2">
-            {`Deleted: ${deleted}${legacy > 0 ? ` (${legacy} removed before Youtarr recorded why)` : ''}. Missing: ${missing}.`}
+            {`Deleted: ${deleted}${legacy > 0 ? ` (${legacy} removed before Tributary recorded why)` : ''}. Missing: ${missing}.`}
+          </Typography>
+        )}
+        {summary && (
+          <Typography variant="body2" color="text.secondary">
+            {`Still marked as downloaded without a file: ${formatCount(heldCount)}. Channel downloads skip these;`
+              + ' Forget download history lets them download again.'}
           </Typography>
         )}
 
@@ -177,7 +196,7 @@ function RemovedVideosCard({ token, onRescanAnyway, rescanRunning = false, resca
           <Alert severity="warning" className="break-words">
             {`The last rescan did not mark ${formatCount(rescanHeldBack)} ${videos(rescanHeldBack)} missing because it could not`
               + ' find most of the videos where they are stored. If you moved your library or changed the volume mapping, fix'
-              + ' that and restart Youtarr. If you removed the files yourself, rescan anyway to mark them missing.'}
+              + ' that and restart Tributary. If you removed the files yourself, rescan anyway to mark them missing.'}
           </Alert>
         )}
         {!libraryWarning && mostlyMissingWarning && (
@@ -207,6 +226,16 @@ function RemovedVideosCard({ token, onRescanAnyway, rescanRunning = false, resca
             }}
           >
             Empty trash...
+          </Button>
+          <Button
+            variant="outlined"
+            disabled={!summary || heldCount === 0 || actionPending}
+            onClick={() => {
+              void refetch();
+              setForgetOpen(true);
+            }}
+          >
+            Forget download history...
           </Button>
           {canRescanAnyway && (
             <Button
@@ -272,8 +301,40 @@ function RemovedVideosCard({ token, onRescanAnyway, rescanRunning = false, resca
         missingDisabledReason={missingBlocked ? libraryWarning : null}
         missingWarning={mostlyMissingWarning}
         archiveRemovalDisabledReason={archiveRemovalDisabledReason}
+        historyKept={summary?.historyKept ?? true}
         pending={actionPending}
       />
+
+      <ConfirmDialog
+        open={forgetOpen}
+        tone="warning"
+        title="Forget download history"
+        confirmLabel={`Forget ${formatCount(heldCount)} ${videos(heldCount)}`}
+        confirmDisabled={actionPending || heldCount === 0 || Boolean(summary?.downloadsActive)}
+        onCancel={() => setForgetOpen(false)}
+        onConfirm={handleForgetAll}
+      >
+        <div className="space-y-3">
+          <Typography variant="body2">
+            {`${formatCount(heldCount)} ${videos(heldCount)} with no file in your library ${heldCount === 1 ? 'is' : 'are'} still`
+              + ' marked as downloaded, so channel downloads and Download all skip them. Forgetting removes that mark, so'
+              + ' the next channel download can fetch them again. Ignored videos keep theirs.'}
+          </Typography>
+          <Alert severity="warning" className="break-words">
+            This includes videos automatic cleanup removed and videos emptied from the trash. Channels that still
+            download automatically may bring them back at the next run.
+          </Alert>
+          {libraryWarning && (
+            <Alert severity="warning" className="break-words">
+              {`${libraryWarning} Forgetting now also frees videos whose files may only be out of reach, so they`
+                + ' could download a second time.'}
+            </Alert>
+          )}
+          {summary?.downloadsActive && (
+            <Alert severity="info">Unavailable while a download is running.</Alert>
+          )}
+        </div>
+      </ConfirmDialog>
     </ConfigurationCard>
   );
 }

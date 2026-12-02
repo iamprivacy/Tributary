@@ -69,6 +69,8 @@ describe('useChannelVideoRowActions', () => {
       setIgnored: jest.fn(),
       setProtected: jest.fn(),
       refetchTabStats: jest.fn().mockResolvedValue(undefined),
+      setForgotten: jest.fn(),
+      refetchVideos: jest.fn().mockResolvedValue(undefined),
       notify: jest.fn(),
     };
   });
@@ -212,6 +214,35 @@ describe('useChannelVideoRowActions', () => {
 
       expect(props.notify).toHaveBeenCalledWith('Video not found', 'error');
       expect(clearProtectionMessages).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('forgetHistory (Tributary)', () => {
+    test('frees the video and reloads the rows', async () => {
+      mockPost.mockResolvedValue({ data: { released: 1 } });
+      const { result } = renderActions();
+
+      await act(() => result.current.forgetHistory('plain1'));
+
+      expect(mockPost).toHaveBeenCalledWith(
+        '/api/videos/forget-download-history',
+        { youtubeIds: ['plain1'] },
+        { headers: { 'x-access-token': 'test-token' } }
+      );
+      expect(props.setForgotten).toHaveBeenCalledWith(['plain1']);
+      expect(props.refetchVideos).toHaveBeenCalledTimes(1);
+      expect(props.notify).toHaveBeenCalledWith(expect.stringMatching(/^Download history forgotten/));
+    });
+
+    test('reports the server error and keeps the rows', async () => {
+      mockPost.mockRejectedValue({ response: { data: { error: 'Wait for downloads to finish, then try again.' } } });
+      const { result } = renderActions();
+
+      await act(() => result.current.forgetHistory('plain1'));
+
+      expect(props.notify).toHaveBeenCalledWith('Wait for downloads to finish, then try again.', 'error');
+      expect(props.refetchVideos).not.toHaveBeenCalled();
+      expect(props.setForgotten).not.toHaveBeenCalled();
     });
   });
 });

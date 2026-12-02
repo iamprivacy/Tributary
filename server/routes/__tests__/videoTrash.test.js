@@ -24,6 +24,7 @@ function makeModule(overrides = {}) {
     getRemovedSummary: jest.fn().mockResolvedValue({ deleted: 2, missing: 1, legacy: 0, libraryCheck: { ok: true, reason: null, path: null, message: null } }),
     markMissingAsDeleted: jest.fn().mockResolvedValue({ updated: 2 }),
     purgeRemoved: jest.fn().mockResolvedValue({ purged: 0, archiveEntriesRemoved: 0, jobIds: [] }),
+    forgetDownloadHistory: jest.fn().mockResolvedValue({ released: 2 }),
     ...overrides,
   };
 }
@@ -179,5 +180,53 @@ describe('POST /api/videos/purge-removed', () => {
     const res = await supertest(makeApp(module)).post('/api/videos/purge-removed').send({ states: ['deleted'], removeFromArchive: false });
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'Failed to empty the trash' });
+  });
+});
+
+describe('POST /api/videos/forget-download-history (Tributary)', () => {
+  const post = (module, body) => supertest(makeApp(module)).post('/api/videos/forget-download-history').send(body);
+
+  test('forgets the named videos', async () => {
+    const module = makeModule();
+    const res = await post(module, { youtubeIds: ['a', 'b'] });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ released: 2 });
+    expect(module.forgetDownloadHistory).toHaveBeenCalledWith({ youtubeIds: ['a', 'b'] });
+  });
+
+  test('forgets every line with all', async () => {
+    const module = makeModule();
+    await post(module, { all: true });
+    expect(module.forgetDownloadHistory).toHaveBeenCalledWith({ all: true });
+  });
+
+  test.each([
+    [{}],
+    [{ youtubeIds: [] }],
+    [{ youtubeIds: 'a' }],
+    [{ youtubeIds: [1] }],
+    [{ all: true, youtubeIds: ['a'] }],
+    [{ all: 'yes' }],
+    [{ youtubeIds: Array.from({ length: 1001 }, (_, i) => `v${i}`) }],
+  ])('rejects %j', async (body) => {
+    const module = makeModule();
+    const res = await post(module, body);
+    expect(res.status).toBe(400);
+    expect(module.forgetDownloadHistory).not.toHaveBeenCalled();
+  });
+
+  test('returns 409 while downloads use the archive', async () => {
+    const module = makeModule({
+      forgetDownloadHistory: jest.fn().mockRejectedValue(Object.assign(new Error('busy'), { code: 'ARCHIVE_BUSY' })),
+    });
+    const res = await post(module, { all: true });
+    expect(res.status).toBe(409);
+    expect(res.body.reason).toBe('archive-busy');
+  });
+
+  test('returns 500 when the archive cannot be changed', async () => {
+    const module = makeModule({ forgetDownloadHistory: jest.fn().mockRejectedValue(new Error('disk')) });
+    const res = await post(module, { all: true });
+    expect(res.status).toBe(500);
   });
 });

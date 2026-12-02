@@ -27,6 +27,8 @@ interface ChannelVideosContentProps {
   onSortChange: (newSortBy: ChannelVideoSortBy) => void;
   onToggleIgnore: (youtubeId: string) => void;
   onToggleProtection: (youtubeId: string) => void;
+  // Tributary: frees a skipped video's download history (the Skipped chip).
+  onForgetHistory?: (youtubeId: string) => Promise<void> | void;
   onMobileTooltip: (message: string) => void;
   onVideoClick: (video: ChannelVideo) => void;
 }
@@ -42,6 +44,7 @@ function ChannelVideosContent({
   onSortChange,
   onToggleIgnore,
   onToggleProtection,
+  onForgetHistory,
   onMobileTooltip,
   onVideoClick,
 }: ChannelVideosContentProps) {
@@ -65,6 +68,7 @@ function ChannelVideosContent({
             onDeletionChange={onDeletionChange}
             onToggleIgnore={onToggleIgnore}
             onToggleProtection={onToggleProtection}
+            onForgetHistory={onForgetHistory}
             onMobileTooltip={onMobileTooltip}
             onVideoClick={onVideoClick}
           />
@@ -87,6 +91,7 @@ function ChannelVideosContent({
             onDeletionChange={onDeletionChange}
             onToggleIgnore={onToggleIgnore}
             onToggleProtection={onToggleProtection}
+            onForgetHistory={onForgetHistory}
             onMobileTooltip={onMobileTooltip}
             onVideoClick={onVideoClick}
           />
@@ -110,6 +115,7 @@ function ChannelVideosContent({
       onDeletionChange={onDeletionChange}
       onToggleIgnore={onToggleIgnore}
       onToggleProtection={onToggleProtection}
+      onForgetHistory={onForgetHistory}
       onMobileTooltip={onMobileTooltip}
       onVideoClick={onVideoClick}
     />

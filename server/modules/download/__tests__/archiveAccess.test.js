@@ -55,4 +55,42 @@ describe('archive access', () => {
     const release = access.acquirePurge();
     release();
   });
+
+  describe('prepare (Tributary)', () => {
+    test('runs before the download when no other download uses the archive', async () => {
+      const order = [];
+      await access.withDownload(async () => order.push('run'), async () => order.push('prepare'));
+      expect(order).toEqual(['prepare', 'run']);
+    });
+
+    test('is skipped while another download is running', async () => {
+      let finish;
+      const first = access.withDownload(() => new Promise((resolve) => { finish = resolve; }));
+      const prepare = jest.fn();
+      await access.withDownload(async () => {}, prepare);
+      expect(prepare).not.toHaveBeenCalled();
+      finish();
+      await first;
+    });
+
+    test('holds back other downloads and purges until it finishes', async () => {
+      let finishPrepare;
+      const prepare = () => new Promise((resolve) => { finishPrepare = resolve; });
+      const first = access.withDownload(async () => {}, prepare);
+      const secondRun = jest.fn();
+      const second = access.withDownload(secondRun, jest.fn());
+      expect(() => access.acquirePurge()).toThrow(/active downloads/);
+      await Promise.resolve();
+      expect(secondRun).not.toHaveBeenCalled();
+      finishPrepare();
+      await Promise.all([first, second]);
+      expect(secondRun).toHaveBeenCalledTimes(1);
+    });
+
+    test('a failing prepare still lets the download run and frees the lock', async () => {
+      const run = jest.fn().mockResolvedValue('done');
+      await expect(access.withDownload(run, async () => { throw new Error('boom'); })).resolves.toBe('done');
+      access.acquirePurge()();
+    });
+  });
 });

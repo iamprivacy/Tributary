@@ -141,6 +141,8 @@ export function useChannelVideosController({
     setIgnored: overrides.setIgnored,
     setProtected: overrides.setProtected,
     refetchTabStats,
+    setForgotten: overrides.setForgotten,
+    refetchVideos,
     notify,
   });
 
@@ -150,6 +152,7 @@ export function useChannelVideosController({
     videos: displayedVideos,
     selection,
     setIgnored: overrides.setIgnored,
+    setForgotten: overrides.setForgotten,
     refetchVideos,
     refetchTabStats,
     notify,

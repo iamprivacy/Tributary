@@ -165,4 +165,14 @@ describe('useChannelVideoOverrides', () => {
       { publishedAt: '2026-03-04T00:00:00Z' },
     ]);
   });
+
+  test('shows forgotten videos without their archive mark until the list restarts (Tributary)', () => {
+    const { result, rerender } = renderOverrides([video('one', { inArchive: true }), video('two', { inArchive: true })]);
+
+    act(() => result.current.setForgotten(['one']));
+    expect(result.current.videos.map((v) => v.inArchive)).toEqual([false, true]);
+
+    rerender({ ...pagedList, videos: [video('one', { inArchive: true })], resetKey: 'shorts' });
+    expect(result.current.videos[0].inArchive).toBe(true);
+  });
 });

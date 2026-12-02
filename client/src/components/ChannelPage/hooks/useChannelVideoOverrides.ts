@@ -17,6 +17,8 @@ interface UseChannelVideoOverridesResult {
     membersAccess?: MembersAccessState | null
   ) => void;
   setPublishedAt: (youtubeId: string, isoDate: string) => void;
+  // Tributary: videos whose download history was just forgotten.
+  setForgotten: (youtubeIds: string[]) => void;
 }
 
 interface UseChannelVideoOverridesParams {
@@ -51,10 +53,12 @@ export function useChannelVideoOverrides({
   const [protectedById, setProtectedById] = useState<Record<string, boolean>>({});
   const [availabilityById, setAvailabilityById] = useState<Record<string, AvailabilityOverride>>({});
   const [publishedAtById, setPublishedAtById] = useState<Record<string, string>>({});
+  const [forgottenIds, setForgottenIds] = useState<Set<string>>(() => new Set());
 
   const dropToggles = useCallback(() => {
     setIgnoredById({});
     setProtectedById({});
+    setForgottenIds(new Set());
   }, []);
 
   useEffect(() => {
@@ -88,6 +92,10 @@ export function useChannelVideoOverrides({
     setPublishedAtById((prev) => ({ ...prev, [youtubeId]: isoDate }));
   }, []);
 
+  const setForgotten = useCallback((youtubeIds: string[]) => {
+    setForgottenIds((prev) => new Set([...prev, ...youtubeIds]));
+  }, []);
+
   const videosWithOverrides = useMemo(
     () =>
       videos.map((video) => {
@@ -96,7 +104,8 @@ export function useChannelVideoOverrides({
         const hasProtected = id in protectedById;
         const hasAvailability = id in availabilityById;
         const hasPublishedAt = id in publishedAtById;
-        if (!hasIgnored && !hasProtected && !hasAvailability && !hasPublishedAt) return video;
+        const forgotten = forgottenIds.has(id);
+        if (!hasIgnored && !hasProtected && !hasAvailability && !hasPublishedAt && !forgotten) return video;
         return {
           ...video,
           ...(hasIgnored
@@ -110,10 +119,11 @@ export function useChannelVideoOverrides({
           ...(hasPublishedAt
             ? { publishedAt: publishedAtById[id], published_at_source: 'exact' as const }
             : {}),
+          ...(forgotten ? { inArchive: false } : {}),
         };
       }),
-    [videos, ignoredById, protectedById, availabilityById, publishedAtById]
+    [videos, ignoredById, protectedById, availabilityById, publishedAtById, forgottenIds]
   );
 
-  return { videos: videosWithOverrides, setIgnored, setProtected, setAvailability, setPublishedAt };
+  return { videos: videosWithOverrides, setIgnored, setProtected, setAvailability, setPublishedAt, setForgotten };
 }

@@ -26,6 +26,9 @@ interface EmptyTrashDialogProps {
   missingWarning?: string | null;
   // Why archive entries cannot be removed right now (a download is running), or null.
   archiveRemovalDisabledReason: string | null;
+  // Tributary: the keepDownloadHistory setting. Off, the server frees the archive
+  // lines of videos cleanup did not remove, so there is no archive choice to make.
+  historyKept?: boolean;
   pending: boolean;
 }
 
@@ -34,7 +37,7 @@ interface EmptyTrashDialogProps {
 // them forgets them for good. With no deleted videos the confirm button stays
 // disabled until the user picks.
 const DEFAULT_CHOICE: WhichChoice = 'deleted';
-const REMOVED_MYSELF = 'I removed these files myself; they are not on an unmounted drive or in a folder Youtarr cannot see';
+const REMOVED_MYSELF = 'I removed these files myself; they are not on an unmounted drive or in a folder Tributary cannot see';
 
 const STATES_FOR: Record<WhichChoice, TrashState[]> = {
   deleted: ['deleted'],
@@ -80,6 +83,7 @@ const EmptyTrashDialog: React.FC<EmptyTrashDialogProps> = ({
   missingDisabledReason,
   missingWarning = null,
   archiveRemovalDisabledReason,
+  historyKept = true,
   pending,
 }) => {
   const id = useId();
@@ -125,7 +129,7 @@ const EmptyTrashDialog: React.FC<EmptyTrashDialogProps> = ({
                 id={`${id}-deleted`}
                 value="deleted"
                 label={`Deleted (${counts.deleted})`}
-                help="Removed by Youtarr or marked as deleted."
+                help="Removed by Tributary or marked as deleted."
               />
               <Choice
                 id={`${id}-missing`}
@@ -153,7 +157,16 @@ const EmptyTrashDialog: React.FC<EmptyTrashDialogProps> = ({
             )}
           </fieldset>
 
-          <fieldset className="space-y-3">
+          {!historyKept && (
+            <div>
+              <Typography variant="body2" className="font-semibold mb-1">Download archive</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {archiveRemovalDisabledReason
+                  ?? 'They leave the download archive, so channel downloads and Download all fetch them again. Videos removed by automatic cleanup stay in it. Settings > Core > Keep download history changes this.'}
+              </Typography>
+            </div>
+          )}
+          {historyKept && <fieldset className="space-y-3">
             <legend className="text-sm font-semibold mb-2">Download archive</legend>
             <RadioGroup value={effectiveArchive} onValueChange={(value) => setArchive(value as ArchiveChoice)} className="space-y-3">
               <Choice
@@ -170,7 +183,7 @@ const EmptyTrashDialog: React.FC<EmptyTrashDialogProps> = ({
                 disabled={archiveRemovalDisabled}
               />
             </RadioGroup>
-          </fieldset>
+          </fieldset>}
 
           <div>
             <Typography variant="body2" className="font-semibold mb-1">
@@ -184,10 +197,10 @@ const EmptyTrashDialog: React.FC<EmptyTrashDialogProps> = ({
                 Their channel and playlist pages show them as not downloaded.
               </Typography>
               <Typography component="li" variant="body2" color="text.secondary">
-                Watch history Youtarr synced for them from your media servers is removed.
+                Watch history Tributary synced for them from your media servers is removed.
               </Typography>
               <Typography component="li" variant="body2" color="text.secondary">
-                No files in your downloads folder are touched. If a missing video&apos;s file turns up later, Youtarr will not know about it; download it again instead.
+                No files in your downloads folder are touched. If a missing video&apos;s file turns up later, Tributary will not know about it; download it again instead.
               </Typography>
             </ul>
           </div>
@@ -209,7 +222,8 @@ const EmptyTrashDialog: React.FC<EmptyTrashDialogProps> = ({
           onClick={() => onConfirm({ states: STATES_FOR[which], removeFromArchive: effectiveArchive === 'remove' })}
           variant="outlined"
           color="error"
-          disabled={!acknowledged || (needsGoneAcknowledgement && !goneAcknowledged) || count === 0 || pending}
+          disabled={!acknowledged || (needsGoneAcknowledgement && !goneAcknowledged) || count === 0 || pending
+            || (!historyKept && archiveRemovalDisabledReason !== null)}
         >
           Empty trash ({count} {videos(count)})
         </Button>

@@ -7,7 +7,7 @@ const PURGE_STATES = ['deleted', 'missing'];
 const isPositiveInteger = (value) => Number.isInteger(value) && value > 0;
 
 /**
- * Routes for the trash: videos with no file left (deleted by Youtarr, or
+ * Routes for the trash: videos with no file left (deleted by Tributary, or
  * missing from disk). See modules/videoTrashModule.js.
  * @param {Object} deps
  * @param {Function} deps.verifyToken
@@ -23,8 +23,8 @@ module.exports = function createVideoTrashRoutes({ verifyToken, videoTrashModule
    *   get:
    *     summary: Count the videos whose file is gone
    *     description: >
-   *       Deleted = Youtarr removed the file (a delete in the app, automatic cleanup, or a missing video the user
-   *       marked as deleted), including videos removed before Youtarr recorded why (`legacy`, a subset of `deleted`).
+   *       Deleted = Tributary removed the file (a delete in the app, automatic cleanup, or a missing video the user
+   *       marked as deleted), including videos removed before Tributary recorded why (`legacy`, a subset of `deleted`).
    *       Missing = a file was expected on disk and not found. `libraryCheck` says whether the downloads folder
    *       looks mounted and holds the videos saved there (`not-found`: most sampled videos are not where they
    *       were saved); a failing subfolder that no present or missing video is stored in is reported as passing,
@@ -72,6 +72,12 @@ module.exports = function createVideoTrashRoutes({ verifyToken, videoTrashModule
    *                 downloadsActive:
    *                   type: boolean
    *                   description: A download is running, so a purge that removes archive entries would be refused
+   *                 heldCount:
+   *                   type: integer
+   *                   description: Download archive lines of videos with no file on record (not ignored); forget-download-history with all frees them
+   *                 historyKept:
+   *                   type: boolean
+   *                   description: The keepDownloadHistory setting; when false, emptying the trash frees the archive lines of videos automatic cleanup did not remove
    *       401:
    *         description: Authentication required
    *       500:
@@ -192,7 +198,7 @@ module.exports = function createVideoTrashRoutes({ verifyToken, videoTrashModule
    *     description: >
    *       Forgets deleted and/or missing videos entirely. This cannot be undone. For each video it removes the
    *       database record (so it leaves the Videos page and Download History and its channel and playlist pages
-   *       show it as not downloaded), the watch history Youtarr synced for it from media servers, the playlist
+   *       show it as not downloaded), the watch history Tributary synced for it from media servers, the playlist
    *       download date, and the cached metadata and thumbnail. Nothing on disk under the downloads folder is
    *       touched; a missing video's file that turns up later is not recognised. With `removeFromArchive` the
    *       videos also leave the download archive (`complete.list`), so automatic channel and playlist downloads
@@ -276,6 +282,73 @@ module.exports = function createVideoTrashRoutes({ verifyToken, videoTrashModule
       }
       req.log.error({ err, states, removeFromArchive }, 'Failed to empty the trash');
       res.status(500).json({ error: 'Failed to empty the trash' });
+    }
+  });
+
+  /**
+   * @swagger
+   * /api/videos/forget-download-history:
+   *   post:
+   *     summary: Forget that videos were downloaded
+   *     description: >
+   *       Removes download archive (`complete.list`) lines so automatic channel and playlist downloads and
+   *       Download all treat the videos as new. Only videos with no file on record that are not ignored are
+   *       touched, including ones automatic cleanup removed and ones emptied from the trash. Works whatever
+   *       the Keep download history setting says.
+   *     tags: [Videos]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             properties:
+   *               youtubeIds:
+   *                 type: array
+   *                 maxItems: 1000
+   *                 items:
+   *                   type: string
+   *               all:
+   *                 type: boolean
+   *     responses:
+   *       200:
+   *         description: How many archive lines were removed
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 released:
+   *                   type: integer
+   *       400:
+   *         description: Send youtubeIds or all, not both
+   *       401:
+   *         description: Authentication required
+   *       409:
+   *         description: Downloads are using the archive (reason archive-busy)
+   *       500:
+   *         description: The archive could not be changed
+   */
+  router.post('/api/videos/forget-download-history', verifyToken, async (req, res) => {
+    const { youtubeIds, all } = req.body || {};
+    const wantsAll = all === true;
+    const validIds = Array.isArray(youtubeIds)
+      && youtubeIds.length > 0
+      && youtubeIds.length <= MAX_SELECTION_SIZE
+      && youtubeIds.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 200);
+    if (wantsAll === (youtubeIds !== undefined) || (!wantsAll && !validIds)) {
+      return res.status(400).json({ error: `Send all: true, or youtubeIds (1 to ${MAX_SELECTION_SIZE} ids)` });
+    }
+
+    try {
+      const result = await videoTrashModule.forgetDownloadHistory(wantsAll ? { all: true } : { youtubeIds });
+      res.json(result);
+    } catch (err) {
+      if (err.code === 'ARCHIVE_BUSY') {
+        return res.status(409).json({ error: 'Wait for downloads to finish, then try again.', reason: 'archive-busy' });
+      }
+      req.log.error({ err, all: wantsAll }, 'Failed to forget download history');
+      res.status(500).json({ error: 'Failed to forget download history' });
     }
   });
 

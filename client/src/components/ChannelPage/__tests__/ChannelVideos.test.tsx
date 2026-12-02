@@ -715,6 +715,7 @@ describe('ChannelVideos', () => {
       expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         'Download Selected',
         'Ignore Selected',
+        'Forget history Selected',
         'Clear Selection',
       ]);
     });

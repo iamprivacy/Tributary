@@ -3,6 +3,7 @@ import axios from 'axios';
 import { describeRequestError } from '../../../utils/requestError';
 import { ChannelVideo } from '../../../types/ChannelVideo';
 import { useVideoProtection } from '../../shared/useVideoProtection';
+import { forgetDownloadHistory } from '../forgetDownloadHistory';
 
 interface UseChannelVideoRowActionsParams {
   channelId: string | undefined;
@@ -12,12 +13,16 @@ interface UseChannelVideoRowActionsParams {
   setIgnored: (ignoredById: Record<string, boolean>) => void;
   setProtected: (youtubeId: string, isProtected: boolean) => void;
   refetchTabStats: () => Promise<void>;
+  // Tributary: shows a forgotten video's row without its mark at once, then reloads the rows.
+  setForgotten: (youtubeIds: string[]) => void;
+  refetchVideos: () => Promise<void>;
   notify: (message: string, severity?: 'success' | 'error') => void;
 }
 
 interface UseChannelVideoRowActionsResult {
   toggleIgnore: (youtubeId: string) => Promise<void>;
   toggleProtection: (youtubeId: string) => Promise<void>;
+  forgetHistory: (youtubeId: string) => Promise<void>;
 }
 
 // The actions on a single row of the channel video list.
@@ -28,6 +33,8 @@ export function useChannelVideoRowActions({
   setIgnored,
   setProtected,
   refetchTabStats,
+  setForgotten,
+  refetchVideos,
   notify,
 }: UseChannelVideoRowActionsParams): UseChannelVideoRowActionsResult {
   const {
@@ -82,5 +89,17 @@ export function useChannelVideoRowActions({
     }
   };
 
-  return { toggleIgnore, toggleProtection };
+  // Tributary: channel downloads stop skipping a video whose file is gone.
+  const forgetHistory = async (youtubeId: string) => {
+    const result = await forgetDownloadHistory(token, [youtubeId]);
+    if (!result.ok) {
+      notify(result.message, 'error');
+      return;
+    }
+    setForgotten([youtubeId]);
+    notify('Download history forgotten. Channel downloads and Download all can fetch this video again');
+    void refetchVideos();
+  };
+
+  return { toggleIgnore, toggleProtection, forgetHistory };
 }

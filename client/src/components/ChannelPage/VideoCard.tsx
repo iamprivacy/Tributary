@@ -7,6 +7,7 @@ import { isMembersOnlyVideo } from '../../utils/videoStatus';
 import MembersAccessChip from '../shared/MembersAccessChip';
 import MediaTypeChip from '../shared/MediaTypeChip';
 import VideoStatusChip from '../shared/VideoStatusChip';
+import ForgetHistoryChip from './components/ForgetHistoryChip';
 import RatingBadge from '../shared/RatingBadge';
 import DownloadFormatIndicator from '../shared/DownloadFormatIndicator';
 import WatchedChip from '../shared/WatchedChip';
@@ -27,6 +28,8 @@ interface VideoCardProps {
   onDeletionChange: (videoId: string, isChecked: boolean) => void;
   onToggleIgnore: (youtubeId: string) => void;
   onToggleProtection: (youtubeId: string) => void;
+  // Tributary: frees a skipped video's download history (the Skipped chip).
+  onForgetHistory?: (youtubeId: string) => Promise<void> | void;
   onMobileTooltip?: (message: string) => void;
   isInteractive?: boolean;
   onVideoClick?: (video: ChannelVideo) => void;
@@ -44,6 +47,7 @@ function VideoCard({
   onDeletionChange,
   onToggleIgnore,
   onToggleProtection,
+  onForgetHistory,
   onMobileTooltip,
   isInteractive = false,
   onVideoClick,
@@ -163,6 +167,9 @@ function VideoCard({
                   style={{ ...SHARED_STATUS_CHIP_SMALL_STYLE, flexShrink: 0 }}
                 />
                 <WatchedChip watchedBy={video.watchedBy || []} />
+                {onForgetHistory && video.inArchive && !video.ignored && (
+                  <ForgetHistoryChip youtubeId={video.youtube_id} onForget={onForgetHistory} />
+                )}
                 <VideoStatusChip
                   status={status}
                   downloadedLabel="Available"

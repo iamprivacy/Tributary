@@ -21,6 +21,14 @@ jest.mock('../configModule', () => ({
 }));
 jest.mock('../messageEmitter', () => ({ emitMessage: jest.fn() }));
 jest.mock('../archiveModule', () => ({ removeVideosFromArchive: jest.fn() }));
+jest.mock('../goneVideoArchive', () => ({
+  // History kept by default: the Youtarr behaviour the older tests describe.
+  historyKept: jest.fn(() => true),
+  isReleasableRemoval: (reason) => reason !== 'auto_removal',
+  withoutIgnored: jest.fn(async (ids) => ids),
+  heldCount: jest.fn(async () => 0),
+  forget: jest.fn(),
+}));
 jest.mock('fs', () => ({ promises: { unlink: jest.fn() } }));
 jest.mock('../../logger', () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }));
 
@@ -30,6 +38,7 @@ const { checkLibraryAvailable } = require('../libraryRootCheck');
 const messageEmitter = require('../messageEmitter');
 const archiveModule = require('../archiveModule');
 const archiveAccess = require('../download/archiveAccess');
+const goneVideoArchive = require('../goneVideoArchive');
 const fs = require('fs');
 const { stateWhere } = require('../videoRemovalState');
 const videoTrashModule = require('../videoTrashModule');
@@ -75,6 +84,8 @@ describe('getRemovedSummary', () => {
       libraryCheck: { ok: true, reason: null, path: null, message: null },
       missingActionsBlocked: false,
       downloadsActive: false,
+      heldCount: 0,
+      historyKept: true,
     });
     expect(Video.count).toHaveBeenNthCalledWith(1, { where: stateWhere('deleted') });
     expect(Video.count).toHaveBeenNthCalledWith(2, { where: stateWhere('missing') });
@@ -209,7 +220,7 @@ describe('markMissingAsDeleted', () => {
 
   test('marks all anyway when asked to while most videos are not where they were saved', async () => {
     checkLibraryAvailable.mockResolvedValue({
-      ok: false, reason: 'not-found', path: '/data/youtube', message: 'Most downloaded videos are not where Youtarr saved them.',
+      ok: false, reason: 'not-found', path: '/data/youtube', message: 'Most downloaded videos are not where Tributary saved them.',
     });
     Video.update.mockResolvedValue([5]);
 
@@ -279,6 +290,7 @@ describe('purgeRemoved', () => {
     const where = Video.findAll.mock.calls[0][0].where;
     expect(where[Op.or]).toEqual([stateWhere('deleted')]);
     expect(Video.findAll.mock.calls[0][0]).toEqual(expect.objectContaining({ attributes: ['id', 'youtubeId'], limit: 500 }));
+    expect(Video.findAll.mock.calls[1][0]).toEqual(expect.objectContaining({ attributes: ['id', 'youtubeId', 'removed_reason'] }));
   });
 
   test('selects both states when asked', async () => {
@@ -610,5 +622,74 @@ describe('purgeRemoved', () => {
     expect(sequelize.transaction).not.toHaveBeenCalled();
     expect(archiveModule.removeVideosFromArchive).not.toHaveBeenCalled();
     expect(messageEmitter.emitMessage).not.toHaveBeenCalled();
+  });
+
+  describe('when download history is not kept (Tributary)', () => {
+    beforeEach(() => {
+      goneVideoArchive.historyKept.mockReturnValue(false);
+      goneVideoArchive.withoutIgnored.mockImplementation(async (ids) => ids);
+    });
+    afterEach(() => goneVideoArchive.historyKept.mockReturnValue(true));
+
+    test('frees the lines of videos cleanup did not remove, even without removeFromArchive', async () => {
+      const withReasons = [
+        { id: 1, youtubeId: 'aaaaaaaaaaa', removed_reason: 'user_deleted' },
+        { id: 2, youtubeId: 'bbbbbbbbbbb', removed_reason: 'auto_removal' },
+      ];
+      Video.findAll.mockReset();
+      Video.findAll.mockResolvedValueOnce(withReasons).mockResolvedValueOnce(withReasons).mockResolvedValue([]);
+      archiveModule.removeVideosFromArchive.mockResolvedValue(1);
+
+      const result = await videoTrashModule.purgeRemoved({ states: ['deleted'], removeFromArchive: false });
+
+      expect(archiveModule.removeVideosFromArchive).toHaveBeenCalledWith(['aaaaaaaaaaa']);
+      expect(result.archiveEntriesRemoved).toBe(1);
+    });
+
+    test('keeps the lines of ignored videos', async () => {
+      goneVideoArchive.withoutIgnored.mockResolvedValue([]);
+
+      await videoTrashModule.purgeRemoved({ states: ['deleted'], removeFromArchive: false });
+
+      expect(archiveModule.removeVideosFromArchive).not.toHaveBeenCalled();
+    });
+
+    test('is refused while a download uses the archive', async () => {
+      let finish;
+      const download = archiveAccess.withDownload(() => new Promise((resolve) => { finish = resolve; }));
+      try {
+        await expect(videoTrashModule.purgeRemoved({ states: ['deleted'], removeFromArchive: false }))
+          .rejects.toMatchObject({ code: 'ARCHIVE_BUSY' });
+      } finally {
+        finish();
+      }
+      await download;
+    });
+  });
+});
+
+describe('forgetDownloadHistory (Tributary)', () => {
+  test('frees the lines under the archive lock and tells the pages', async () => {
+    goneVideoArchive.forget.mockResolvedValue(3);
+
+    const result = await videoTrashModule.forgetDownloadHistory({ all: true });
+
+    expect(result).toEqual({ released: 3 });
+    expect(goneVideoArchive.forget).toHaveBeenCalledWith({ youtubeIds: null, all: true });
+    expect(messageEmitter.emitMessage).toHaveBeenCalledWith('broadcast', null, 'videos', 'videosUpdated', { source: 'forget-history', released: 3 });
+    // The lock is free again.
+    archiveAccess.acquirePurge()();
+  });
+
+  test('is refused while a download uses the archive', async () => {
+    let finish;
+    const download = archiveAccess.withDownload(() => new Promise((resolve) => { finish = resolve; }));
+    try {
+      await expect(videoTrashModule.forgetDownloadHistory({ youtubeIds: ['a'] })).rejects.toMatchObject({ code: 'ARCHIVE_BUSY' });
+    } finally {
+      finish();
+    }
+    await download;
+    expect(goneVideoArchive.forget).not.toHaveBeenCalled();
   });
 });

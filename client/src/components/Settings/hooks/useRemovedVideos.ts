@@ -12,7 +12,7 @@ export interface RemovedVideosLibraryCheck {
 export interface RemovedVideosSummary {
   deleted: number;
   missing: number;
-  // Deleted videos removed before Youtarr recorded why (a subset of deleted).
+  // Deleted videos removed before Tributary recorded why (a subset of deleted).
   legacy: number;
   // Downloaded videos whose files are on record as there.
   present: number;
@@ -25,6 +25,10 @@ export interface RemovedVideosSummary {
   missingActionsBlocked: boolean;
   // A download is running, so emptying the trash with archive removal would be refused.
   downloadsActive: boolean;
+  // Tributary: download archive lines of videos with no file (not ignored), what Forget download history frees.
+  heldCount: number;
+  // Tributary: the keepDownloadHistory setting; off, emptying the trash frees non-cleanup videos' lines.
+  historyKept: boolean;
 }
 
 export type TrashState = 'deleted' | 'missing';
@@ -54,6 +58,7 @@ export interface UseRemovedVideosReturn {
   // Both resolve null on failure, with the server's message in actionError.
   markAllMissingDeleted: (options?: MarkAllMissingOptions) => Promise<{ updated: number } | null>;
   emptyTrash: (options: EmptyTrashOptions) => Promise<EmptyTrashResult | null>;
+  forgetAllHistory: () => Promise<{ released: number } | null>;
   actionPending: boolean;
   actionError: string | null;
 }
@@ -124,5 +129,13 @@ export function useRemovedVideos(token: string | null): UseRemovedVideosReturn {
     [runAction, headers]
   );
 
-  return { summary, loading, error, refetch, markAllMissingDeleted, emptyTrash, actionPending, actionError };
+  const forgetAllHistory = useCallback(
+    () => runAction(
+      () => axios.post<{ released: number }>('/api/videos/forget-download-history', { all: true }, headers()),
+      'Failed to forget the download history'
+    ),
+    [runAction, headers]
+  );
+
+  return { summary, loading, error, refetch, markAllMissingDeleted, emptyTrash, forgetAllHistory, actionPending, actionError };
 }

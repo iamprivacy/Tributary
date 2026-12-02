@@ -10,6 +10,7 @@ import { isMembersOnlyVideo } from '../../utils/videoStatus';
 import MembersAccessChip from '../shared/MembersAccessChip';
 import MediaTypeChip from '../shared/MediaTypeChip';
 import VideoStatusChip from '../shared/VideoStatusChip';
+import ForgetHistoryChip from './components/ForgetHistoryChip';
 import { YoutubeRemovedBanner } from '../shared/thumbnailOverlays';
 import StillLiveDot from './StillLiveDot';
 import RatingBadge from '../shared/RatingBadge';
@@ -36,6 +37,8 @@ interface VideoTableViewProps {
   onDeletionChange: (videoId: string, isChecked: boolean) => void;
   onToggleIgnore: (youtubeId: string) => void;
   onToggleProtection: (youtubeId: string) => void;
+  // Tributary: frees a skipped video's download history (the Skipped chip).
+  onForgetHistory?: (youtubeId: string) => Promise<void> | void;
   onMobileTooltip?: (message: string) => void;
   onVideoClick?: (video: ChannelVideo) => void;
 }
@@ -54,6 +57,7 @@ function VideoTableView({
   onDeletionChange,
   onToggleIgnore,
   onToggleProtection,
+  onForgetHistory,
   onMobileTooltip,
   onVideoClick,
 }: VideoTableViewProps) {
@@ -308,6 +312,9 @@ function VideoTableView({
                       <MembersAccessChip access={video.members_access} />
                     )}
                     <WatchedChip watchedBy={video.watchedBy || []} />
+                    {onForgetHistory && video.inArchive && !video.ignored && (
+                      <ForgetHistoryChip youtubeId={video.youtube_id} onForget={onForgetHistory} />
+                    )}
                     <VideoStatusChip status={status} downloadedLabel="Available" removalRow={video} />
                   </div>
                 </td>
