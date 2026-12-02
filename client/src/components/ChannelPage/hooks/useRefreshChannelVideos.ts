@@ -9,7 +9,7 @@ interface RefreshResult {
 }
 
 interface UseRefreshChannelVideosResult {
-  refreshVideos: () => Promise<RefreshResult | null>;
+  refreshVideos: (signal?: AbortSignal) => Promise<RefreshResult | null>;
   loading: boolean;
   error: string | null;
   clearError: () => void;
@@ -36,7 +36,7 @@ export function useRefreshChannelVideos(
     setError(null);
   }, [channelId, tabType]);
 
-  const refreshVideos = useCallback(async (): Promise<RefreshResult | null> => {
+  const refreshVideos = useCallback(async (signal?: AbortSignal): Promise<RefreshResult | null> => {
     if (!channelId || !token || !tabType) return null;
     const requestId = ++latestRequestId.current;
 
@@ -59,6 +59,7 @@ export function useRefreshChannelVideos(
           headers: {
             'x-access-token': token,
           },
+          signal,
         }
       );
 
@@ -77,6 +78,8 @@ export function useRefreshChannelVideos(
         oldestVideoDate: data.oldestVideoDate || null,
       };
     } catch (err: any) {
+      // Cancelled by the caller: nothing went wrong.
+      if (err?.name === 'AbortError') return null;
       console.error('Error fetching all videos:', err);
       if (requestId === latestRequestId.current) {
         setError(err.message || 'Failed to fetch all videos for channel');

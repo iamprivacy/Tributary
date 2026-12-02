@@ -34,7 +34,7 @@ interface DownloadAllVideosDialogProps {
   defaultProtect?: boolean;
   // Parent-owned full metadata fetch (the "Load More" flow) so the preview
   // count covers the whole channel tab. Resolves null on failure.
-  runMetadataFetch: () => Promise<unknown>;
+  runMetadataFetch: (signal?: AbortSignal) => Promise<unknown>;
   // The server's reason when that fetch failed
   metadataFetchError?: string | null;
   // The site the channel is on (YouTube, Rumble, ...)
@@ -78,6 +78,7 @@ function DownloadAllVideosDialog({
     fetchPreview,
     startDownloadAll,
     resetPreview,
+    cancelMetadataFetch,
   } = useChannelDownloadAll(channelId, token);
 
   const [step, setStep] = useState<'confirm' | 'settings'>('confirm');
@@ -91,6 +92,9 @@ function DownloadAllVideosDialog({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
+    let listing = true;
+    // Cancel also stops the server's listing, which otherwise runs on.
+    const controller = new AbortController();
 
     setStep('confirm');
     setMetadataFetchFailed(false);
@@ -98,7 +102,8 @@ function DownloadAllVideosDialog({
     resetPreview();
 
     (async () => {
-      const refreshResult = await runMetadataFetch();
+      const refreshResult = await runMetadataFetch(controller.signal);
+      listing = false;
       if (cancelled) return;
       setMetadataFetchFailed(refreshResult === null);
       await fetchPreview(tabType);
@@ -108,8 +113,12 @@ function DownloadAllVideosDialog({
 
     return () => {
       cancelled = true;
+      if (listing) {
+        controller.abort();
+        cancelMetadataFetch(tabType);
+      }
     };
-  }, [open, tabType, runMetadataFetch, fetchPreview, resetPreview]);
+  }, [open, tabType, runMetadataFetch, fetchPreview, resetPreview, cancelMetadataFetch]);
 
   const handleSettingsConfirm = async (settings: DownloadSettings | null) => {
     if (submittingRef.current) return;

@@ -1,14 +1,15 @@
 // Tributary: the clip editor, at /clip/:videoId. Plays a stream while it records
 // (its preview, through hls.js; Safari plays HLS itself),
 // or a saved recording or download, with a timeline of all of it: scrub
-// anywhere, mark an in and an out (I and O), and cut a clip. When a stream being watched is saved, the player moves
+// anywhere, mark an in and an out (I and O), and add the clip to a queue. Queued clips can be changed until
+// the queue is cut, or each is cut as it is added. When a stream being watched is saved, the player moves
 // to the saved file and keeps its place.
 //
 // Instant cuts (the default) start at the keyframe at or before the in
 // point, so the in handle shows where the clip really starts. Exact cut
 // re-encodes and starts on the frame marked.
 
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import type HlsType from 'hls.js';
 import {
@@ -63,8 +64,58 @@ const clamp = (value: number, low: number, high: number) => Math.min(Math.max(va
 
 type Notice = { severity: 'success' | 'error' | 'info'; text: string };
 
+// A clip marked but not cut yet. The queue lives in this browser until it is cut.
+interface QueuedClip {
+  key: string;
+  start: number;
+  end: number;
+  title: string;
+  exact: boolean;
+  error?: string;
+}
+
+const queueKey = (videoId: number) => `clipQueue:${videoId}`;
+const CUT_AS_I_ADD_KEY = 'clipCutAsIAdd';
+
+const readQueue = (videoId: number): QueuedClip[] => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(queueKey(videoId)) ?? '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+};
+
+type BlockState = 'queued' | 'making' | 'ready' | 'failed';
+
+// A clip on the timeline: queued in this browser, or made (or being made) on the server
+interface TimelineBlock {
+  key: string;
+  start: number;
+  end: number;
+  state: BlockState;
+}
+
+// Faint fill and a coloured top edge per state. Queued ones are dashed all round, since not cut yet;
+// being made pulses. Some themes give these colours close hues, so the shape tells them apart too.
+const BLOCK_STYLE: Record<BlockState, string> = {
+  queued: 'bg-warning/10 border-2 border-dashed border-warning',
+  making: 'bg-info/15 border-t-[3px] border-info animate-pulse',
+  ready: 'bg-success/15 border-t-[3px] border-success',
+  failed: 'bg-destructive/15 border-t-[3px] border-destructive',
+};
+
+const LEGEND: { label: string; swatch: string }[] = [
+  { label: 'Selected', swatch: 'bg-primary' },
+  { label: 'Queued', swatch: 'bg-warning/10 border border-dashed border-warning' },
+  { label: 'Being made', swatch: 'bg-info' },
+  { label: 'Done', swatch: 'bg-success' },
+  { label: 'Failed', swatch: 'bg-destructive' },
+];
+
 interface TimelineProps {
   length: number;
+  blocks: TimelineBlock[];
   current: number;
   inPoint: number | null;
   outPoint: number | null;
@@ -75,10 +126,11 @@ interface TimelineProps {
   onOut: (seconds: number) => void;
 }
 
-// The whole video so far, with the playhead and the in and out handles.
+// The whole video so far, with every clip, the playhead and its time, and the in and out handles.
 // Press anywhere to seek, or on a handle to drag it.
-function Timeline({ length, current, inPoint, outPoint, cutStart, onSeek, onIn, onOut }: TimelineProps) {
+function Timeline({ length, blocks, current, inPoint, outPoint, cutStart, onSeek, onIn, onOut }: TimelineProps) {
   const track = useRef<HTMLDivElement>(null);
+  const bubble = useRef<HTMLDivElement>(null);
   const dragging = useRef<'in' | 'out' | 'seek' | null>(null);
   const at = (seconds: number) => `${length > 0 ? clamp((seconds / length) * 100, 0, 100) : 0}%`;
 
@@ -105,9 +157,19 @@ function Timeline({ length, current, inPoint, outPoint, cutStart, onSeek, onIn, 
     move(event.clientX);
   };
 
+  // The time bubble follows the playhead but stays inside the bar at both ends
+  useLayoutEffect(() => {
+    const width = track.current?.clientWidth ?? 0;
+    const tip = bubble.current;
+    if (!tip || width === 0) return;
+    const half = tip.offsetWidth / 2;
+    const x = length > 0 ? (clamp(current, 0, length) / length) * width : 0;
+    tip.style.left = `${clamp(x, half, Math.max(half, width - half))}px`;
+  });
+
   const selection = inPoint !== null && outPoint !== null;
   return (
-    <Box className="select-none touch-none py-3">
+    <Box className="select-none touch-none pt-9 pb-3">
       <div
         ref={track}
         role="slider"
@@ -117,26 +179,42 @@ function Timeline({ length, current, inPoint, outPoint, cutStart, onSeek, onIn, 
         aria-valuenow={Math.round(current)}
         aria-valuetext={formatClipTime(current)}
         tabIndex={-1}
-        className="relative h-10 rounded-md bg-muted cursor-pointer"
+        className="relative h-11 rounded-md bg-muted cursor-pointer"
         onPointerDown={onPointerDown}
         onPointerMove={(event) => dragging.current && move(event.clientX)}
         onPointerUp={() => (dragging.current = null)}
         onPointerCancel={() => (dragging.current = null)}
       >
+        {blocks.map((block) => (
+          <div
+            key={block.key}
+            data-testid={`timeline-block-${block.state}`}
+            className={`absolute inset-y-0 pointer-events-none ${BLOCK_STYLE[block.state]}`}
+            style={{ left: at(block.start), width: `max(2px, calc(${at(block.end)} - ${at(block.start)}))` }}
+          />
+        ))}
         {selection && (
           <div
-            className="absolute inset-y-0 bg-primary/30 border-y-2 border-primary"
+            className="absolute inset-y-0 pointer-events-none bg-primary/30 border-y-2 border-primary"
             style={{ left: at(inPoint), width: `calc(${at(outPoint)} - ${at(inPoint)})` }}
           />
         )}
         {cutStart !== null && inPoint !== null && cutStart < inPoint && (
           // The extra an instant cut keeps before the in point
           <div
-            className="absolute inset-y-0 bg-primary/15"
+            className="absolute inset-y-0 pointer-events-none bg-primary/15"
             style={{ left: at(cutStart), width: `calc(${at(inPoint)} - ${at(cutStart)})` }}
           />
         )}
-        <div className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: at(current) }} />
+        <div className="absolute -top-1.5 bottom-0 w-0.5 -ml-px pointer-events-none bg-foreground" style={{ left: at(current) }} />
+        <div
+          ref={bubble}
+          data-testid="timeline-time"
+          className="absolute -top-8 -translate-x-1/2 pointer-events-none whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-xs font-bold tabular-nums text-background"
+        >
+          {formatClipTime(current, true)}
+          <span className="absolute left-1/2 top-full -ml-1 border-4 border-b-0 border-transparent border-t-foreground" />
+        </div>
         {inPoint !== null && (
           <div
             className="absolute -inset-y-1 w-1.5 -ml-[3px] rounded-sm bg-primary"
@@ -160,6 +238,16 @@ function Timeline({ length, current, inPoint, outPoint, cutStart, onSeek, onIn, 
           {formatClipTime(length)}
         </Typography>
       </Box>
+      {(blocks.length > 0 || selection) && (
+        <Box className="flex flex-wrap gap-x-3 gap-y-1 mt-1">
+          {LEGEND.map(({ label, swatch }) => (
+            <Typography key={label} variant="caption" color="text.secondary" className="flex items-center gap-1.5">
+              <span className={`inline-block h-2.5 w-2.5 rounded-sm ${swatch}`} />
+              {label}
+            </Typography>
+          ))}
+        </Box>
+      )}
     </Box>
   );
 }
@@ -192,6 +280,23 @@ export default function ClipEditor({ token }: ClipEditorProps) {
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [clips, setClips] = useState<Clip[]>([]);
+  const [queue, setQueue] = useState<QueuedClip[]>(() => readQueue(videoId));
+  // The queued clip loaded back into in and out, while it is being changed
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [cutAsIAdd, setCutAsIAdd] = useState(() => localStorage.getItem(CUT_AS_I_ADD_KEY) === 'true');
+  // Another video's editor reuses this component: switch to that video's queue before it is saved
+  const [queueFor, setQueueFor] = useState(videoId);
+  if (!Object.is(queueFor, videoId)) {
+    setQueueFor(videoId);
+    setQueue(readQueue(videoId));
+    setEditingKey(null);
+  }
+
+  useEffect(() => {
+    if (queue.length) localStorage.setItem(queueKey(videoId), JSON.stringify(queue));
+    else localStorage.removeItem(queueKey(videoId));
+  }, [queue, videoId]);
+  useEffect(() => localStorage.setItem(CUT_AS_I_ADD_KEY, String(cutAsIAdd)), [cutAsIAdd]);
 
   const loadSource = useCallback(async () => {
     if (!token || !Number.isFinite(videoId)) return;
@@ -425,25 +530,123 @@ export default function ClipEditor({ token }: ClipEditorProps) {
 
   const selection = inPoint !== null && outPoint !== null && outPoint - inPoint >= 0.5;
 
-  const create = async () => {
-    if (inPoint === null || outPoint === null) return;
-    setSubmitting(true);
-    setNotice(null);
+  const blocks = useMemo<TimelineBlock[]>(
+    () => [
+      ...clips
+        .filter((clip) => clip.status !== 'missing')
+        .map((clip) => ({
+          key: `clip-${clip.id}`,
+          start: clip.startSeconds,
+          end: clip.endSeconds,
+          state: clip.status as BlockState,
+        })),
+      // The one being changed shows as the selection instead
+      ...queue
+        .filter((item) => item.key !== editingKey)
+        .map((item) => ({ key: item.key, start: item.start, end: item.end, state: 'queued' as const })),
+    ],
+    [clips, queue, editingKey]
+  );
+
+  // Cuts one clip; gives back the error, or null once the server has it
+  const cut = async (item: QueuedClip): Promise<string | null> => {
     try {
-      const clip = await makeClip(token, videoId, { start: inPoint, end: outPoint, title: title.trim() || undefined, exact });
+      const clip = await makeClip(token, videoId, {
+        start: item.start,
+        end: item.end,
+        title: item.title.trim() || undefined,
+        exact: item.exact,
+      });
       setClips((previous) => [clip, ...previous.filter((c) => c.id !== clip.id)]);
-      setTitle('');
+      return null;
+    } catch (err) {
+      return errorText(err, 'Could not make the clip');
+    }
+  };
+
+  const clearMarks = () => {
+    setInPoint(null);
+    setOutPoint(null);
+    setTitle('');
+    setEditingKey(null);
+  };
+
+  // Puts an item in the queue, in place of the one being changed if there is one
+  const putInQueue = (item: QueuedClip) =>
+    setQueue((previous) =>
+      previous.some((q) => q.key === item.key) ? previous.map((q) => (q.key === item.key ? item : q)) : [...previous, item]
+    );
+
+  const addToQueue = async () => {
+    if (inPoint === null || outPoint === null) return;
+    const item: QueuedClip = {
+      key: editingKey ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      start: inPoint,
+      end: outPoint,
+      title,
+      exact,
+    };
+    // A queued clip being changed goes back in the queue, whatever the switch says
+    const editing = editingKey !== null;
+    setNotice(null);
+    clearMarks();
+    if (!cutAsIAdd || editing) {
+      putInQueue(item);
+      return;
+    }
+    setSubmitting(true);
+    const error = await cut(item);
+    setSubmitting(false);
+    if (error) {
+      putInQueue({ ...item, error });
+      setNotice({ severity: 'error', text: `${error}. It is kept in the queue.` });
+    } else {
+      setQueue((previous) => previous.filter((q) => q.key !== item.key));
       setNotice({
         severity: 'success',
-        text: exact
+        text: item.exact
           ? 'Making the clip. An exact cut is encoded, so it takes a little while.'
           : 'Making the clip. It is ready in a few seconds.',
       });
-    } catch (err) {
-      setNotice({ severity: 'error', text: errorText(err, 'Could not make the clip') });
-    } finally {
-      setSubmitting(false);
     }
+  };
+
+  // One at a time, in order; the server cuts a few at once and holds the rest
+  const cutQueue = async () => {
+    const items = queue.filter((q) => q.key !== editingKey);
+    if (!items.length) return;
+    setSubmitting(true);
+    setNotice(null);
+    let made = 0;
+    for (const item of items) {
+      const error = await cut(item);
+      if (error) putInQueue({ ...item, error });
+      else {
+        made += 1;
+        setQueue((previous) => previous.filter((q) => q.key !== item.key));
+      }
+    }
+    setSubmitting(false);
+    const failed = items.length - made;
+    setNotice(
+      failed
+        ? { severity: 'error', text: `${made} of ${items.length} clips sent. ${failed} could not be made and ${failed === 1 ? 'is' : 'are'} still in the queue.` }
+        : { severity: 'success', text: `Making ${made} clip${made === 1 ? '' : 's'}. ${made === 1 ? 'It shows' : 'They show'} below when ready.` }
+    );
+  };
+
+  const editQueued = (item: QueuedClip) => {
+    setEditingKey(item.key);
+    setInPoint(item.start);
+    setOutPoint(item.end);
+    setTitle(item.title);
+    setExact(item.exact);
+    seek(item.start);
+  };
+
+  const removeQueued = (key: string) => {
+    setQueue((previous) => previous.filter((q) => q.key !== key));
+    if (editingKey === key) clearMarks();
   };
 
   if (!Number.isFinite(videoId)) {
@@ -532,9 +735,6 @@ export default function ClipEditor({ token }: ClipEditorProps) {
                   <SkipForward size={16} />
                 </Button>
               </Tooltip>
-              <Typography variant="body2" className="tabular-nums px-2">
-                {formatClipTime(current, true)} / {formatClipTime(length)}
-              </Typography>
               <Box className="flex-1" />
               {recording && (
                 <Button
@@ -551,6 +751,7 @@ export default function ClipEditor({ token }: ClipEditorProps) {
 
             <Timeline
               length={length}
+              blocks={blocks}
               current={current}
               inPoint={inPoint}
               outPoint={outPoint}
@@ -653,16 +854,33 @@ export default function ClipEditor({ token }: ClipEditorProps) {
                   />
                 </Box>
               )}
-              <Button
-                variant="contained"
-                color="primary"
-                startIcon={<ClipIcon size={16} />}
-                onClick={() => void create()}
-                disabled={!selection || submitting}
-              >
-                Create clip
-              </Button>
+              <Box className="flex items-center gap-1">
+                {editingKey && (
+                  <Button variant="text" color="inherit" onClick={clearMarks}>
+                    Cancel
+                  </Button>
+                )}
+                <Button
+                  variant="contained"
+                  color="primary"
+                  startIcon={<ClipIcon size={16} />}
+                  onClick={() => void addToQueue()}
+                  disabled={!selection || submitting}
+                >
+                  {editingKey ? 'Update' : cutAsIAdd ? 'Cut clip' : 'Add to queue'}
+                </Button>
+              </Box>
             </Box>
+            <FormControlLabel
+              className="mt-1"
+              control={
+                <Switch
+                  checked={cutAsIAdd}
+                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => setCutAsIAdd(event.target.checked)}
+                />
+              }
+              label="Cut as I add"
+            />
             {!source.audioOnly && (
               <Typography variant="caption" color="text.secondary" component="p" className="mt-1">
                 Exact cut re-encodes the clip so it starts on the exact frame, which takes longer. Without it, the clip
@@ -675,6 +893,72 @@ export default function ClipEditor({ token }: ClipEditorProps) {
               </Alert>
             )}
           </>
+        )}
+
+        {queue.length > 0 && (
+          <Box className="mt-6" data-testid="clip-queue">
+            <Box className="flex items-center gap-2 mb-1">
+              <Typography variant="subtitle2" className="flex-1">
+                Queue ({queue.length})
+              </Typography>
+              <Button
+                size="small"
+                variant="contained"
+                startIcon={<ClipIcon size={14} />}
+                onClick={() => void cutQueue()}
+                disabled={submitting || queue.every((q) => q.key === editingKey)}
+              >
+                Cut queue
+              </Button>
+            </Box>
+            <Box className="flex flex-col gap-1">
+              {queue.map((item) => (
+                <Box
+                  key={item.key}
+                  className={`flex items-center gap-2 flex-wrap rounded-md border px-2 py-1 ${
+                    item.key === editingKey ? 'border-primary' : 'border-border'
+                  }`}
+                >
+                  <Button
+                    size="small"
+                    variant="text"
+                    color="inherit"
+                    className="tabular-nums"
+                    onClick={() => seek(item.start)}
+                    aria-label={`Go to ${formatClipTime(item.start)}`}
+                  >
+                    {formatClipTime(item.start, true)} – {formatClipTime(item.end, true)}
+                  </Button>
+                  <Typography variant="body2" className="flex-1 min-w-0 truncate">
+                    {item.title.trim() || `${video?.title ?? 'Clip'} at ${formatClipTime(item.start)}`}
+                    {item.exact && (
+                      <Typography component="span" variant="caption" color="text.secondary">
+                        {' '}
+                        · exact
+                      </Typography>
+                    )}
+                  </Typography>
+                  {item.error && (
+                    <Typography variant="caption" color="error" className="w-full order-last">
+                      {item.error}
+                    </Typography>
+                  )}
+                  {item.key === editingKey ? (
+                    <Typography variant="caption" color="text.secondary">
+                      Changing above
+                    </Typography>
+                  ) : (
+                    <Button size="small" variant="text" onClick={() => editQueued(item)} disabled={submitting}>
+                      Edit
+                    </Button>
+                  )}
+                  <Button size="small" variant="text" color="error" onClick={() => removeQueued(item.key)} disabled={submitting}>
+                    Remove
+                  </Button>
+                </Box>
+              ))}
+            </Box>
+          </Box>
         )}
 
         <Box className="mt-6">

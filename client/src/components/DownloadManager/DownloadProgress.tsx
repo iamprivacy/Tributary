@@ -771,8 +771,10 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                 <Typography variant="caption" color="text.secondary">
                   {formatBytes(currentProgress.progress?.speedBytesPerSecond ?? 0, PROGRESS_BYTE_DECIMALS)}/s •{' '}
                   {(currentProgress.progress?.percent ?? 0).toFixed(1)}% •{' '}
-                  {formatBytes(currentProgress.progress?.downloadedBytes ?? 0, PROGRESS_BYTE_DECIMALS)} /{' '}
-                  {formatBytes(currentProgress.progress?.totalBytes ?? 0, PROGRESS_BYTE_DECIMALS)}
+                  {formatBytes(currentProgress.progress?.downloadedBytes ?? 0, PROGRESS_BYTE_DECIMALS)}
+                  {currentProgress.progress?.totalBytes
+                    ? ` / ${formatBytes(currentProgress.progress.totalBytes, PROGRESS_BYTE_DECIMALS)}`
+                    : ''}
                 </Typography>
               )}
             </Box>

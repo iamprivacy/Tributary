@@ -212,6 +212,9 @@ export const NavHeader: React.FC<NavHeaderProps> = ({
                     height: showLandscapeNavItems ? 35 : 40,
                     maxWidth: 'min(234px, 58.5vw)',
                     width: 'auto',
+                    // Shrinks (scaling inside its box) when the actions need the room on phones.
+                    flex: '0 1 auto',
+                    minWidth: 0,
                     objectFit: 'contain',
                     display: 'block',
                   }}

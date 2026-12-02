@@ -25,6 +25,7 @@ interface UseChannelDownloadAllResult {
     overrideSettings?: DownloadOverrideSettings
   ) => Promise<number | null>;
   resetPreview: () => void;
+  cancelMetadataFetch: (tabType: string) => void;
 }
 
 function authHeaders(token: string): Record<string, string> {
@@ -94,6 +95,17 @@ export function useChannelDownloadAll(
     setError(null);
   }, []);
 
+  // Stops the server's listing of the tab; a dropped connection alone lets it finish.
+  const cancelMetadataFetch = useCallback(
+    (tabType: string) => {
+      if (!channelId || !token) return;
+      axios
+        .post(`/api/channels/${channelId}/fetch-all/cancel`, null, { params: { tabType }, headers: authHeaders(token) })
+        .catch(() => {});
+    },
+    [channelId, token]
+  );
+
   return {
     preview,
     previewLoading,
@@ -102,5 +114,6 @@ export function useChannelDownloadAll(
     fetchPreview,
     startDownloadAll,
     resetPreview,
+    cancelMetadataFetch,
   };
 }

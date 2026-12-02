@@ -125,6 +125,26 @@ export const DownloadPerformanceSection: React.FC<DownloadPerformanceSectionProp
           </FormControl>
         </Grid>
 
+        <Grid item xs={12} md={6}>
+          <FormControl fullWidth>
+            <InputLabel>Parallel Connections</InputLabel>
+            <Select
+              value={config.downloadConcurrentFragments ?? 4}
+              onChange={(e) => onConfigChange({ downloadConcurrentFragments: Number(e.target.value) })}
+              label="Parallel Connections"
+            >
+              <MenuItem value={1}>1 connection</MenuItem>
+              <MenuItem value={2}>2 connections</MenuItem>
+              <MenuItem value={4}>4 connections</MenuItem>
+              <MenuItem value={8}>8 connections</MenuItem>
+              <MenuItem value={16}>16 connections</MenuItem>
+            </Select>
+            <FormHelperText>
+              Pieces of one video fetched at once. Speeds up streams sent in pieces (Rumble, Twitch, Kick, some YouTube formats); single-file downloads are unchanged
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
         {config.enableStallDetection && (
           <>
             <Grid item xs={12} md={6}>
