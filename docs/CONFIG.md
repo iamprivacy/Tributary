@@ -927,6 +927,14 @@ Settings for the Sonarr/Radarr bridge, served under `/arr/`. See [Sonarr and Rad
 - **Options**: `0`, `1`, `2`, `3` (the values offered in the UI; `0` disables auto-retry)
 - **Note**: Auto-retry currently handles transient HTTP 403 failures by starting a fresh yt-dlp extraction, and cookie-specific `Video unavailable` failures by retrying anonymously without cookies. Permanent failures (members-only, terminated channels, bot detection) are never auto-retried.
 
+### Parallel Connections
+- **Config Key**: `downloadConcurrentFragments`
+- **Type**: `number`
+- **Default**: `4`
+- **Description**: Number of pieces of one video fetched at the same time
+- **Options**: `1`, `2`, `4`, `8`, `16` (the values offered in the UI; the server keeps it between 1 and 16)
+- **Note**: Corresponds to yt-dlp `--concurrent-fragments`. Only helps streams sent in pieces (HLS and DASH, as on Rumble, Twitch, Kick and some YouTube formats); single-file downloads use one connection. The speed limit setting still caps the total. A `--concurrent-fragments` in custom yt-dlp arguments overrides it.
+
 ### Enable Stall Detection
 - **Config Key**: `enableStallDetection`
 - **Type**: `boolean`
