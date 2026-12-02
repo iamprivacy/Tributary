@@ -119,9 +119,30 @@ test('channels differing only in file structure share one group', async () => {
 });
 
 test('an unparseable URL keeps its original string and joins the global group', async () => {
-  const weird = 'https://example.com/not-youtube';
+  // Tributary: a web link to another site is now that site's own group (below)
+  const weird = 'not a link/not-youtube';
   const groups = await grouper.buildGroups({ urls: [weird] });
   expect(groups).toEqual([
     { resolution: '1080', audioFormat: null, urls: [weird] },
+  ]);
+});
+
+test('Tributary: a link to any other site gets the generic group, apart from YouTube', async () => {
+  const other = 'https://example.com/not-youtube';
+  const groups = await grouper.buildGroups({ urls: [URL_A, other] });
+  expect(groups).toEqual([
+    { resolution: '1080', audioFormat: null, urls: [URL_A] },
+    { resolution: '1080', audioFormat: null, platform: 'generic', urls: [other] },
+  ]);
+});
+
+test('Tributary: each platform gets its own group; YouTube groups keep their shape', async () => {
+  const rumble = 'https://rumble.com/v7chsm8-clip.html';
+  const kick = 'https://kick.com/a/clips/clip_01J8RGZRKHXHXXKJEHGRM932A5';
+  const groups = await grouper.buildGroups({ urls: [URL_A, rumble, kick, URL_B] });
+  expect(groups).toEqual([
+    { resolution: '1080', audioFormat: null, urls: [URL_A, URL_B] },
+    { resolution: '1080', audioFormat: null, platform: 'rumble', urls: [rumble] },
+    { resolution: '1080', audioFormat: null, platform: 'kick', urls: [kick] },
   ]);
 });

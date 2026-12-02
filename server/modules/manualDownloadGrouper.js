@@ -4,6 +4,7 @@ const configModule = require('./configModule');
 const playlistDownloadGrouper = require('./playlistDownloadGrouper');
 const downloadSettingsResolver = require('./download/downloadSettingsResolver');
 const youtubeUrlParser = require('./youtubeUrlParser');
+const platforms = require('./platforms'); // Tributary
 
 /**
  * Buckets manually pasted URLs by their resolved pre-download settings
@@ -73,9 +74,11 @@ class ManualDownloadGrouper {
         ? overrideSettings.audioFormat
         : resolved.audioFormat;
       const { resolution } = resolved;
-      const key = JSON.stringify({ resolution, audioFormat });
+      // Tributary: one platform per group, so each yt-dlp run gets one platform's arguments
+      const platform = platforms.platformForUrl(url);
+      const key = JSON.stringify({ resolution, audioFormat, ...(platform ? { platform } : {}) });
       if (!groups.has(key)) {
-        groups.set(key, { resolution, audioFormat, urls: [] });
+        groups.set(key, { resolution, audioFormat, ...(platform ? { platform } : {}), urls: [] });
       }
       groups.get(key).urls.push(url);
     }

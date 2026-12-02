@@ -6,6 +6,7 @@ const logger = require('../../logger');
 const { probeVideoDimensions } = require('../resolutionTier');
 const { presentColumns } = require('../videoRemovalState');
 const { ARR_STAGING_DIR_NAME } = require('../filesystem/constants');
+const platforms = require('../platforms'); // Tributary
 
 class VideoMetadataProcessor {
   static normalizeChannelName(value) {
@@ -189,7 +190,15 @@ class VideoMetadataProcessor {
           audioFileSize: null,
           ...presentColumns(),
           video_resolution: null,
+          // Tributary: only when set, so a download in Youtarr's naming keeps a stored number
+          ...(data.plex_episode ? { plex_episode: data.plex_episode } : {}),
         };
+        // Tributary: another platform's video keeps its real link and the
+        // extractor it is archived under
+        if (platforms.platformForUrl(data.webpage_url)) {
+          videoMetadata.video_url = data.webpage_url;
+          if (data.extractor_key) videoMetadata.archivePrefix = String(data.extractor_key).toLowerCase();
+        }
 
         // Get file paths from JSON (supports dual-format downloads)
         let videoFilePath = data._actual_video_filepath || null;

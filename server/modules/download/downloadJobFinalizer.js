@@ -57,6 +57,8 @@ const BENIGN_STDERR_WARNING_PATTERNS = [
   // --throttled-rate tripped: yt-dlp re-extracts the formats and resumes the
   // same download. A video that still fails prints its own ERROR.
   /WARNING:.*download speed is below throttle limit/i,
+  // Tributary: every Kick clip's HLS manifest lists subtitle tracks that yt-dlp ignores.
+  /WARNING: \[kick:[a-z]+\] Ignoring subtitle tracks found in the HLS manifest/i,
 ];
 
 // True when everything yt-dlp wrote to stderr is known-benign warnings (or
@@ -221,7 +223,8 @@ async function finalizeDownloadJob({
       ? describeSponsorBlockFailures(sponsorBlockFailureCount)
       : null;
 
-    const urlsToProcess = downloadResultProcessor.resolveUrlsToProcess(jobType, originalUrls, initialCount);
+    // Tributary: downloadedIds names another platform's finished videos
+    const urlsToProcess = downloadResultProcessor.resolveUrlsToProcess(jobType, originalUrls, initialCount, router.downloadedIds);
 
     const videoCount = urlsToProcess.length;
     let videoData = await VideoMetadataProcessor.processVideoMetadata(urlsToProcess);

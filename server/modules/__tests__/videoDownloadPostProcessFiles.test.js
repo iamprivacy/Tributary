@@ -86,6 +86,10 @@ jest.mock('../../models', () => ({
   Video: mockVideo
 }));
 
+const mockShrink = { shrinkIfAsked: jest.fn(() => Promise.resolve(false)) };
+
+jest.mock('../platforms/shrink', () => mockShrink);
+
 const mockLibraryRootCheck = {
   channelFolderCreationBlock: jest.fn(() => Promise.resolve(null))
 };
@@ -265,6 +269,20 @@ describe('videoDownloadPostProcessFiles', () => {
     expect(nfoGenerator.writeVideoNfoFile).toHaveBeenCalledWith(videoPath, expect.any(Object));
     expect(configModule.stopWatchingConfig).toHaveBeenCalled();
     expect(process.exit).not.toHaveBeenCalled();
+  });
+
+  it('shrinks a one-format download (when the option is on) before the .nfo is written', async () => {
+    const spy = mockShrink.shrinkIfAsked;
+    process.env.YOUTARR_HEIGHT_CAP = '360';
+    try {
+      await loadModule();
+      await settleAsync();
+
+      expect(spy).toHaveBeenCalledWith(videoPath, expect.objectContaining({ id: 'abc123' }), { cap: '360' });
+      expect(spy.mock.invocationCallOrder[0]).toBeLessThan(nfoGenerator.writeVideoNfoFile.mock.invocationCallOrder[0]);
+    } finally {
+      delete process.env.YOUTARR_HEIGHT_CAP;
+    }
   });
 
   function getAtomicParsleyArgs(targetPath) {
@@ -1616,6 +1634,83 @@ describe('videoDownloadPostProcessFiles', () => {
     });
   });
 
+  describe('Tributary: another platform\'s clip', () => {
+    it('files under the tracked channel, by its platform id, not the clipper', async () => {
+      Channel.findOne.mockResolvedValue({
+        id: 3, channel_id: 'twitch-37402112', sub_folder: null, title: 'shroud', uploader: 'shroud',
+        folder_name: 'shroud', default_rating: null, enabled: true,
+      });
+      fs.readFileSync.mockReturnValue(JSON.stringify({
+        id: '3714643254', title: 'Clip', uploader: 'clipper', channel_id: '37402112',
+        webpage_url: 'https://www.twitch.tv/shroud/clip/Slug', upload_date: '20261130',
+      }));
+      const tempVideoPath = '/tmp/youtarr-downloads/clipper/clipper - Clip - 3714643254/clipper - Clip [3714643254].mp4';
+      process.argv = ['node', 'script', tempVideoPath];
+      tempPathManager.isEnabled.mockReturnValue(true);
+      tempPathManager.isTempPath.mockReturnValue(true);
+      tempPathManager.convertTempToFinal.mockImplementation((p) => p.replace('/tmp/youtarr-downloads', '/library'));
+      fs.existsSync.mockImplementation((p) => p.endsWith('.info.json'));
+      fs.pathExists.mockResolvedValue(false);
+
+      await loadModule();
+      await settleAsync();
+
+      expect(Channel.findOne.mock.calls[0][0].where).toEqual({ platform: 'twitch', platform_channel_id: '37402112' });
+      expect(Channel.findOne).toHaveBeenCalledWith(expect.objectContaining({ where: { channel_id: 'twitch-37402112' } }));
+      expect(fs.move).toHaveBeenCalledWith(
+        '/tmp/youtarr-downloads/clipper/clipper - Clip - 3714643254',
+        '/library/shroud/clipper - Clip - 3714643254'
+      );
+      const folderClobbered = Channel.update.mock.calls.some(([patch]) => patch && patch.folder_name);
+      expect(folderClobbered).toBe(false);
+      const written = JSON.parse(fs.writeFileSync.mock.calls.find(([file]) => String(file).endsWith('.info.json'))[1]);
+      expect(written).toEqual(expect.objectContaining({ channel_id: 'twitch-37402112', uploader: 'shroud', channel: 'shroud' }));
+    });
+  });
+
+  describe('Tributary: YouTube folder chosen at add for a name clash', () => {
+    const runYoutube = async (folderName) => {
+      Channel.findOne.mockResolvedValue({
+        id: 4, channel_id: 'UCxqc', sub_folder: null, title: 'xQc', uploader: 'xQc',
+        folder_name: folderName, default_rating: null, enabled: true,
+      });
+      fs.readFileSync.mockReturnValue(JSON.stringify({
+        id: 'abc123', title: 'Video', uploader: 'xQc', channel_id: 'UCxqc',
+        webpage_url: 'https://www.youtube.com/watch?v=abc123', upload_date: '20261130',
+      }));
+      const tempVideoPath = '/tmp/youtarr-downloads/xQc/xQc - Video - abc123/xQc - Video [abc123].mp4';
+      process.argv = ['node', 'script', tempVideoPath];
+      tempPathManager.isEnabled.mockReturnValue(true);
+      tempPathManager.isTempPath.mockReturnValue(true);
+      tempPathManager.convertTempToFinal.mockImplementation((p) => p.replace('/tmp/youtarr-downloads', '/library'));
+      fs.existsSync.mockImplementation((p) => p.endsWith('.info.json'));
+      fs.pathExists.mockResolvedValue(false);
+
+      await loadModule();
+      await settleAsync();
+    };
+
+    it('a channel stored as "<name> (YouTube)" downloads into that folder and keeps it', async () => {
+      await runYoutube('xQc (YouTube)');
+
+      expect(fs.move).toHaveBeenCalledWith(
+        '/tmp/youtarr-downloads/xQc/xQc - Video - abc123',
+        '/library/xQc (YouTube)/xQc - Video - abc123'
+      );
+      expect(Channel.update.mock.calls.some(([patch]) => patch && patch.folder_name)).toBe(false);
+    });
+
+    it('a channel with its plain folder moves as Youtarr does', async () => {
+      await runYoutube('xQc');
+
+      expect(fs.move).toHaveBeenCalledWith(
+        '/tmp/youtarr-downloads/xQc/xQc - Video - abc123',
+        '/library/xQc/xQc - Video - abc123'
+      );
+      expect(Channel.update.mock.calls.some(([patch]) => patch && patch.folder_name)).toBe(false);
+    });
+  });
+
   describe('subfolder support', () => {
     it('moves video directory directly to subfolder when using temp downloads', async () => {
       const tempVideoPath = '/tmp/youtarr-downloads/Channel/Video Title [abc123]/Video Title [abc123].mp4';
@@ -2382,6 +2477,98 @@ describe('videoDownloadPostProcessFiles', () => {
         videoPath,
         expect.objectContaining({ tags: ['Custom One', 'Custom Two', 'tag1', 'tag2'] })
       );
+    });
+  });
+
+  describe('Tributary: file naming modes', () => {
+    const { moveWithRetries } = require('../filesystem');
+    const tempDir = '/tmp/youtarr-downloads/Chan/Chan - T - abc123';
+    const tempVideoPath = `${tempDir}/Chan - T [abc123].mp4`;
+    const tempJsonPath = `${tempDir}/Chan - T [abc123].info.json`;
+    const seasonDir = '/library/Chan/Season 2026';
+    const episodeFile = (episode, ext) => `${seasonDir}/Chan - ${episode} - T [abc123].${ext}`;
+    const channelThumbPath = '/mock/images/channelthumb-channel123.jpg';
+
+    function setup(config) {
+      delete process.env.YOUTARR_SKIP_VIDEO_FOLDER; // incoming temp layout: nested
+      process.argv = ['node', 'script', tempVideoPath];
+      tempPathManager.isTempPath.mockReturnValue(true);
+      tempPathManager.convertTempToFinal.mockImplementation((p) => p.replace('/tmp/youtarr-downloads', '/library'));
+      configModule.__setConfig({ writeChannelPosters: true, writeVideoNfoFiles: true, ...config });
+      fs.readFileSync.mockReturnValue(JSON.stringify({
+        id: 'abc123',
+        title: 'T',
+        uploader: 'Chan',
+        channel_id: 'channel123',
+        upload_date: '20261005',
+        timestamp: Date.parse('2026-10-05T14:03:00Z') / 1000,
+      }));
+      fs.existsSync.mockImplementation((p) => p === tempJsonPath || p === channelThumbPath
+        || (p.startsWith('/library/') && !p.endsWith('poster.jpg')));
+      fs.readdir.mockResolvedValue(['Chan - T [abc123].mp4', 'Chan - T [abc123].jpg', 'Chan - T [abc123].nfo']);
+      mockVideo.findOne = jest.fn().mockResolvedValue(null);
+      mockVideo.findAll = jest.fn().mockResolvedValue([]);
+    }
+
+    afterEach(() => {
+      delete mockVideo.findOne;
+      delete mockVideo.findAll;
+    });
+
+    it('plexShow: the episode lands in the Season folder of the show, sidecars renamed alike', async () => {
+      setup({ fileNamingMode: 'plexShow' });
+
+      await loadModule();
+      await settleAsync(30);
+
+      const episode = 'S2026E100557';
+      for (const ext of ['mp4', 'jpg', 'nfo']) {
+        expect(moveWithRetries).toHaveBeenCalledWith(`${tempDir}/Chan - T [abc123].${ext}`, episodeFile(episode, ext), expect.any(Object));
+      }
+      expect(fs.ensureDir).toHaveBeenCalledWith(seasonDir);
+      const { Op } = require('sequelize');
+      const under = { [Op.like]: `${seasonDir}/%` };
+      expect(mockVideo.findAll).toHaveBeenCalledWith(expect.objectContaining({
+        where: { [Op.or]: [{ filePath: under }, { audioFilePath: under }] },
+      }));
+      const written = JSON.parse(fs.writeFileSync.mock.calls.find(([p]) => p === tempJsonPath)[1]);
+      expect(written._actual_filepath).toBe(episodeFile(episode, 'mp4'));
+      expect(written.plex_episode).toBe(episode);
+      expect(JobVideoDownload.update).toHaveBeenCalledWith(
+        { status: 'completed', file_path: episodeFile(episode, 'mp4') },
+        expect.any(Object)
+      );
+      expect(fs.copySync).toHaveBeenCalledWith(channelThumbPath, '/library/Chan/poster.jpg', expect.any(Object));
+    });
+
+    it('plexShow: a stored number of a deleted video is kept on re-download', async () => {
+      setup({ fileNamingMode: 'plexShow' });
+      mockVideo.findOne.mockResolvedValue({ plex_episode: 'S2026E100503', removed: true });
+
+      await loadModule();
+      await settleAsync();
+
+      expect(moveWithRetries).toHaveBeenCalledWith(tempVideoPath, episodeFile('S2026E100503', 'mp4'), expect.any(Object));
+      expect(mockVideo.findAll).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['youtarr', { fileNamingMode: 'youtarr' }],
+      ['no key', {}],
+    ])('%s: Youtarr\'s own nested move is unchanged', async (_label, config) => {
+      setup(config);
+
+      await loadModule();
+      await settleAsync();
+
+      expect(moveWithRetries).toHaveBeenCalledWith(tempDir, '/library/Chan/Chan - T - abc123', expect.any(Object));
+      expect(JobVideoDownload.update).toHaveBeenCalledWith(
+        { status: 'completed', file_path: '/library/Chan/Chan - T - abc123/Chan - T [abc123].mp4' },
+        expect.any(Object)
+      );
+      expect(mockVideo.findOne).not.toHaveBeenCalled();
+      const written = JSON.parse(fs.writeFileSync.mock.calls.find(([p]) => p === tempJsonPath)[1]);
+      expect(written.plex_episode).toBeUndefined();
     });
   });
 });

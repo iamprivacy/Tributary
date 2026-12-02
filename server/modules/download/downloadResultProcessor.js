@@ -5,6 +5,7 @@ const fs = require('fs');
 const logger = require('../../logger');
 const archiveModule = require('../archiveModule');
 const { isSpecificUrlDownloadJob } = require('./jobTypes');
+const platforms = require('../platforms'); // Tributary
 
 // videoMetadataProcessor writes this placeholder when info.json has no
 // uploader/channel field; treat it as missing so enrichment can backfill
@@ -20,8 +21,15 @@ function getNewVideoUrls(initialCount) {
 }
 
 // Specific-URL jobs normalize to youtu.be form; otherwise diff the archive against the pre-run count.
-function resolveUrlsToProcess(jobType, originalUrls, initialCount) {
+function resolveUrlsToProcess(jobType, originalUrls, initialCount, downloadedIds = null) {
   let urlsToProcess;
+  // Tributary: another platform's link does not carry yt-dlp's id (Rumble's
+  // embed id differs), so read what the run finished from the archive, plus
+  // the files it wrote (a re-download keeps no archive).
+  if (Array.isArray(originalUrls) && originalUrls.some((url) => platforms.platformForUrl(url))) {
+    const finished = [...(downloadedIds || [])].map((id) => `https://youtu.be/${id}`);
+    return [...new Set([...getNewVideoUrls(initialCount), ...finished])];
+  }
   if (isSpecificUrlDownloadJob(jobType) && originalUrls) {
     urlsToProcess = originalUrls.map(url => {
       // Convert full YouTube URLs to youtu.be format for consistency
@@ -45,7 +53,8 @@ function resolveUrlsToProcess(jobType, originalUrls, initialCount) {
 function partitionDownloadResults(videoData, errorTracker, urlsToProcess, archiveSkippedIds = new Set()) {
   for (const url of urlsToProcess) {
     const videoId = url.split('youtu.be/')[1]?.trim().split('?')[0].split('&')[0];
-    if (videoId && errorTracker.failedVideos.has(videoId)) {
+    // Tributary: an already recorded link is another platform's real one
+    if (videoId && errorTracker.failedVideos.has(videoId) && !errorTracker.failedVideos.get(videoId).url) {
       const failureInfo = errorTracker.failedVideos.get(videoId);
       failureInfo.url = url;
       errorTracker.failedVideos.set(videoId, failureInfo);
@@ -91,7 +100,8 @@ function partitionDownloadResults(videoData, errorTracker, urlsToProcess, archiv
           ? undefined
           : video.youTubeChannelName,
         error: failureInfo.error,
-        url: failureInfo.url
+        // Tributary: another platform's video keeps its real link
+        url: video.video_url || failureInfo.url
       });
 
       logger.warn({
@@ -155,7 +165,8 @@ async function reconcileArchive({ allowRedownload, failedVideosList, videoData, 
       if (video.youtubeId && fileToCheck) {
         // Only add to archive if the file actually exists (was successfully downloaded)
         if (fs.existsSync(fileToCheck)) {
-          await archiveModule.addVideoToArchive(video.youtubeId);
+          // Tributary: another platform's video is recorded under its extractor
+          await archiveModule.addVideoToArchive(video.youtubeId, ...(video.archivePrefix ? [video.archivePrefix] : []));
         } else {
           logger.debug({ youtubeId: video.youtubeId }, 'Skipping archive update - file not found');
         }

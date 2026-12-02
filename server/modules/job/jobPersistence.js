@@ -86,6 +86,7 @@ class JobPersistence {
           upload_date: video.originalDate,
           channel_id: video.channel_id,
           media_type: video.media_type || 'video',
+          video_url: video.video_url, // Tributary
         });
       } catch (cvErr) {
         logger.error({ err: cvErr }, 'Error upserting channel video');
@@ -184,7 +185,8 @@ class JobPersistence {
 
   async loadJobsFromDB() {
     try {
-      const jobs = await Job.findAll();
+      // Oldest first: the queue starts the first Pending job in the map
+      const jobs = await Job.findAll({ order: [['timeCreated', 'ASC']] });
       const jobVideos = await JobVideo.findAll();
 
       jobRegistry.replaceAll({});
@@ -197,8 +199,7 @@ class JobPersistence {
             ...parseAuxData(auxData),
             videos: [],
           },
-          // Don't restore action functions - pending jobs will be terminated on startup
-          // since they can't be safely resumed (missing urls, etc.)
+          // No action function: the queue finds it again when the job starts (jobRegistry.resolveAction)
         });
       }
 

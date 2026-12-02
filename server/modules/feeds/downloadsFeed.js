@@ -21,15 +21,17 @@ const FEED_ATTRIBUTES = [
   'description',
   'youtube_removed',
   'last_downloaded_at',
+  'video_url', // Tributary: another platform's video keeps its real link
 ];
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest();
 
 function buildThumbnailUrl(row, origin) {
   // Readers load images in the browser, where an https reader blocks an
-  // http://192.168.x.x image and a login proxy can block /images, so Youtarr's
+  // http://192.168.x.x image and a login proxy can block /images, so Tributary's
   // own copy is only for a video YouTube no longer has.
-  return row.youtube_removed
+  // Tributary: or a video from another platform, which has no YouTube thumbnail
+  return row.youtube_removed || row.video_url
     ? `${origin}/images/videothumb-${row.youtubeId}.jpg`
     : buildVideoThumbnailUrl(row.youtubeId);
 }
@@ -62,7 +64,8 @@ function buildBody(row, link, thumbnailUrl) {
 }
 
 function toFeedItem(row, origin, linkTemplate) {
-  const youtubeLink = buildVideoLink(YOUTUBE_LINK_TEMPLATE, row);
+  // Tributary: another platform's video links to its own page, whatever its id looks like
+  const youtubeLink = row.video_url || buildVideoLink(YOUTUBE_LINK_TEMPLATE, row);
   if (!youtubeLink) return null;
 
   const link = buildVideoLink(linkTemplate, row) || youtubeLink;
@@ -128,9 +131,9 @@ class DownloadsFeed {
     });
 
     return renderRss({
-      title: 'Youtarr downloads',
+      title: 'Tributary downloads',
       link: origin,
-      description: 'Videos recently downloaded by Youtarr',
+      description: 'Videos recently downloaded by Tributary',
       // The newest item, not the current time: identical bytes let Express
       // answer a reader's repeat fetch with a 304.
       lastBuildDate: rows[0]?.last_downloaded_at ?? null,

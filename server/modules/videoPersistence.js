@@ -8,6 +8,7 @@ const { buildVideoThumbnailUrl } = require('./constants/youtube');
 const VideoMetadataProcessor = require('./download/videoMetadataProcessor');
 const { REMOVAL_COLUMNS, presentColumns } = require('./videoRemovalState');
 const logger = require('../logger');
+const platforms = require('./platforms'); // Tributary
 
 /**
  * Persistence of downloaded videos into the videos + channelvideos tables.
@@ -157,7 +158,9 @@ class VideoPersistence {
     const publishedAt = info.upload_date ? this.uploadDateToIso(info.upload_date) : null;
     const availability = info.availability || null;
     const media_type = info.media_type || 'video';
-    const thumbnail = buildVideoThumbnailUrl(youtube_id, 'mqdefault');
+    // Tributary: another platform's video keeps its own link; its id builds no YouTube thumbnail
+    const videoUrl = platforms.platformForUrl(info.video_url) ? info.video_url : null;
+    const thumbnail = videoUrl ? null : buildVideoThumbnailUrl(youtube_id, 'mqdefault');
     const content_rating = info.content_rating || null;
     const age_limit = info.age_limit ?? null;
     const normalized_rating = info.normalized_rating || null;
@@ -176,6 +179,7 @@ class VideoPersistence {
     if (content_rating != null) defaults.content_rating = content_rating;
     if (age_limit != null) defaults.age_limit = age_limit;
     if (normalized_rating != null) defaults.normalized_rating = normalized_rating;
+    if (videoUrl) defaults.video_url = videoUrl; // Tributary
 
     const [record, created] = await ChannelVideo.findOrCreate({
       where: { youtube_id, channel_id },
@@ -195,6 +199,12 @@ class VideoPersistence {
       if (content_rating != null) updates.content_rating = content_rating;
       if (age_limit != null) updates.age_limit = age_limit;
       if (normalized_rating != null) updates.normalized_rating = normalized_rating;
+      if (videoUrl) { // Tributary: its own link, and no YouTube thumbnail rewrite
+        delete updates.thumbnail;
+        updates.video_url = videoUrl;
+        // Tributary: yt-dlp's info has no media type, so a downloaded clip would turn into a 'video' row and leave the Clips tab
+        delete updates.media_type;
+      }
       await record.update(updates);
 
       // The .info.json upload_date is authoritative; it replaces estimated and
@@ -207,7 +217,7 @@ class VideoPersistence {
         try {
           await channelVideoReanchor.applyExactDateForGroup({
             channelId: channel_id,
-            mediaType: media_type,
+            mediaType: videoUrl ? record.media_type || media_type : media_type, // Tributary: the row's own tab
             youtubeId: youtube_id,
             exactIso: publishedAt,
           });
@@ -266,6 +276,7 @@ class VideoPersistence {
         upload_date: metadata.originalDate,
         channel_id: metadata.channel_id,
         media_type: metadata.media_type || 'video',
+        video_url: metadata.video_url, // Tributary
       });
     } catch (cvErr) {
       logger.error({ err: cvErr, youtubeId }, 'Error upserting channel video during per-video persist');

@@ -115,6 +115,39 @@ describe('VideoMetadataProcessor', () => {
       fs.promises.readdir.mockResolvedValue([]);
     });
 
+    it('Tributary: keeps another platform\'s real link and archive key, never on YouTube', async () => {
+      fs.existsSync.mockReturnValue(true);
+      fs.promises.stat.mockResolvedValue({ size: 1024 });
+      fs.readFileSync.mockReturnValue(JSON.stringify({
+        ...mockVideoData, id: 'v7ab4m0', extractor_key: 'RumbleEmbed',
+        webpage_url: 'https://rumble.com/v7chsm8-clip.html',
+      }));
+      const [rumble] = await VideoMetadataProcessor.processVideoMetadata(['https://youtu.be/v7ab4m0']);
+      expect(rumble).toEqual(expect.objectContaining({
+        video_url: 'https://rumble.com/v7chsm8-clip.html', archivePrefix: 'rumbleembed',
+      }));
+
+      fs.readFileSync.mockReturnValue(JSON.stringify({
+        ...mockVideoData, id: 'abc123', extractor_key: 'Youtube',
+        webpage_url: 'https://www.youtube.com/watch?v=abc123',
+      }));
+      const [youtube] = await VideoMetadataProcessor.processVideoMetadata(['https://youtu.be/abc123']);
+      expect(youtube).not.toHaveProperty('video_url');
+      expect(youtube).not.toHaveProperty('archivePrefix');
+    });
+
+    it('Tributary: carries the Plex TV show episode only when the download set one', async () => {
+      fs.existsSync.mockReturnValue(true);
+      fs.promises.stat.mockResolvedValue({ size: 1024 });
+      fs.readFileSync.mockReturnValue(JSON.stringify({ ...mockVideoData, plex_episode: 'S2024E010157' }));
+      const [episode] = await VideoMetadataProcessor.processVideoMetadata(['https://youtu.be/abc123']);
+      expect(episode.plex_episode).toBe('S2024E010157');
+
+      fs.readFileSync.mockReturnValue(JSON.stringify(mockVideoData));
+      const [youtarr] = await VideoMetadataProcessor.processVideoMetadata(['https://youtu.be/abc123']);
+      expect(youtarr).not.toHaveProperty('plex_episode');
+    });
+
     it('should process single video URL successfully with file metadata', async () => {
       const newVideoUrls = ['https://youtu.be/abc123'];
       const videoData = {

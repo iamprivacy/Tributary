@@ -128,6 +128,15 @@ describe('videoPersistence', () => {
       expect(data.audioFileSize).toBeUndefined();
     });
 
+    test('Tributary: the Plex TV show episode is saved on create and on update', () => {
+      const video = { youtubeId: 'abc123', filePath: '/videos/a.mp4', fileSize: '1000', plex_episode: 'S2026E100557' };
+      expect(videoPersistence.prepareVideoDataForSave(video, true).plex_episode).toBe('S2026E100557');
+      expect(videoPersistence.prepareVideoDataForSave(video, false).plex_episode).toBe('S2026E100557');
+      // A download in Youtarr's naming carries no episode and leaves a stored one alone
+      expect(videoPersistence.prepareVideoDataForSave({ youtubeId: 'abc123', filePath: '/videos/a.mp4', fileSize: '1000' }, false))
+        .not.toHaveProperty('plex_episode');
+    });
+
     test('leaves all file fields untouched on update when nothing is verified', () => {
       const data = videoPersistence.prepareVideoDataForSave({
         youtubeId: 'abc123',
@@ -435,6 +444,34 @@ describe('videoPersistence', () => {
   });
 
   describe('upsertChannelVideoFromInfo', () => {
+    test('Tributary: another platform\'s video keeps its link and gets no YouTube thumbnail', async () => {
+      const record = { update: jest.fn() };
+      ChannelVideo.findOrCreate.mockResolvedValue([record, false]);
+      const url = 'https://rumble.com/v7chsm8-clip.html';
+
+      await videoPersistence.upsertChannelVideoFromInfo({ id: 'v7ab4m0', channel_id: 'rumble-some', title: 'Clip', video_url: url });
+
+      const { defaults } = ChannelVideo.findOrCreate.mock.calls[0][0];
+      expect(defaults).toEqual(expect.objectContaining({ thumbnail: null, video_url: url }));
+      const updates = record.update.mock.calls[0][0];
+      expect(updates).not.toHaveProperty('thumbnail');
+      expect(updates.video_url).toBe(url);
+    });
+
+    test('Tributary: a downloaded clip stays a clip row and is dated within the clips', async () => {
+      const record = { update: jest.fn(), media_type: 'clip' };
+      ChannelVideo.findOrCreate.mockResolvedValue([record, false]);
+
+      await videoPersistence.upsertChannelVideoFromInfo({
+        id: '3745978756', channel_id: 'twitch-71092938', title: 'Clip', upload_date: '20261128',
+        video_url: 'https://www.twitch.tv/xqc/clip/BoldAbstemiousMagpie-PkCLG',
+      });
+
+      expect(record.update.mock.calls[0][0]).not.toHaveProperty('media_type');
+      expect(require('../channelVideoReanchor').applyExactDateForGroup)
+        .toHaveBeenCalledWith(expect.objectContaining({ mediaType: 'clip' }));
+    });
+
     test('should create new channel video', async () => {
       const info = {
         id: 'video-1',

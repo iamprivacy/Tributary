@@ -106,14 +106,23 @@ class YtdlpErrorTracker {
     this.terminationFailures = [];
     this.persistencePromises = [];
     this.currentVideoId = null; // Track the current video being processed
+    this.currentLink = null; // Tributary: another platform's link being processed
     this.lastErrorMessage = null; // Store the last error message seen
   }
 
   // Called when yt-dlp starts extracting a new URL; clears the per-video error.
   trackVideoStart(youtubeId) {
     this.currentVideoId = youtubeId;
+    this.currentLink = null;
     this.lastErrorMessage = null;
     this.subtitleWritePath = null;
+  }
+
+  // Tributary: yt-dlp starts on another platform's link, whose video id is
+  // not known yet. A failure before the id shows is recorded under the link.
+  trackLinkStart(link) {
+    this.trackVideoStart(null);
+    this.currentLink = link;
   }
 
   // Called when a destination path reveals the video id (does not clear lastErrorMessage).
@@ -236,13 +245,15 @@ class YtdlpErrorTracker {
         this.subtitleOnlyErrorCounts.delete(this.currentVideoId);
       }
     }
-    if (this.currentVideoId && !this.failedVideos.has(this.currentVideoId)) {
-      this.failedVideos.set(this.currentVideoId, {
-        youtubeId: this.currentVideoId,
+    // Tributary: currentLink is only set on another platform's run
+    const failureKey = this.currentVideoId || this.currentLink;
+    if (failureKey && !this.failedVideos.has(failureKey)) {
+      this.failedVideos.set(failureKey, {
+        youtubeId: failureKey,
         error: this.lastErrorMessage,
-        url: null
+        url: this.currentLink
       });
-      logger.info({ youtubeId: this.currentVideoId, error: this.lastErrorMessage }, 'Recorded video failure');
+      logger.info({ youtubeId: failureKey, error: this.lastErrorMessage }, 'Recorded video failure');
     }
     return false;
   }

@@ -58,7 +58,7 @@ const DEFAULT_VIDEO_FILENAME_PREFIX = `${CHANNEL_TEMPLATE} - %(title).64B`;
 
 /**
  * Locked suffix appended to every user-customized video filename.
- * Required for Youtarr's file-to-DB matching (see YOUTUBE_ID_BRACKET_PATTERN).
+ * Required for Tributary's file-to-DB matching (see YOUTUBE_ID_BRACKET_PATTERN).
  */
 const VIDEO_FILENAME_SUFFIX = '[%(id)s].%(ext)s';
 
@@ -109,6 +109,21 @@ function composeVideoFolderName(prefix) {
   return trimmed.length === 0 ? '%(id)s' : `${trimmed} - %(id)s`;
 }
 
+// Tributary: the id shapes of other platforms' videos, after YouTube's
+// 10-12 characters: Rumble (v + 5-7, with a digit), Twitch VODs and clips
+// (v + digits, digits), Kick VODs (UUID) and clips (clip_...), Odysee (40 hex).
+// Exact shapes, so YouTube names that matched before match the same way and
+// few new names do.
+const PLATFORM_VIDEO_ID_SOURCE = [
+  'v(?=[a-z]{0,6}[0-9])[0-9a-z]{5,7}',
+  'v[0-9]{6,14}',
+  '[0-9]{8,20}',
+  '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}',
+  'clip_[0-9A-Za-z]{20,32}',
+  '[0-9a-f]{40}',
+].join('|');
+const VIDEO_ID_SOURCE = `[a-zA-Z0-9_-]{10,12}|${PLATFORM_VIDEO_ID_SOURCE}`;
+
 /**
  * Pattern to extract YouTube video ID from filename
  * Matches the file's own trailing [VideoID] (10-12 alphanumeric characters,
@@ -117,24 +132,24 @@ function composeVideoFolderName(prefix) {
  * that mentions another video's ID ("Reference [ID] [otherId].mp4") yields
  * otherId.
  */
-const YOUTUBE_ID_BRACKET_PATTERN = /\[([a-zA-Z0-9_-]{10,12})\][^\s[\]]*$/;
+const YOUTUBE_ID_BRACKET_PATTERN = new RegExp(`\\[(${VIDEO_ID_SOURCE})\\][^\\s[\\]]*$`);
 
 /**
  * Pattern to extract YouTube video ID from directory name
  * Matches " - VideoID" at the end of directory name
  */
-const YOUTUBE_ID_DASH_PATTERN = / - ([a-zA-Z0-9_-]{10,12})$/;
+const YOUTUBE_ID_DASH_PATTERN = new RegExp(` - (${VIDEO_ID_SOURCE})$`);
 
 /**
  * Pattern to validate a YouTube video ID string
  */
-const YOUTUBE_ID_PATTERN = /^[a-zA-Z0-9_-]{10,12}$/;
+const YOUTUBE_ID_PATTERN = new RegExp(`^(?:${VIDEO_ID_SOURCE})$`);
 
 /**
  * Pattern to identify main video files (not fragments)
  * Matches [VideoID].mp4/mkv/webm but NOT .fXXX.mp4
  */
-const MAIN_VIDEO_FILE_PATTERN = /\[[a-zA-Z0-9_-]{10,12}\]\.(mp4|mkv|webm)$/;
+const MAIN_VIDEO_FILE_PATTERN = new RegExp(`\\[(?:${VIDEO_ID_SOURCE})\\]\\.(mp4|mkv|webm)$`);
 
 /**
  * Pattern to identify video fragment files (to exclude)
@@ -174,9 +189,9 @@ const M3U_FILE_PATTERN = /\.m3u(\.tmp)?$/i;
 const APPLEDOUBLE_FILE_PATTERN = /^\._/;
 
 /**
- * Entries Youtarr itself creates at the top of the downloads folder: the
+ * Entries Tributary itself creates at the top of the downloads folder: the
  * local temp folder, the playlist m3u folder, and the write test the download
- * preflight leaves behind if it is interrupted. Youtarr may create them on a
+ * preflight leaves behind if it is interrupted. Tributary may create them on a
  * bare mount point while a share is down, so the library check ignores them
  * when deciding whether the folder looks mounted.
  */
@@ -204,6 +219,7 @@ module.exports = {
   composeVideoFileTemplate,
   composeThumbnailFilename,
   composeVideoFolderName,
+  PLATFORM_VIDEO_ID_SOURCE,
   YOUTUBE_ID_BRACKET_PATTERN,
   YOUTUBE_ID_DASH_PATTERN,
   YOUTUBE_ID_PATTERN,

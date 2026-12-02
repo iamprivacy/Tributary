@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const logger = require('../logger');
+// Tributary: other platforms' archive lines (rumbleembed, twitchclips, kickclip, ...)
+const { isArchivePrefix } = require('./platforms/archivePrefixes');
 
 // Centralized helpers for reading the yt-dlp download archive (complete.list)
 
@@ -42,7 +44,7 @@ async function isVideoInArchive(videoId) {
   const lines = readCompleteListLines();
   return lines.some(line => {
     const parts = line.split(/\s+/).filter(Boolean);
-    return parts.length >= 2 && parts[0] === 'youtube' && parts[1] === videoId;
+    return parts.length >= 2 && isArchivePrefix(parts[0]) && parts[1] === videoId;
   });
 }
 
@@ -64,15 +66,26 @@ function filterArchivedVideoIds(youtubeIds) {
 
   for (const line of lines) {
     const parts = line.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2 && parts[0] === 'youtube' && wanted.has(parts[1])) {
+    if (parts.length >= 2 && isArchivePrefix(parts[0]) && wanted.has(parts[1])) {
       archived.add(parts[1]);
     }
   }
   return archived;
 }
 
+// Tributary: every video id the archive lists, read once
+function readArchivedIds() {
+  const ids = new Set();
+  for (const line of readCompleteListLines()) {
+    const parts = line.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2 && isArchivePrefix(parts[0])) ids.add(parts[1]);
+  }
+  return ids;
+}
+
 // Add a video to the archive if it doesn't already exist
-async function addVideoToArchive(videoId) {
+// Tributary: prefix is the extractor key of another platform's video
+async function addVideoToArchive(videoId, prefix = 'youtube') {
   if (!videoId) {
     logger.debug('addVideoToArchive called with empty videoId, skipping');
     return false;
@@ -87,7 +100,7 @@ async function addVideoToArchive(videoId) {
 
   // Add the video to the archive
   const archivePath = getArchivePath();
-  const archiveLine = `youtube ${videoId}\n`;
+  const archiveLine = `${prefix} ${videoId}\n`;
 
   try {
     // Append to the file (create if doesn't exist)
@@ -123,7 +136,7 @@ async function removeVideoFromArchive(videoId) {
     // Filter out the line matching this videoId
     const filteredLines = lines.filter(line => {
       const parts = line.split(/\s+/).filter(Boolean);
-      return !(parts.length >= 2 && parts[0] === 'youtube' && parts[1] === videoId);
+      return !(parts.length >= 2 && isArchivePrefix(parts[0]) && parts[1] === videoId);
     });
 
     // Write back to file
@@ -148,7 +161,7 @@ async function removeVideosFromArchive(youtubeIds) {
   const lines = readCompleteListLines();
   const kept = lines.filter((line) => {
     const parts = line.split(/\s+/).filter(Boolean);
-    return !(parts.length >= 2 && parts[0] === 'youtube' && wanted.has(parts[1]));
+    return !(parts.length >= 2 && isArchivePrefix(parts[0]) && wanted.has(parts[1]));
   });
   const removed = lines.length - kept.length;
   if (removed === 0) return 0;
@@ -178,6 +191,7 @@ module.exports = {
   getNewVideoUrlsSince,
   isVideoInArchive,
   filterArchivedVideoIds,
+  readArchivedIds,
   addVideoToArchive,
   removeVideoFromArchive,
   removeVideosFromArchive,

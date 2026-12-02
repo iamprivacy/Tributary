@@ -213,16 +213,37 @@ describe('downloadsFeed', () => {
 
         expect(xml).not.toContain('<item>');
       });
+
+      test('opens another platform\'s video on its own page, not on YouTube', async () => {
+        const xml = await renderWith([makeRow({ youtubeId: 'v6abc12', video_url: 'https://rumble.com/v6abc12-a-video.html' })]);
+
+        expect(xml).toContain('<link>https://rumble.com/v6abc12-a-video.html</link>');
+        expect(xml).not.toContain('youtube.com/watch?v=v6abc12');
+      });
+
+      test('keeps another platform\'s video whose id is longer than a YouTube id', async () => {
+        const kickId = '2e8a2f1c-5d0b-4b4e-9a3e-1c2d3e4f5a6b';
+        const xml = await renderWith([makeRow({ youtubeId: kickId, video_url: `https://kick.com/video/${kickId}` })]);
+
+        expect(xml).toContain(`<link>https://kick.com/video/${kickId}</link>`);
+      });
     });
 
     describe('thumbnail', () => {
+      test('comes from Tributary for another platform\'s video', async () => {
+        const xml = await renderWith([makeRow({ youtubeId: 'v6abc12', video_url: 'https://rumble.com/v6abc12-a-video.html' })]);
+
+        expect(xml).toContain(`<media:thumbnail url="${ORIGIN}/images/videothumb-v6abc12.jpg"/>`);
+        expect(xml).not.toContain('i.ytimg.com');
+      });
+
       test('comes from YouTube for a video still on YouTube', async () => {
         const xml = await renderWith([makeRow()]);
 
         expect(xml).toContain('<media:thumbnail url="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"/>');
       });
 
-      test('comes from Youtarr for a video removed from YouTube', async () => {
+      test('comes from Tributary for a video removed from YouTube', async () => {
         const xml = await renderWith([makeRow({ youtube_removed: 1 })]);
 
         expect(xml).toContain(`<media:thumbnail url="${ORIGIN}/images/videothumb-dQw4w9WgXcQ.jpg"/>`);

@@ -22,7 +22,8 @@ JobVideoDownload.init(
       onDelete: 'CASCADE',
     },
     youtube_id: {
-      type: DataTypes.STRING(20),
+      // Tributary: other platforms' ids are up to 40 characters
+      type: DataTypes.STRING(64),
       allowNull: false,
     },
     file_path: {

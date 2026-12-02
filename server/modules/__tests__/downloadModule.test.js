@@ -41,6 +41,7 @@ jest.mock('../channelModule', () => ({
 jest.mock('../../models/channel', () => {
   const Channel = jest.requireActual('../../models/channel');
   Channel.findOne = jest.fn();
+  Channel.findAll = jest.fn().mockResolvedValue([]); // Tributary: channel run pre-check
   return Channel;
 });
 jest.mock('../../models/channelvideo', () => ({
@@ -363,6 +364,24 @@ describe('DownloadModule', () => {
 
       expect(logger.info).toHaveBeenCalledWith({ groupCount: 2 }, 'Using grouped downloads with resolved settings');
       expect(spy).toHaveBeenCalledWith({}, groups, false);
+    });
+
+    it('runs another platform\'s channels as a group of their own, never ungrouped (Tributary)', async () => {
+      const youtube = { channel_id: 'UC1', platform: 'youtube' };
+      const rumble = { channel_id: 'rumble-Some', platform: 'rumble' };
+      channelDownloadGrouperMock.generateDownloadGroups.mockResolvedValue([
+        { quality: '1080', subFolder: null, channels: [youtube, rumble] },
+      ]);
+      const grouped = jest.spyOn(downloadModule, 'doGroupedChannelDownloads').mockResolvedValue();
+      const single = jest.spyOn(downloadModule, 'doSingleChannelDownloadJob').mockResolvedValue();
+
+      await downloadModule.doChannelDownloads();
+
+      expect(single).not.toHaveBeenCalled();
+      expect(grouped).toHaveBeenCalledWith({}, [
+        { quality: '1080', subFolder: null, channels: [youtube] },
+        { quality: '1080', subFolder: null, channels: [rumble], platform: 'rumble' },
+      ], false);
     });
 
     it('should call doGroupedChannelDownloads when single group has subfolder', async () => {
@@ -1307,6 +1326,33 @@ describe('DownloadModule', () => {
       );
     });
 
+    it('hands yt-dlp chosen video links, never the channel link, for another platform (Tributary)', async () => {
+      const channelRun = require('../platforms/channelRun');
+      jest.spyOn(channelRun, 'runLinks').mockResolvedValue(['https://rumble.com/v7chsm8-a-clip.html']);
+      const membersAccess = require('../membersAccess');
+      const channels = [{ channel_id: 'rumble-Some', url: 'https://rumble.com/c/Some', platform: 'rumble', auto_download_enabled_tabs: 'video' }];
+      const group = { quality: '360', subFolder: null, platform: 'rumble', channels };
+
+      await downloadModule.executeGroupDownload(group, mockJobId, 'Channel Downloads - Group 2/2 (360p)', { overrideSettings: { videoCount: 4 } }, true);
+
+      expect(channelRun.runLinks).toHaveBeenCalledWith(channels, 4, { allowRedownload: false });
+      expect(fsPromises.writeFile).toHaveBeenCalledWith(expect.stringMatching(/channels-group-/), 'https://rumble.com/v7chsm8-a-clip.html');
+      expect(membersAccess.buildDownloadFilter).not.toHaveBeenCalled();
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('360', false, null, undefined, null, false, {});
+      expect(mockDownloadExecutor.doDownload.mock.calls[0][0]).toEqual(expect.arrayContaining(['--impersonate', 'chrome']));
+    });
+
+    it('skips another platform\'s group when nothing new was chosen (Tributary)', async () => {
+      const channelRun = require('../platforms/channelRun');
+      jest.spyOn(channelRun, 'runLinks').mockResolvedValue([]);
+      const group = { quality: '360', subFolder: null, platform: 'kick', channels: [{ channel_id: 'kick-1', platform: 'kick', auto_download_enabled_tabs: 'video' }] };
+
+      await downloadModule.executeGroupDownload(group, mockJobId, 'Channel Downloads - Group 1/1 (360p)', {}, true);
+
+      expect(fsPromises.writeFile).not.toHaveBeenCalled();
+      expect(mockDownloadExecutor.doDownload).not.toHaveBeenCalled();
+    });
+
     it('should generate channels file from group channels', async () => {
       const group = {
         quality: '1080',
@@ -1737,6 +1783,23 @@ describe('DownloadModule', () => {
       sealSpy.mockRestore();
     });
 
+    test('Tributary: a failed grouping still runs each platform on its own', async () => {
+      buildGroupsSpy.mockRejectedValue(new Error('db down'));
+      const yt = 'https://www.youtube.com/watch?v=abcdefghijk';
+      const rumble = 'https://rumble.com/v7chsm8-clip.html';
+      await downloadModule.doGroupedManualDownloads({ body: { urls: [yt, rumble] } });
+      expect(doSpecificDownloadsSpy).toHaveBeenCalledTimes(2);
+      expect(doSpecificDownloadsSpy.mock.calls.map(([data]) => data.body.urls)).toEqual([[yt], [rumble]]);
+      expect(startRunSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('Tributary: a failed grouping of one platform keeps the single job', async () => {
+      buildGroupsSpy.mockRejectedValue(new Error('db down'));
+      const req = { body: { urls: ['https://www.youtube.com/watch?v=abcdefghijk'] } };
+      await downloadModule.doGroupedManualDownloads(req);
+      expect(doSpecificDownloadsSpy).toHaveBeenCalledWith(req);
+    });
+
     test('delegates unchanged when a channelId is provided (channel-page flow)', async () => {
       const req = { body: { urls: ['u1'], channelId: 'UCx' } };
       await downloadModule.doGroupedManualDownloads(req);
@@ -1832,6 +1895,30 @@ describe('DownloadModule', () => {
       jobModuleMock = require('../jobModule');
       YtdlpCommandBuilderMock = require('../download/ytdlpCommandBuilder');
       jobModuleMock.addOrUpdateJob.mockResolvedValue(mockJobId);
+    });
+
+    it('Tributary: hands a YouTube run exactly the built arguments and its links', async () => {
+      jobModuleMock.getJob.mockReturnValue({ status: 'In Progress' });
+
+      await downloadModule.doSpecificDownloads({ body: { urls: ['https://youtube.com/watch?v=abcdefghijk'] } });
+
+      expect(mockDownloadExecutor.doDownload.mock.calls[0][0]).toEqual([
+        '--format', 'best[height<=1080]',
+        '--output', '/mock/output/dir',
+        '--download-archive', './config/complete.list',
+        'https://youtube.com/watch?v=abcdefghijk',
+      ]);
+    });
+
+    it('Tributary: impersonates for a Rumble run, before its links', async () => {
+      jobModuleMock.getJob.mockReturnValue({ status: 'In Progress' });
+      const url = 'https://rumble.com/v7chsm8-clip.html';
+
+      await downloadModule.doSpecificDownloads({ body: { urls: [url] } });
+
+      const args = mockDownloadExecutor.doDownload.mock.calls[0][0];
+      expect(args.slice(-3)).toEqual(['--impersonate', 'chrome', url]);
+      expect(mockDownloadExecutor.doDownload.mock.calls[0][4]).toEqual([url]);
     });
 
     it('asks again about members-only videos the user picked', async () => {
@@ -2907,7 +2994,7 @@ describe('DownloadModule', () => {
 
       expect(spy).toHaveBeenCalledTimes(1);
       const callArg = spy.mock.calls[0][0];
-      // doSpecificDownloads expects the Express-request shape (`body.urls`) —
+      // doSpecificDownloads expects the Express-request shape (`body.urls`) -
       // passing a bare `{ urls }` crashes at runtime when it tries to read `.body.urls`.
       expect(callArg.body.urls).toEqual([
         'https://www.youtube.com/watch?v=vid001',

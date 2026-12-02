@@ -17,6 +17,12 @@ const { channelFolderCreationBlock } = require('./libraryRootCheck');
 const { VIDEO_PERSISTED_MARKER, DESTINATION_UNAVAILABLE_MARKER } = require('./constants/outputMarkers');
 const { CHANNEL_THUMBNAIL_SCALE_FILTER } = require('./constants/channelThumbnail');
 const { buildChannelUrl } = require('./constants/youtube');
+const platformDownloads = require('./platforms/downloads'); // Tributary
+const shrinkDownload = require('./platforms/shrink'); // Tributary
+const { isYoutubeClashFolder } = require('./platforms/folderNames'); // Tributary
+const plexShowLayout = require('./plexShow/layout'); // Tributary
+const plexEpisodes = require('./plexShow/episodeNumbers'); // Tributary
+const episodeLookup = require('./plexShow/episodeLookup'); // Tributary
 const logger = require('../logger');
 const logLevelSync = require('./logLevelSync');
 const { buildChannelPath, isFileForVideo, cleanupEmptyParents, moveWithRetries, ensureDirWithRetries, copySyncWithFallback } = require('./filesystem');
@@ -42,7 +48,7 @@ const videoPath = process.argv[2]; // get the media file path (video or audio)
 const parsedPath = path.parse(videoPath);
 // Note that MP4 videos contain embedded metadata for Plex
 // MP3 audio files have their own embedded metadata from yt-dlp
-// We only need the .info.json for Youtarr to use
+// We only need the .info.json for Tributary to use
 const jsonPath = path.format({
   dir: parsedPath.dir,
   name: parsedPath.name,
@@ -164,7 +170,7 @@ function embedVideoMetadata(targetPath, jsonData) {
     // Media type (stik=9 → Movie, used by Plex for personal media)
     apArgs.push('--stik', 'Movie');
 
-    // Content rating via iTunEXTC atom — this is what Plex actually reads
+    // Content rating via iTunEXTC atom: this is what Plex actually reads
     const iTunEXTC = ratingMapper.mapToITunEXTC(jsonData.normalized_rating);
     if (iTunEXTC) {
       apArgs.push('--rDNSatom', iTunEXTC, 'name=iTunEXTC', 'domain=com.apple.iTunes');
@@ -195,6 +201,8 @@ function embedVideoMetadata(targetPath, jsonData) {
 
 // Helper function to download channel thumbnail if needed
 async function downloadChannelThumbnailIfMissing(channelId) {
+  // Tributary: another platform's channel saves its picture when added; it has no YouTube link
+  if (platformDownloads.isPlatformChannelId(channelId)) return;
   const channelThumbPath = path.join(
     configModule.getImagePath(),
     `channelthumb-${channelId}.jpg`
@@ -409,6 +417,30 @@ async function channelFolderBlock(channelFolder) {
   }
 }
 
+// Tributary: the Plex TV show layout of this video, or null in Youtarr's
+// naming: its episode (the stored one, even of a deleted row, else a new one),
+// its Season folder under showFolder and the file name stems to swap.
+async function planPlexShowEpisode(id, jsonData, showFolder) {
+  let episode = null;
+  try {
+    const row = await Video.findOne({ where: { youtubeId: id }, attributes: ['plex_episode'], raw: true });
+    episode = row && row.plex_episode ? row.plex_episode : null;
+  } catch (err) {
+    logger.warn({ err, id }, 'Post-process: stored episode lookup failed');
+  }
+  if (!episode) {
+    episode = await episodeLookup.assignForVideo({
+      id, timestamp: jsonData.timestamp, upload_date: jsonData.upload_date, showFolder,
+    });
+  }
+  return {
+    episode,
+    seasonDir: path.join(showFolder, plexEpisodes.seasonFolder(episode)),
+    oldStem: parsedPath.name,
+    newStem: plexEpisodes.episodeStem(path.basename(showFolder), episode, jsonData.title, id),
+  };
+}
+
 (async () => {
   if (fs.existsSync(jsonPath)) {
     // Read the JSON file to get the upload_date. Every later write of
@@ -475,6 +507,15 @@ async function channelFolderBlock(channelFolder) {
       : null;
     const ownerChannelMap = ownerChannelId ? null : parseOwnerChannelMapEnv();
     const mappedOwnerChannelId = ownerChannelMap && ownerChannelMap[id] ? String(ownerChannelMap[id]).trim() : null;
+    // Tributary: another platform's video names its channel by the platform's
+    // own id or link; use the tracked channel's id from here on.
+    let platformChannel = null;
+    try {
+      platformChannel = await platformDownloads.matchDownloadedChannel(jsonData);
+    } catch (err) {
+      logger.warn({ err, id }, 'Post-process: platform channel lookup failed');
+    }
+    if (platformChannel) jsonData.channel_id = platformChannel.channel_id;
     const metadataChannelId = jsonData.channel_id ? jsonData.channel_id.trim() : null;
     const explicitOwnerChannelId = ownerChannelId || mappedOwnerChannelId;
     const trackedOwnerChannelId = explicitOwnerChannelId
@@ -484,6 +525,7 @@ async function channelFolderBlock(channelFolder) {
 
     // Always look up channel to apply default rating (independent of subfolder)
     let channelRecord = null;
+    let platformFolderName = null; // Tributary
     if (lookupChannelId) {
       try {
         // Use the centralized models export to ensure proper associations/initialization
@@ -494,6 +536,20 @@ async function channelFolderBlock(channelFolder) {
           where: { channel_id: channelId },
           attributes: ['id', 'sub_folder', 'title', 'uploader', 'folder_name', 'default_rating', 'enabled', 'skip_video_folder', 'additional_tags']
         });
+
+        // Tributary: another platform's channel gives the folder and the
+        // channel name, not the uploader (a clip's uploader is the clipper)
+        if (channelRecord && platformDownloads.isPlatformChannelId(channelId)) {
+          platformFolderName = channelRecord.folder_name || null;
+          const channelName = channelRecord.uploader || channelRecord.title;
+          if (channelName) {
+            jsonData.uploader = channelName;
+            jsonData.channel = channelName;
+          }
+        } else if (channelRecord && isYoutubeClashFolder(channelRecord.folder_name, actualChannelFolderName)) {
+          // Tributary: a YouTube channel given " (YouTube)" when added (another platform had the name) keeps that folder
+          platformFolderName = channelRecord.folder_name;
+        }
 
         logger.info({ channelId, ownerProvided: !!ownerChannelId, found: !!channelRecord }, 'Post-process channel lookup');
         if (channelRecord) {
@@ -511,7 +567,8 @@ async function channelFolderBlock(channelFolder) {
           const isUploaderChannel = lookupChannelId === metadataChannelId;
           const realChannelName = jsonData.uploader || jsonData.channel || null;
           const channelPatch = {};
-          if (isUploaderChannel && actualChannelFolderName && channelRecord.folder_name !== actualChannelFolderName) {
+          // Tributary: not for another platform's channel, whose folder is its own
+          if (isUploaderChannel && !platformFolderName && actualChannelFolderName && channelRecord.folder_name !== actualChannelFolderName) {
             channelPatch.folder_name = actualChannelFolderName;
           }
           if (isUploaderChannel && realChannelName && !channelRecord.title) channelPatch.title = realChannelName;
@@ -559,7 +616,9 @@ async function channelFolderBlock(channelFolder) {
     // video's real channel (hard override -> channel tri-state -> global);
     // fixed mode keeps the per-job layout. Incoming per-video layout is always
     // nested, so the only conversion ever performed is nested -> flat.
-    const outgoingFlat = perVideoStructure
+    // Tributary: the Plex TV show layout moves files one by one into a Season folder
+    const plexShowMode = plexShowLayout.isPlexShowMode(configModule.getConfig());
+    const outgoingFlat = plexShowMode || (perVideoStructure
       ? downloadSettingsResolver.resolveSkipVideoFolder({
         override: skipVideoFolderOverrideEnv === undefined
           ? {}
@@ -567,7 +626,7 @@ async function channelFolderBlock(channelFolder) {
         channel: settingsChannelRecord,
         config: configModule.getConfig(),
       })
-      : isFlatMode;
+      : isFlatMode);
     logger.info({ perVideoStructure, incomingFlat: isFlatMode, outgoingFlat }, 'Post-process resolved file structure');
 
     // Determine effective rating using strict priority order:
@@ -603,11 +662,24 @@ async function channelFolderBlock(channelFolder) {
       softFallback: subfolderFallbackEnv,
       globalDefault: configModule.getDefaultSubfolder(),
     });
-    if (channelSubFolder) {
+    // Tributary: or another platform's channel folder, with or without a subfolder
+    if (channelSubFolder || platformFolderName) {
       const baseDir = configModule.directoryPath;
-      targetChannelFolder = buildChannelPath(baseDir, channelSubFolder, actualChannelFolderName);
+      targetChannelFolder = buildChannelPath(baseDir, channelSubFolder, platformFolderName || actualChannelFolderName);
     }
     logger.info({ subfolder: channelSubFolder }, 'Post-process resolved target subfolder');
+
+    // Tributary: the show folder is the channel folder the move derives below
+    let plexShow = null;
+    if (plexShowMode) {
+      const standardFinal = tempPathManager.convertTempToFinal(videoPath);
+      const showFolder = targetChannelFolder
+        || (isFlatMode ? path.dirname(standardFinal) : path.dirname(path.dirname(standardFinal)));
+      plexShow = await planPlexShowEpisode(id, jsonData, showFolder);
+      jsonData.plex_episode = plexShow.episode;
+      logger.info({ episode: plexShow.episode, seasonDir: plexShow.seasonDir }, 'Post-process Plex TV show episode');
+    }
+    const plexShowName = (file) => (plexShow ? plexShowLayout.renameWithStem(file, plexShow.oldStem, plexShow.newStem) : file); // Tributary
 
     // Phase 2: Calculate the final path for _actual_filepath with subfolder if applicable
     // Downloads always go to temp first, so we need to store the FINAL path, not the temp path
@@ -635,6 +707,7 @@ async function channelFolderBlock(channelFolder) {
         finalVideoPathForJson = standardFinalPath;
       }
     }
+    if (plexShow) finalVideoPathForJson = path.join(plexShow.seasonDir, plexShowName(path.basename(videoPath))); // Tributary
 
     // Add the actual video filepath to the JSON data before moving it
     // IMPORTANT: This should always be the final path, never the temp path
@@ -642,6 +715,9 @@ async function channelFolderBlock(channelFolder) {
     fs.writeFileSync(jsonPath, JSON.stringify(jsonData, null, 2));
 
     fs.moveSync(jsonPath, newJsonPath, { overwrite: true }); // move the file
+
+    // Tributary: the option to shrink another platform's one-format download, before the .nfo, the metadata and the move
+    await shrinkDownload.shrinkIfAsked(videoPath, jsonData, { cap: process.env.YOUTARR_HEIGHT_CAP });
 
     // Generate NFO file for Jellyfin/Kodi/Emby compatibility if enabled
     if (shouldWriteVideoNfoFiles()) {
@@ -775,6 +851,7 @@ async function channelFolderBlock(channelFolder) {
           ? targetChannelFolderForMove
           : path.join(targetChannelFolderForMove, videoDirectoryName);
       }
+      if (plexShow) targetVideoDirectory = plexShow.seasonDir; // Tributary
 
       logger.info({ from: videoDirectory, to: targetVideoDirectory, isFlatMode }, '[Post-Process] Moving video directory');
 
@@ -807,6 +884,7 @@ async function channelFolderBlock(channelFolder) {
       try {
         // Ensure parent channel directory exists (with retries for NFS/cross-filesystem transient errors)
         await ensureDirWithRetries(targetChannelFolderForMove, { retries: 5, delayMs: 500 });
+        if (plexShow) await ensureDirWithRetries(targetVideoDirectory, { retries: 5, delayMs: 500 }); // Tributary
 
         // Clean up yt-dlp intermediate files before moving
         // In video_mp3 mode with --extract-audio --keep-video, yt-dlp doesn't always
@@ -851,7 +929,7 @@ async function channelFolderBlock(channelFolder) {
           const updatedFilesInDir = allFilesInDir.filter(file => isFileForVideo(file, id));
           for (const file of updatedFilesInDir) {
             const srcPath = path.join(videoDirectory, file);
-            const destPath = path.join(targetVideoDirectory, file);
+            const destPath = path.join(targetVideoDirectory, plexShowName(file)); // Tributary: episode name
             // Overwrite if the file already exists at destination
             if (await fs.pathExists(destPath)) {
               logger.warn({ destPath }, '[Post-Process] Target file already exists, overwriting');
@@ -862,7 +940,7 @@ async function channelFolderBlock(channelFolder) {
           }
 
           // Update paths to reflect final locations
-          finalVideoPath = path.join(targetVideoDirectory, videoFileName);
+          finalVideoPath = path.join(targetVideoDirectory, plexShowName(videoFileName)); // Tributary: episode name
 
           logger.info({ targetVideoDirectory }, '[Post-Process] Successfully moved files to final location (flat mode)');
         } else {
@@ -937,7 +1015,7 @@ async function channelFolderBlock(channelFolder) {
         // Calculate final path for companion video (same directory as the audio file)
         const finalCompanionVideoPath = path.join(
           path.dirname(finalVideoPath),
-          path.basename(companionVideoPath)
+          plexShowName(path.basename(companionVideoPath)) // Tributary: episode name
         );
 
         // Store both paths for videoMetadataProcessor
@@ -1012,10 +1090,15 @@ async function channelFolderBlock(channelFolder) {
     // Copy channel thumbnail as poster.jpg to channel folder (must be done AFTER all moves)
     // Calculate the final channel folder path based on the final video path
     // In flat mode, the file is directly in the channel folder
-    const finalChannelFolderPath = outgoingFlat
+    // Tributary: the Plex TV show layout keeps them in the show folder, above the Season folder
+    const finalChannelFolderPath = outgoingFlat && !plexShow
       ? path.dirname(finalVideoPath)
       : path.dirname(path.dirname(finalVideoPath));
-    if (jsonData.channel_id) {
+    // Tributary: an untracked channel of another platform has no picture to copy
+    const untrackedPlatformChannel = Boolean(jsonData.webpage_url)
+      && platformDownloads.isOtherPlatformLink(jsonData.webpage_url)
+      && !platformDownloads.isPlatformChannelId(jsonData.channel_id);
+    if (jsonData.channel_id && !untrackedPlatformChannel) {
       await copyChannelPosterIfNeeded(jsonData.channel_id, finalChannelFolderPath);
       await copyChannelBackdropIfNeeded(jsonData.channel_id, finalChannelFolderPath);
     }

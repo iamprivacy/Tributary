@@ -361,17 +361,20 @@ youtube video2
       expect(superMatch).toBe(false);
     });
 
-    test('should only match lines starting with "youtube"', async () => {
-      const mixedContent = 'youtube video1\nvimeo video2\nyoutube video3';
+    // Tributary: a link from any other site is archived under its own extractor key
+    test('should match lines of any extractor key, not lines of another shape', async () => {
+      const mixedContent = 'youtube video1\nvimeo video2\nyoutube video3\n# Not-A-Key video4';
       fs.readFileSync.mockReturnValue(mixedContent);
 
       const result1 = await ArchiveModule.isVideoInArchive('video1');
       const result2 = await ArchiveModule.isVideoInArchive('video2');
       const result3 = await ArchiveModule.isVideoInArchive('video3');
+      const result4 = await ArchiveModule.isVideoInArchive('video4');
 
       expect(result1).toBe(true);
-      expect(result2).toBe(false);
+      expect(result2).toBe(true);
       expect(result3).toBe(true);
+      expect(result4).toBe(false);
     });
   });
 
@@ -406,12 +409,13 @@ youtube video2
       expect(fs.readFileSync).not.toHaveBeenCalled();
     });
 
-    test('matches exact ids on youtube lines only', () => {
+    // Tributary: lines of other sites match too (see isVideoInArchive)
+    test('matches exact ids on lines of any extractor key', () => {
       fs.readFileSync.mockReturnValue('youtube video123\nvimeo video2\nyoutube   video3');
 
       const result = ArchiveModule.filterArchivedVideoIds(['video12', 'video2', 'video3']);
 
-      expect([...result]).toEqual(['video3']);
+      expect([...result].sort()).toEqual(['video2', 'video3']);
     });
 
     test('returns an empty set when the archive file does not exist', () => {
@@ -699,7 +703,8 @@ youtube video2
       );
     });
 
-    test('should only remove lines matching "youtube" prefix', async () => {
+    // Tributary: a line of another site is removed with its id too
+    test('should remove lines of any extractor key', async () => {
       const mixedContent = 'youtube video1\nvimeo video2\nyoutube video2\nyoutube video3';
       fs.readFileSync.mockReturnValue(mixedContent);
 
@@ -708,7 +713,7 @@ youtube video2
       expect(result).toBe(true);
       expect(fs.writeFileSync).toHaveBeenCalledWith(
         mockArchivePath,
-        'youtube video1\nvimeo video2\nyoutube video3\n',
+        'youtube video1\nyoutube video3\n',
         'utf-8'
       );
     });

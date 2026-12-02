@@ -14,6 +14,7 @@ const Channel = require('../../models/channel');
 const ChannelVideo = require('../../models/channelvideo');
 const logger = require('../../logger');
 const { buildYtdlpEnv } = require('./ytdlpEnvBuilder');
+const shrinkDownload = require('../platforms/shrink'); // Tributary
 const DownloadTimeoutController = require('./DownloadTimeoutController');
 const { YtdlpErrorTracker } = require('./YtdlpErrorTracker');
 const downloadRunTracker = require('./downloadRunTracker');
@@ -38,7 +39,7 @@ function reportJobFailureToRun(runId, jobId, jobType, reason, skipJobTransition)
 // case an orphaned ffmpeg or post-process child keeps the pipes open.
 const STDIO_DRAIN_TIMEOUT_MS = 5 * 1000;
 
-const OUTPUT_DIR_UNAVAILABLE_NOTES = 'The output directory could not be written to. If using NFS, check that the mount is healthy (not stale). See Youtarr docs for NFS mount recommendations.';
+const OUTPUT_DIR_UNAVAILABLE_NOTES = 'The output directory could not be written to. If using NFS, check that the mount is healthy (not stale). See Tributary docs for NFS mount recommendations.';
 
 class DownloadExecutor {
   // enqueueAutoRetry is injected by downloadModule so the finalizer can queue
@@ -182,7 +183,7 @@ class DownloadExecutor {
   async doDownload(args, jobId, jobType, urlCount = 0, originalUrls = null, allowRedownload = false, skipJobTransition = false, postProcessDirectives = {}) {
     return archiveAccess.withDownload(() => this.runDownload(
       args, jobId, jobType, urlCount, originalUrls, allowRedownload, skipJobTransition, postProcessDirectives
-    ));
+    ), () => require('../goneVideoArchive').releaseGoneVideos()); // Tributary: gone videos download again
   }
 
   async runDownload(args, jobId, jobType, urlCount, originalUrls, allowRedownload, skipJobTransition, postProcessDirectives) {
@@ -260,6 +261,11 @@ class DownloadExecutor {
         tempBasePath: tempPathManager.getTempBasePath(),
         postProcessDirectives,
       });
+      // Tributary: the chosen resolution, for the option to shrink another platform's one-format downloads
+      const heightCap = shrinkDownload.heightCap(args);
+      if (heightCap && (configModule.getConfig() || {}).shrinkLargeDownloads === true) {
+        procEnv.YOUTARR_HEIGHT_CAP = String(heightCap);
+      }
 
       const proc = spawnYtDlp(args, { env: procEnv });
 
@@ -307,6 +313,8 @@ class DownloadExecutor {
         cookiesEnabled,
         anonymousRetry,
         heartbeatIntervalMs: this.progressHeartbeatMs,
+        // Tributary: lets errors on another platform's run name their link
+        links: originalUrls,
       });
 
       // Emit initial state so the UI reflects the job start immediately

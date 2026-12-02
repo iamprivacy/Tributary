@@ -11,6 +11,7 @@ const Channel = require('../../models/channel');
 const ChannelVideo = require('../../models/channelvideo');
 const PlaylistVideo = require('../../models/playlistvideo');
 const videoOembedEnricher = require('../videoOembedEnricher');
+const platforms = require('../platforms'); // Tributary
 
 // videoMetadataProcessor writes this placeholder into Videos rows when
 // info.json has no uploader/channel field; never treat it as a real name.
@@ -123,7 +124,8 @@ async function enrichFailedVideos(failedVideos = []) {
 
   // Only a missing title sends a video to oEmbed: the title is what makes
   // a failed-video line readable, and a channel-only gap is rare.
-  const untitled = needing.filter((video) => !video.title);
+  // Tributary: oEmbed is YouTube's; another platform's video is not asked there
+  const untitled = needing.filter((video) => !video.title && !platforms.platformForUrl(video.url));
   if (untitled.length === 0) return;
 
   try {

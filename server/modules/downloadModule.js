@@ -10,7 +10,7 @@ const tempPathManager = require('./download/tempPathManager');
 const downloadSettingsResolver = require('./download/downloadSettingsResolver');
 const {
   MANUAL_DOWNLOAD_LABEL, EXTERNAL_REQUEST_JOB_LABEL, playlistJobLabel, playlistRetryJobLabel, autoRetryJobLabel,
-  isArrBridgeJob,
+  isArrBridgeJob, isSpecificUrlDownloadJob, CHANNEL_DOWNLOAD_LABEL,
 } = require('./download/jobTypes');
 const MessageEmitter = require('./messageEmitter');
 const ChannelVideo = require('../models/channelvideo');
@@ -19,6 +19,8 @@ const playlistDownloadModule = require('./playlistDownloadModule');
 const storageGuard = require('./storageGuard');
 const membersAccess = require('./membersAccess');
 const { buildWatchUrl } = require('./constants/youtube');
+const platforms = require('./platforms'); // Tributary
+const platformDownloads = require('./platforms/downloads'); // Tributary
 
 const DEFAULT_FILES_TO_DOWNLOAD = 5;
 // Statuses that end a grouped channel download before its remaining groups run.
@@ -270,7 +272,8 @@ class DownloadModule {
       try {
         const channelModule = require('./channelModule');
         const channelUrls = await channelModule.getEnabledChannelDownloadUrls();
-        if (channelUrls.length === 0) {
+        // Tributary: other platforms' channels are not in that list
+        if (channelUrls.length === 0 && !(await require('./platforms/channelRun').hasRunChannels())) {
           logger.info('No enabled channels with enabled tabs; skipping channel downloads');
           return;
         }
@@ -280,7 +283,9 @@ class DownloadModule {
     }
 
     try {
-      const groups = await channelDownloadGrouper.generateDownloadGroups(overrideResolution);
+      let groups = await channelDownloadGrouper.generateDownloadGroups(overrideResolution);
+      // Tributary: one platform per yt-dlp run; YouTube groups stay as they are
+      if (groups) groups = require('./platforms/channelRun').splitGroupsByPlatform(groups);
 
       if (!groups || groups.length === 0) {
         // No enabled channels or failed to resolve groups - fall back to single job behavior
@@ -299,7 +304,8 @@ class DownloadModule {
         groups.length > 1 ||
         groups.some((g) => g.subFolder !== null) ||
         groups.some((g) => g.quality !== effectiveGlobalQuality) ||
-        groups.some((g) => g.filterConfig && g.filterConfig.hasGroupingCriteria && g.filterConfig.hasGroupingCriteria());
+        groups.some((g) => g.filterConfig && g.filterConfig.hasGroupingCriteria && g.filterConfig.hasGroupingCriteria()) ||
+        groups.some((g) => g.platform); // Tributary: only the grouped run handles other platforms
 
       if (needsGrouping) {
         logger.info({ groupCount: groups.length }, 'Using grouped downloads with resolved settings');
@@ -720,8 +726,16 @@ class DownloadModule {
 
       tempChannelsFile = path.join(os.tmpdir(), `channels-group-${uuidv4()}.txt`);
       const urls = [];
+      const overrideSettings = this.getOverrideSettings(jobData);
+      const videoCount = overrideSettings.videoCount || configModule.config.channelFilesToDownload;
+      const allowRedownload = !!overrideSettings.allowRedownload;
 
-      for (const channel of group.channels) {
+      // Tributary: another platform's group downloads chosen video links
+      if (group.platform) {
+        urls.push(...await require('./platforms/channelRun').runLinks(group.channels, videoCount, { allowRedownload }));
+      }
+
+      for (const channel of group.platform ? [] : group.channels) {
         if (channel.channel_id) {
           const canonical = channelModule.resolveChannelUrlFromId(channel.channel_id);
           const enabledTabs = (channel.auto_download_enabled_tabs ?? '')
@@ -751,17 +765,15 @@ class DownloadModule {
 
       await fs.writeFile(tempChannelsFile, urls.join('\n'));
 
-      const overrideSettings = this.getOverrideSettings(jobData);
-      const videoCount = overrideSettings.videoCount || configModule.config.channelFilesToDownload;
-      const allowRedownload = !!overrideSettings.allowRedownload;
-
       // Do NOT pass subfolder to download - post-processing handles subfolder routing with __ prefix
       // Pass filter config for channel-specific duration and title filtering
       // Pass audioFormat from filterConfig for MP3 downloads
       const audioFormat = group.filterConfig?.audioFormat || null;
       const skipVideoFolder = group.filterConfig?.skipVideoFolder || false;
-      const membersFilter = await membersAccess.buildDownloadFilter({ cookiesEnabled: Boolean(configModule.getCookiesPath()) });
-      const args = YtdlpCommandBuilder.getBaseCommandArgs(group.quality, allowRedownload, null, group.filterConfig, audioFormat, skipVideoFolder, { membersFilter });
+      // Tributary: members-only access is YouTube's; other platforms keep the builder's default filter
+      const membersOptions = group.platform ? {} : { membersFilter: await membersAccess.buildDownloadFilter({ cookiesEnabled: Boolean(configModule.getCookiesPath()) }) };
+      const args = YtdlpCommandBuilder.getBaseCommandArgs(group.quality, allowRedownload, null, group.filterConfig, audioFormat, skipVideoFolder, membersOptions);
+      if (group.platform) platformDownloads.adaptDownloadArgs(args, group.platform);
       args.push('-a', tempChannelsFile);
       args.push('--playlist-end', String(videoCount));
 
@@ -931,6 +943,9 @@ class DownloadModule {
           skipVideoFolder,
           { cookiesEnabled, membersFilter }
         );
+        // Tributary: a run holds one platform's links (see manualDownloadGrouper)
+        const platform = platforms.platformForUrl(urls[0]);
+        if (platform) platformDownloads.adaptDownloadArgs(args, platform);
 
         if (anonymousRetry) {
           logger.info(
@@ -944,30 +959,13 @@ class DownloadModule {
         if (!allowRedownload) {
           try {
             const archiveModule = require('./archiveModule');
-            const ChannelVideo = require('../models/channelvideo');
+            // Tributary: ids of ignored videos of every platform (was YouTube links only)
+            const ignoredIds = await require('./platforms/archiveRelease').ignoredIdsForLinks(urls);
 
-            // Extract YouTube IDs from URLs
-            const youtubeIds = urls.map(url => {
-              // Match various YouTube URL formats
-              const match = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-              return match ? match[1] : null;
-            }).filter(Boolean);
-
-            if (youtubeIds.length > 0) {
-              // Find which of these videos are marked as ignored
-              const ignoredVideos = await ChannelVideo.findAll({
-                where: {
-                  youtube_id: youtubeIds,
-                  ignored: true
-                },
-                attributes: ['youtube_id']
-              });
-
-              // Remove ignored videos from archive so they can be downloaded
-              for (const video of ignoredVideos) {
-                await archiveModule.removeVideoFromArchive(video.youtube_id);
-                logger.info({ youtubeId: video.youtube_id }, 'Removed ignored video from archive for manual download');
-              }
+            // Remove ignored videos from archive so they can be downloaded
+            for (const youtubeId of ignoredIds) {
+              await archiveModule.removeVideoFromArchive(youtubeId);
+              logger.info({ youtubeId }, 'Removed ignored video from archive for manual download');
             }
           } catch (err) {
             logger.error({ err }, 'Error removing ignored videos from archive');
@@ -1080,7 +1078,14 @@ class DownloadModule {
       logger.warn({ err }, 'Manual download grouping failed; falling back to global command settings');
       // Structure still resolves per video at finalize even without grouping.
       this.setJobDataValue(jobData, 'structurePerVideo', true);
-      return this.doSpecificDownloads(reqOrJobData);
+      // Tributary: still one platform per yt-dlp run
+      const byPlatform = platformDownloads.splitByPlatform(urls);
+      if (byPlatform.length === 1) return this.doSpecificDownloads(reqOrJobData);
+      groups = byPlatform.map((group) => ({
+        urls: group.urls,
+        resolution: overrideSettings.resolution,
+        audioFormat: overrideSettings.audioFormat,
+      }));
     }
 
     logger.info(
@@ -1361,4 +1366,13 @@ class DownloadModule {
   }
 }
 
-module.exports = new DownloadModule();
+const downloadModule = new DownloadModule();
+// Tributary: jobs loaded after a restart run the same code they were queued with
+if (typeof jobModule.setActionResolver === 'function') {
+  jobModule.setActionResolver((job) => {
+    if (isSpecificUrlDownloadJob(job.jobType)) return downloadModule.doSpecificDownloads.bind(downloadModule);
+    if ((job.jobType || '').includes(CHANNEL_DOWNLOAD_LABEL)) return downloadModule.doChannelDownloads.bind(downloadModule);
+    return null;
+  });
+}
+module.exports = downloadModule;

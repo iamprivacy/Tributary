@@ -12,12 +12,18 @@ const { VIDEO_PERSISTED_MARKER, DESTINATION_UNAVAILABLE_MARKER } = require('../c
 const { containsHttp403, isSabrRestriction } = require('./ytdlpStderrSignals');
 const { isBotCheck } = require('../ytdlpBotCheck');
 const { botCheckText, http403Hint } = require('../youtubeBlockAdvice');
+const { PLATFORM_VIDEO_ID_SOURCE } = require('../filesystem/constants'); // Tributary
+const platforms = require('../platforms'); // Tributary
 
 const PROGRESS_THROTTLE_MS = 250;
 // yt-dlp prints "<id>: has already been recorded in the archive" when it skips
 // a URL before extraction, and "<id>: <title> has already been ..." when it
 // skips an extracted entry.
-const ARCHIVE_SKIP_PATTERN = /^\[download\]\s+([a-zA-Z0-9_-]{11}):.*has already been recorded in the archive/;
+// Tributary: other platforms' ids too
+const ARCHIVE_SKIP_PATTERN = new RegExp(`^\\[download\\]\\s+([a-zA-Z0-9_-]{11}|${PLATFORM_VIDEO_ID_SOURCE}):.*has already been recorded in the archive`);
+// Tributary: yt-dlp names another platform's video by its id here, once extracted
+const INFO_ID_PATTERN = /^\[info\] ([^\s:]+): Downloading \d+ format/;
+const EXTRACTING_URL_PATTERN = /^\[[^\]]+\] Extracting URL: (.+)$/;
 const SUBTITLE_WRITE_PREFIX = '[info] Writing video subtitles to:';
 // Must stay well under the client's 60s STALE_ACTIVITY_MS (useCurrentActivitySeed)
 // so the /api/jobs/current-activity snapshot is never considered stale mid-run.
@@ -33,7 +39,10 @@ class YtdlpOutputRouter {
     cookiesEnabled = false,
     anonymousRetry = false,
     heartbeatIntervalMs = PROGRESS_HEARTBEAT_MS,
+    links = null,
   }) {
+    // Tributary: the run's own links, to tell which one an error belongs to
+    this.links = new Set(links || []);
     this.jobId = jobId;
     this.config = config;
     this.monitor = monitor;
@@ -150,6 +159,18 @@ class YtdlpOutputRouter {
               logger.debug({ currentVideoId: this.errorTracker.currentVideoId, url }, 'Tracking video extraction');
             }
           }
+        }
+
+        // Tributary: another platform's link names no id yt-dlp uses (Rumble's
+        // page id is not its embed id), so errors go to the link until the id shows.
+        const extracting = line.match(EXTRACTING_URL_PATTERN);
+        if (extracting && this.links.has(extracting[1].trim()) && platforms.platformForUrl(extracting[1])) {
+          this.errorTracker.trackLinkStart(extracting[1].trim());
+        }
+        const infoId = this.errorTracker.currentLink ? line.match(INFO_ID_PATTERN) : null;
+        if (infoId) {
+          this.errorTracker.trackVideoFromDestination(infoId[1]);
+          this.monitor.youtubeId = infoId[1];
         }
 
         if (line.startsWith(SUBTITLE_WRITE_PREFIX)) {
@@ -362,7 +383,7 @@ class YtdlpOutputRouter {
       'downloadProgress',
       {
         text: 'YouTube is restricting stream formats for your cookies (SABR-only experiment). ' +
-          'Youtarr is using fallback player clients; accounts without YouTube Premium may be limited to 1080p. ' +
+          'Tributary is using fallback player clients; accounts without YouTube Premium may be limited to 1080p. ' +
           'If you do not need cookies for bot checks, disabling them in Settings -> Cookies restores full quality.',
         progress: this.monitor.snapshot('warning'),
         warning: true,

@@ -4,6 +4,8 @@ const { ROOT_SENTINEL, GLOBAL_DEFAULT_SENTINEL } = require('../modules/filesyste
 const { VIDEO_ID_PATTERN } = require('../modules/constants/youtube');
 const { DOWNLOAD_RESOLUTIONS } = require('../modules/constants/downloadOptions');
 const { sendRunBlocked } = require('./runNowResponse');
+const platforms = require('../modules/platforms'); // Tributary
+const platformDownloads = require('../modules/platforms/downloads'); // Tributary
 
 const INVALID_RESOLUTION_ERROR = `Invalid resolution. Valid values: ${DOWNLOAD_RESOLUTIONS.join(', ')}`;
 
@@ -94,7 +96,7 @@ module.exports = function createVideoRoutes({
    *                       status:
    *                         type: string
    *                         enum: [never_downloaded, downloaded, deleted, missing]
-   *                         description: deleted = Youtarr removed the file (or the video was marked as deleted); missing = a file was expected on disk and not found. `removedReason`, `removedAt` and `removedDetail` say why.
+   *                         description: deleted = Tributary removed the file (or the video was marked as deleted); missing = a file was expected on disk and not found. `removedReason`, `removedAt` and `removedDetail` say why.
    *                       inArchive:
    *                         type: boolean
    *                         description: Listed in the download archive without a database record (ignored videos excluded); a download skips it unless re-downloading is allowed
@@ -196,7 +198,7 @@ module.exports = function createVideoRoutes({
    *           type: string
    *           enum: [off, only, exclude]
    *           default: off
-   *         description: Tri-state filter on deleted videos (deleted in Youtarr or by automatic cleanup, marked as deleted, or removed before Youtarr recorded why). With `exclude`, the response's `hiddenDeletedCount` says how many were hidden.
+   *         description: Tri-state filter on deleted videos (deleted in Tributary or by automatic cleanup, marked as deleted, or removed before Tributary recorded why). With `exclude`, the response's `hiddenDeletedCount` says how many were hidden.
    *       - in: query
    *         name: watchedFilter
    *         schema:
@@ -245,6 +247,7 @@ module.exports = function createVideoRoutes({
         deletedFilter: parseFilterMode(deletedFilter),
         watchedFilter: parseFilterMode(watchedFilter),
         maxRating: maxRating.value,
+        creatorId: req.query.creatorId, // Tributary: creators
       };
 
       const result = await videosModule.getVideosPaginated(options);
@@ -319,6 +322,91 @@ module.exports = function createVideoRoutes({
         success: false,
         error: error.message
       });
+    }
+  });
+
+  /**
+   * @swagger
+   * /api/videos/convert:
+   *   post:
+   *     summary: Convert downloaded videos
+   *     description: >
+   *       Makes downloaded videos smaller, replacing the original file. A resolution is
+   *       downloaded again at that size first; a video the platform has no smaller version
+   *       of, or that cannot be downloaded, is re-encoded on the server instead (always,
+   *       with local). Audio turns the video into an MP3 on the server and removes the
+   *       video file. Conversions on the server run one at a time.
+   *     tags: [Videos]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [videoIds, target]
+   *             properties:
+   *               videoIds:
+   *                 type: array
+   *                 minItems: 1
+   *                 maxItems: 500
+   *                 items:
+   *                   type: integer
+   *               target:
+   *                 type: string
+   *                 enum: ['360', '480', '720', '1080', '1440', '2160', 'audio']
+   *               local:
+   *                 type: boolean
+   *                 description: Convert on the server without downloading again
+   *     responses:
+   *       200:
+   *         description: The videos queued and the ones skipped, with why
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 queued:
+   *                   type: array
+   *                   items:
+   *                     type: integer
+   *                 skipped:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       id:
+   *                         type: integer
+   *                       reason:
+   *                         type: string
+   *                         enum: [not-found, removed, no-video-file, busy, too-small, not-mp4]
+   *       400:
+   *         description: Invalid request
+   *       409:
+   *         description: Downloads are paused because a storage limit was reached
+   *       500:
+   *         description: The conversion could not be started
+   */
+  router.post('/api/videos/convert', verifyToken, async (req, res) => {
+    const conversionModule = require('../modules/conversionModule');
+    const { videoIds, target, local } = req.body || {};
+    if (!Array.isArray(videoIds) || videoIds.length === 0 || videoIds.length > 500
+      || !videoIds.every((id) => Number.isInteger(id) && id > 0)) {
+      return res.status(400).json({ error: 'videoIds must be 1 to 500 video ids' });
+    }
+    if (!conversionModule.TARGETS.includes(target)) {
+      return res.status(400).json({ error: `target must be one of ${conversionModule.TARGETS.join(', ')}` });
+    }
+    if (local !== undefined && typeof local !== 'boolean') {
+      return res.status(400).json({ error: 'local must be a boolean' });
+    }
+    try {
+      res.json(await conversionModule.convert({ videoIds, target, local: local === true }));
+    } catch (err) {
+      if (storageGuard.isPausedError(err)) {
+        return res.status(409).json({ error: `${err.message}. Choose "Convert here instead of downloading again" to convert without downloading.` });
+      }
+      req.log.error({ err }, 'Failed to start converting videos');
+      res.status(500).json({ error: 'Failed to start converting videos' });
     }
   });
 
@@ -618,6 +706,8 @@ module.exports = function createVideoRoutes({
         });
       }
 
+      // Tributary: another platform's link is answered by the platform layer
+      if (platforms.platformForUrl(url)) { return res.json(await require('../modules/platforms/videoValidation').validateVideo(url)); }
       const videoValidationModule = require('../modules/videoValidationModule');
       const validationResult = await videoValidationModule.validateVideo(url);
 
@@ -1059,9 +1149,11 @@ module.exports = function createVideoRoutes({
         !Array.isArray(videoChannelMap) &&
         Object.entries(videoChannelMap).every(
           ([videoId, channelId]) =>
-            VIDEO_ID_PATTERN.test(videoId) &&
+            (VIDEO_ID_PATTERN.test(videoId) &&
             typeof channelId === 'string' &&
-            YOUTUBE_CHANNEL_ID_PATTERN.test(channelId)
+            YOUTUBE_CHANNEL_ID_PATTERN.test(channelId)) ||
+            // Tributary: another platform's video id and its prefixed channel id, as the link check answers them
+            (/^[\w-]{1,64}$/.test(videoId) && platformDownloads.isPlatformChannelId(channelId) && platforms.CHANNEL_ID_PATTERN.test(channelId))
         );
       if (!isValidMap) {
         return res.status(400).json({
@@ -1076,6 +1168,15 @@ module.exports = function createVideoRoutes({
       const canonicalUrls = [];
       for (const [index, url] of req.body.urls.entries()) {
         try {
+          // Tributary: another platform's link, cleaned by the helper's rules
+          if (platforms.platformForUrl(url)) {
+            try {
+              canonicalUrls.push(await platformDownloads.cleanVideoLink(url));
+            } catch {
+              return res.status(400).json({ error: `URL ${index + 1} is not a single video: ${url}` });
+            }
+            continue;
+          }
           canonicalUrls.push(youtubeUrlParser.normalizeUrlToVideoId(url).canonicalUrl);
         } catch {
           return res.status(400).json({ error: `URL ${index + 1} is not a single YouTube video: ${url}` });
