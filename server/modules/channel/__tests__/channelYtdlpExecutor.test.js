@@ -108,6 +108,15 @@ describe('channelYtdlpExecutor', () => {
       } finally { jest.useRealTimers(); }
     });
 
+    test('stops yt-dlp when the caller aborts', async () => {
+      proc.kill = jest.fn();
+      const controller = new AbortController();
+      const promise = executor.executeYtDlpCommand(['--flat-playlist'], null, { signal: controller.signal });
+      controller.abort();
+      await expect(promise).rejects.toMatchObject({ code: 'ABORTED' });
+      expect(proc.kill).toHaveBeenCalledWith('SIGTERM');
+    });
+
     test('does not impose the metadata deadline on large catalog listings', async () => {
       jest.useFakeTimers();
       proc.kill = jest.fn();

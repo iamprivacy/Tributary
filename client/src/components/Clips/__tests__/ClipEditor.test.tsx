@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -67,6 +67,7 @@ const mark = (video: HTMLVideoElement, seconds: number, button: string) => {
 describe('ClipEditor', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    localStorage.clear();
     hlsInstances.length = 0;
     HTMLMediaElement.prototype.load = jest.fn();
     HTMLMediaElement.prototype.play = jest.fn(() => Promise.resolve());
@@ -87,16 +88,107 @@ describe('ClipEditor', () => {
 
     await mark(player, 10, 'Set in');
     await mark(player, 20, 'Set out');
-    await userEvent.click(screen.getByRole('button', { name: 'Create clip' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add to queue' }));
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(within(screen.getByTestId('clip-queue')).getByText('Queue (1)')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cut queue' }));
     await waitFor(() =>
       expect(mockPost).toHaveBeenCalledWith('/api/videos/4/clips', { start: 10, end: 20, title: undefined, exact: false }, { headers: { 'x-access-token': 'tok' } })
     );
-    expect(await screen.findByText(/Making the clip\. It is ready in a few seconds/)).toBeInTheDocument();
+    expect(await screen.findByText(/Making 1 clip\./)).toBeInTheDocument();
+    expect(screen.queryByTestId('clip-queue')).toBeNull();
+  });
 
+  test('queued clips can be changed before they are cut, survive a reload, and a failed one stays queued', async () => {
+    answer(fileSource);
+    mockPost
+      .mockResolvedValueOnce({ data: madeClip })
+      .mockRejectedValueOnce({ response: { data: { error: 'The out point is past the end' } } });
+    const { unmount } = renderEditor();
+    const player = await waitFor(() => screen.getByTestId('clip-video') as HTMLVideoElement);
+
+    await mark(player, 10, 'Set in');
+    await mark(player, 20, 'Set out');
+    await userEvent.click(screen.getByRole('button', { name: 'Add to queue' }));
+    await mark(player, 30, 'Set in');
+    await mark(player, 40, 'Set out');
+    await userEvent.type(screen.getByLabelText('Clip title'), 'Second');
+    await userEvent.click(screen.getByRole('button', { name: 'Add to queue' }));
+
+    // A reload keeps the queue
+    unmount();
+    renderEditor();
+    const queue = await screen.findByTestId('clip-queue');
+    expect(within(queue).getByText('Queue (2)')).toBeInTheDocument();
+
+    // Change the first one: its in moves to 12
+    await userEvent.click(within(queue).getAllByRole('button', { name: 'Edit' })[0]);
+    const again = screen.getByTestId('clip-video') as HTMLVideoElement;
+    await mark(again, 12, 'Set in');
+    await userEvent.click(screen.getByRole('button', { name: 'Update' }));
+    expect(within(screen.getByTestId('clip-queue')).getByText('Queue (2)')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cut queue' }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
+    expect(mockPost.mock.calls[0][1]).toEqual({ start: 12, end: 20, title: undefined, exact: false });
+    expect(mockPost.mock.calls[1][1]).toEqual({ start: 30, end: 40, title: 'Second', exact: false });
+    expect(await screen.findByText(/1 of 2 clips sent/)).toBeInTheDocument();
+    const left = screen.getByTestId('clip-queue');
+    expect(within(left).getByText('Queue (1)')).toBeInTheDocument();
+    expect(within(left).getByText('Could not make the clip')).toBeInTheDocument();
+  });
+
+  test('the timeline shows the playhead time and a block per queued and made clip', async () => {
+    mockGet.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url === '/api/clips'
+          ? { clips: [madeClip, { ...madeClip, id: 10, status: 'ready' }, { ...madeClip, id: 11, status: 'missing' }], total: 3 }
+          : fileSource,
+      })
+    );
+    renderEditor();
+    const player = await waitFor(() => screen.getByTestId('clip-video') as HTMLVideoElement);
+    await screen.findByTestId('timeline-block-ready');
+    expect(screen.getByTestId('timeline-block-making')).toBeInTheDocument();
+    expect(screen.queryByTestId('timeline-block-queued')).toBeNull();
+
+    await mark(player, 30, 'Set in');
+    expect(screen.getByTestId('timeline-time')).toHaveTextContent('0:30.0');
+    await mark(player, 40, 'Set out');
+    await userEvent.click(screen.getByRole('button', { name: 'Add to queue' }));
+    expect(screen.getByTestId('timeline-block-queued')).toBeInTheDocument();
+  });
+
+  test('with Cut as I add on, adding cuts the clip at once', async () => {
+    answer(fileSource);
+    mockPost.mockResolvedValue({ data: madeClip });
+    renderEditor();
+    const player = await waitFor(() => screen.getByTestId('clip-video') as HTMLVideoElement);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Cut as I add' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Exact cut' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Create clip' }));
-    await waitFor(() => expect(mockPost).toHaveBeenLastCalledWith('/api/videos/4/clips', expect.objectContaining({ exact: true }), expect.anything()));
+    await mark(player, 10, 'Set in');
+    await mark(player, 20, 'Set out');
+    await userEvent.click(screen.getByRole('button', { name: 'Cut clip' }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/videos/4/clips', expect.objectContaining({ start: 10, end: 20, exact: true }), expect.anything()));
     expect(await screen.findByText(/Making the clip\. An exact cut is encoded/)).toBeInTheDocument();
+    expect(screen.queryByTestId('clip-queue')).toBeNull();
+  });
+
+  test('with Cut as I add on, changing a queued clip puts it back in the queue instead of cutting it', async () => {
+    answer(fileSource);
+    renderEditor();
+    const player = await screen.findByTestId('clip-video') as HTMLVideoElement;
+    await mark(player, 10, 'Set in');
+    await mark(player, 20, 'Set out');
+    await userEvent.click(screen.getByRole('button', { name: 'Add to queue' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Cut as I add' }));
+    await userEvent.click(within(screen.getByTestId('clip-queue')).getByRole('button', { name: 'Edit' }));
+    await mark(player, 12, 'Set in');
+    await userEvent.click(screen.getByRole('button', { name: 'Update' }));
+    expect(mockPost).not.toHaveBeenCalled();
+    const queue = screen.getByTestId('clip-queue');
+    expect(within(queue).getByText('Queue (1)')).toBeInTheDocument();
+    expect(within(queue).getByText(/0:12\.0/)).toBeInTheDocument();
   });
 
   test('live mode builds Hls with an xhrSetup that sends the token and loads the preview', async () => {

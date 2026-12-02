@@ -183,6 +183,7 @@ const createServerModule = ({
           getChannelVideos: jest.fn().mockResolvedValue({
             videos: [{ id: 'video-1', title: 'Video 1' }]
           }),
+          cancelFetchAllChannelVideos: jest.fn().mockReturnValue(true),
           fetchAllChannelVideos: jest.fn().mockResolvedValue({
             success: true,
             message: 'Fetching videos in progress',
@@ -1294,6 +1295,20 @@ describe('server routes - channels', () => {
 
       expect(res.statusCode).toBe(500);
       expect(res.body).toEqual({ error: 'Failed to get channel videos' });
+    });
+  });
+
+  describe('POST /api/channels/:channelId/fetch-all/cancel', () => {
+    test('stops the running fetch of the given tab', async () => {
+      const { app, channelModuleMock } = await createServerModule();
+      const handlers = findRouteHandlers(app, 'post', '/api/channels/:channelId/fetch-all/cancel');
+      const cancelHandler = handlers[handlers.length - 1];
+      const res = createMockResponse();
+
+      await cancelHandler(createMockRequest({ params: { channelId: 'channel-1' }, query: { tabType: 'shorts' } }), res);
+
+      expect(channelModuleMock.cancelFetchAllChannelVideos).toHaveBeenCalledWith('channel-1', 'shorts');
+      expect(res.body).toEqual({ cancelled: true });
     });
   });
 

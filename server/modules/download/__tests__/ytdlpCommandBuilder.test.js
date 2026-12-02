@@ -926,6 +926,21 @@ describe('YtdlpCommandBuilder', () => {
       expect(result).toContain('5');
     });
 
+    it('should pass parallel connections, defaulting to 4 and kept between 1 and 16', () => {
+      const fragments = () => {
+        const result = YtdlpCommandBuilder.getBaseCommandArgs();
+        return result[result.indexOf('--concurrent-fragments') + 1];
+      };
+      expect(fragments()).toBe('4');
+      mockConfig.downloadConcurrentFragments = 8;
+      expect(fragments()).toBe('8');
+      mockConfig.downloadConcurrentFragments = 64;
+      expect(fragments()).toBe('16');
+      mockConfig.downloadConcurrentFragments = -3;
+      expect(fragments()).toBe('1');
+      delete mockConfig.downloadConcurrentFragments;
+    });
+
     it('should use default videoCodec when not configured', () => {
       const result = YtdlpCommandBuilder.getBaseCommandArgs();
       const formatIndex = result.indexOf('-f');
@@ -1299,6 +1314,21 @@ describe('YtdlpCommandBuilder', () => {
       const i = args.indexOf('--limit-rate');
       expect(i).toBeGreaterThanOrEqual(0);
       expect(args[i + 1]).toBe('5M');
+    });
+
+    test('shares the limit across parallel connections, since yt-dlp applies it per connection', () => {
+      const limitFor = () => {
+        const args = YtdlpCommandBuilder.getBaseCommandArgs();
+        return args[args.indexOf('--limit-rate') + 1];
+      };
+      Object.assign(mockConfig, { ytdlpDownloadRateLimit: '4M', downloadConcurrentFragments: 4 });
+      expect(limitFor()).toBe(String(1024 * 1024));
+      mockConfig.downloadConcurrentFragments = 1;
+      expect(limitFor()).toBe('4M');
+      expect(YtdlpCommandBuilder.perConnectionRateLimit('1.5G', 3)).toBe(String(Math.floor(1.5 * 1024 ** 3 / 3)));
+      expect(YtdlpCommandBuilder.perConnectionRateLimit('1000', 4)).toBe('250');
+      mockConfig.ytdlpDownloadRateLimit = '';
+      delete mockConfig.downloadConcurrentFragments;
     });
 
     test('omits --limit-rate when ytdlpDownloadRateLimit is empty', () => {

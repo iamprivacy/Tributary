@@ -1090,6 +1090,22 @@ describe('DownloadProgress', () => {
       expect(screen.getByText(/1\.0 MB\/s/)).toBeInTheDocument();
     });
     expect(screen.getByText(/5\.0 MB.*10\.0 MB/)).toBeInTheDocument();
+
+    // An unknown total shows only what has arrived, never "/ 0 B".
+    await act(async () => {
+      processCallback({
+        progress: {
+          jobId: 'test-job',
+          progress: { percent: 50, downloadedBytes: 5242880, totalBytes: 0, speedBytesPerSecond: 1048576, etaSeconds: 0 },
+          stalled: false,
+          state: 'downloading_video',
+        },
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/10\.0 MB/)).not.toBeInTheDocument();
+    });
+    expect(screen.getByText(/5\.0 MB$/)).toBeInTheDocument();
   });
 
   test('handles playlist count from text messages', async () => {
@@ -1216,7 +1232,7 @@ describe('DownloadProgress', () => {
     await waitFor(() => {
       expect(screen.getByText('Downloading video stream...')).toBeInTheDocument();
     });
-    expect(screen.getByText(/0 B\/s.*0.0%.*0 B.*0 B/)).toBeInTheDocument();
+    expect(screen.getByText(/^0 B\/s.*0.0%.*0 B$/)).toBeInTheDocument();
   });
 
   test('hides progress on error state', async () => {

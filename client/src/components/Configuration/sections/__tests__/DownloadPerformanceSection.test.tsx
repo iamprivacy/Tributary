@@ -374,6 +374,19 @@ describe('DownloadPerformanceSection Component', () => {
       ).toBeInTheDocument();
     });
 
+    test('changes parallel connections, defaulting to 4', async () => {
+      const user = userEvent.setup();
+      const onConfigChange = jest.fn();
+      const config = createConfig();
+      delete (config as { downloadConcurrentFragments?: number }).downloadConcurrentFragments;
+      renderWithProviders(<DownloadPerformanceSection {...createSectionProps({ config, onConfigChange })} />);
+
+      await user.click(screen.getByRole('button', { name: '4 connections' }));
+      await user.click(await screen.findByRole('option', { name: '8 connections' }));
+
+      expect(onConfigChange).toHaveBeenCalledWith({ downloadConcurrentFragments: 8 });
+    });
+
     test('displays default value of 1 auto-retry', async () => {
       const props = createSectionProps({
         config: createConfig({ downloadAutoRetryCount: 1 })

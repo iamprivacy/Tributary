@@ -86,6 +86,7 @@ describe('channelModule facade', () => {
       ['updateChannelsByDelta', '../channel/channelCatalog', 'updateChannelsByDelta', [{ enableUrls: ['https://www.youtube.com/@a'], disableUrls: [] }], 'async'],
       ['getChannelVideos', '../channel/channelVideosService', 'getChannelVideos', ['UC1', 2, 25, 'only', 'q', 'title', 'asc', 'shorts', 60, 600, '2026-01-01', '2026-02-01', 'only', 'exclude', 'off', 'only', 'PG', 'exclude'], 'async'],
       ['fetchAllChannelVideos', '../channel/channelVideosService', 'fetchAllChannelVideos', ['UC1', 2, 25, 'only', 'shorts'], 'async'],
+      ['cancelFetchAllChannelVideos', '../channel/channelVideosService', 'cancelFetchAllChannelVideos', ['UC1', 'shorts'], 'sync'],
       ['getChannelAvailableTabs', '../channel/tabManager', 'getChannelAvailableTabs', ['UC1'], 'async'],
       ['updateAutoDownloadForTab', '../channel/tabManager', 'updateAutoDownloadForTab', ['UC1', 'shorts', true], 'async'],
       ['redetectChannelTabs', '../channel/tabManager', 'redetectChannelTabs', ['UC1'], 'async'],

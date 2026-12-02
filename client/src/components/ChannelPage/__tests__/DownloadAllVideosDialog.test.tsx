@@ -7,6 +7,7 @@ import type { DownloadAllPreview } from '../hooks/useChannelDownloadAll';
 const mockFetchPreview = jest.fn();
 const mockStartDownloadAll = jest.fn();
 const mockResetPreview = jest.fn();
+const mockCancelMetadataFetch = jest.fn();
 const mockHookState: {
   preview: DownloadAllPreview | null;
   error: string | null;
@@ -26,6 +27,7 @@ jest.mock('../hooks/useChannelDownloadAll', () => ({
     fetchPreview: mockFetchPreview,
     startDownloadAll: mockStartDownloadAll,
     resetPreview: mockResetPreview,
+    cancelMetadataFetch: mockCancelMetadataFetch,
   }),
 }));
 
@@ -107,6 +109,30 @@ describe('DownloadAllVideosDialog', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /continue/i })).toBeDisabled();
     expect(runMetadataFetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('closing while loading aborts the metadata request', async () => {
+    const runMetadataFetch = jest.fn((_signal?: AbortSignal) => new Promise(() => {}));
+
+    const { rerender } = render(<DownloadAllVideosDialog {...baseProps} runMetadataFetch={runMetadataFetch} />);
+    await screen.findByText(/Loading metadata for all channel videos/i);
+    const signal = runMetadataFetch.mock.calls[0][0] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+
+    rerender(<DownloadAllVideosDialog {...baseProps} open={false} runMetadataFetch={runMetadataFetch} />);
+    expect(signal.aborted).toBe(true);
+    expect(mockCancelMetadataFetch).toHaveBeenCalledWith(baseProps.tabType);
+  });
+
+  test('closing after loading leaves the finished listing alone', async () => {
+    mockCancelMetadataFetch.mockClear();
+    const runMetadataFetch = jest.fn().mockResolvedValue({});
+
+    const { rerender } = render(<DownloadAllVideosDialog {...baseProps} runMetadataFetch={runMetadataFetch} />);
+    await waitFor(() => expect(mockFetchPreview).toHaveBeenCalled());
+    rerender(<DownloadAllVideosDialog {...baseProps} open={false} runMetadataFetch={runMetadataFetch} />);
+
+    expect(mockCancelMetadataFetch).not.toHaveBeenCalled();
   });
 
   test('shows the count, content duration, and queue warning once prepared', async () => {

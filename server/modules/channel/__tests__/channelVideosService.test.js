@@ -868,6 +868,23 @@ describe('channelVideosService', () => {
     });
 
     // Tributary
+    test('a cancel stops the running listing and frees the tab', async () => {
+      Channel.findOne.mockResolvedValue({ ...mockChannelData, save: jest.fn(), reload: jest.fn(), url: 'https://youtube.com/@test' });
+      const channelYtdlpExecutor = require('../channelYtdlpExecutor');
+      jest.spyOn(channelYtdlpExecutor, 'executeYtDlpCommand').mockImplementation((args, file, { signal }) => new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('cancelled'), { code: 'ABORTED' })));
+      }));
+
+      const promise = channelVideosService.fetchAllChannelVideos('UC123', 1, 50);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(channelVideosService.cancelFetchAllChannelVideos('UC123', 'videos')).toBe(true);
+
+      await expect(promise).rejects.toMatchObject({ code: 'ABORTED' });
+      expect(require('../fetchRegistry').has('UC123:videos')).toBe(false);
+      expect(channelVideosService.cancelFetchAllChannelVideos('UC123', 'videos')).toBe(false);
+    });
+
+    // Tributary
     test('lists another platform through the helper and saves the real links', async () => {
       const Video = require('../../../models/video');
       const mockChannel = {
@@ -890,7 +907,7 @@ describe('channelVideosService', () => {
       const result = await channelVideosService.fetchAllChannelVideos('kick-875396', 1, 50);
 
       expect(result.videosFound).toBe(1);
-      expect(platforms.listVideos).toHaveBeenCalledWith(mockChannel, 5000, { timeoutMs: expect.any(Number) });
+      expect(platforms.listVideos).toHaveBeenCalledWith(mockChannel, 5000, { timeoutMs: expect.any(Number), signal: expect.any(AbortSignal) });
       expect(ytdlpSpy).not.toHaveBeenCalled();
       expect(ChannelVideo.findOrCreate.mock.calls[0][0].defaults.video_url).toBe('https://kick.com/adinross/videos/k1');
       expect(mockChannel.save).not.toHaveBeenCalled();
@@ -918,7 +935,7 @@ describe('channelVideosService', () => {
 
       await channelVideosService.fetchAllChannelVideos('kick-875396', 1, 50, 'off', 'clips');
 
-      expect(platforms.listClips).toHaveBeenCalledWith(mockChannel, 5000, { timeoutMs: expect.any(Number) });
+      expect(platforms.listClips).toHaveBeenCalledWith(mockChannel, 5000, { timeoutMs: expect.any(Number), signal: expect.any(AbortSignal) });
       expect(videosSpy).not.toHaveBeenCalled();
       expect(channelVideoWriter.insertVideosIntoDb).toHaveBeenCalledWith(expect.any(Array), 'kick-875396', 'clip');
     });

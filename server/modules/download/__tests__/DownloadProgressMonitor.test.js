@@ -107,6 +107,11 @@ describe('DownloadProgressMonitor', () => {
       expect(result.speed).toBe(0);
       expect(result.etaSeconds).toBe(0);
     });
+
+    it('should round a decimal total from a size estimate', () => {
+      const line = JSON.stringify({ percent: '46.7%', downloaded: '1400000000', total: '2997858672.4' });
+      expect(monitor.parseProgressJson(line).total).toBe(2997858672);
+    });
   });
 
   describe('parseByteRate', () => {
