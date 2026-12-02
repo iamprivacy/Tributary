@@ -31,7 +31,7 @@ module.exports = async function logFileTransport({ file, maxSizeBytes, maxFiles,
   const stop = (err) => {
     if (stopped) return;
     stopped = true;
-    process.stderr.write(`Youtarr stopped writing log files: ${err.message}\n`);
+    process.stderr.write(`Tributary stopped writing log files: ${err.message}\n`);
   };
 
   try {
@@ -40,7 +40,10 @@ module.exports = async function logFileTransport({ file, maxSizeBytes, maxFiles,
       size: `${maxSizeBytes}b`,
       // removeOtherLogFiles also prunes files from earlier runs; without it
       // pino-roll only deletes files this process created.
-      limit: { count: maxFiles, removeOtherLogFiles: true },
+      // Tributary: pino-roll's count includes the current file only if it exists
+      // when the cleanup lists the folder; sync creates it first, so the count is exact.
+      limit: { count: maxFiles + 1, removeOtherLogFiles: true },
+      sync: true,
       mkdir: true,
     });
     destination.on('error', stop);

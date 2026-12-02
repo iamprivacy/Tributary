@@ -8,8 +8,10 @@ const logFileTransport = require('../logFileTransport');
 const MAX_FILES = 2;
 const SMALL_FILE_BYTES = 200;
 const WRITE_INTERVAL_MS = 10;
-// pino-roll deletes old files asynchronously after each rotation.
+// pino-roll deletes old files asynchronously after each rotation; a busy machine
+// can take far longer than a quiet one, so wait for the state instead of a fixed time.
 const CLEANUP_SETTLE_MS = 100;
+const CLEANUP_TIMEOUT_MS = 5000;
 const PRETTY_OPTIONS = {
   translateTime: 'UTC:yyyy-mm-dd HH:MM:ss.l o',
   ignore: 'pid,hostname',
@@ -17,6 +19,13 @@ const PRETTY_OPTIONS = {
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(condition) {
+  const deadline = Date.now() + CLEANUP_TIMEOUT_MS;
+  while (!condition() && Date.now() < deadline) {
+    await sleep(CLEANUP_SETTLE_MS);
+  }
+}
 
 function logLine(fields) {
   return `${JSON.stringify({ level: 30, time: Date.UTC(2026, 8, 25, 12), pid: 1, hostname: 'host', ...fields })}\n`;
@@ -81,7 +90,7 @@ describe('logFileTransport', () => {
   test('keeps the configured number of older files plus the current one', async () => {
     const stream = await open({ maxSizeBytes: SMALL_FILE_BYTES });
     await writeAndClose(stream, fillerLines(20), { spaced: true });
-    await sleep(CLEANUP_SETTLE_MS);
+    await waitFor(() => numberedLogFiles(dir).length === MAX_FILES + 1);
 
     expect(numberedLogFiles(dir)).toHaveLength(MAX_FILES + 1);
   });
@@ -93,7 +102,7 @@ describe('logFileTransport', () => {
 
     const stream = await open({ maxSizeBytes: SMALL_FILE_BYTES });
     await writeAndClose(stream, fillerLines(6), { spaced: true });
-    await sleep(CLEANUP_SETTLE_MS);
+    await waitFor(() => numberedLogFiles(dir).length <= MAX_FILES + 1);
 
     const files = numberedLogFiles(dir);
     expect(files).not.toContain('youtarr.1.log');
@@ -109,7 +118,7 @@ describe('logFileTransport', () => {
     await writeAndClose(stream, [logLine({ msg: 'one' }), logLine({ msg: 'two' })], { spaced: true });
 
     expect(stderr).toHaveBeenCalledTimes(1);
-    expect(stderr.mock.calls[0][0]).toMatch(/^Youtarr stopped writing log files: /);
+    expect(stderr.mock.calls[0][0]).toMatch(/^Tributary stopped writing log files: /);
   });
 });
 
