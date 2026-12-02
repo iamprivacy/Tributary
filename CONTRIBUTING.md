@@ -1,6 +1,6 @@
-# Contributing to Youtarr
+# Contributing to Tributary
 
-Thank you for your interest in contributing to Youtarr! This document will help you get started with contributing to the project. We welcome contributions of all kinds, from bug fixes and new features to documentation improvements and test coverage.
+Thank you for your interest in contributing to Tributary! This document will help you get started with contributing to the project. We welcome contributions of all kinds, from bug fixes and new features to documentation improvements and test coverage.
 
 ## Table of Contents
 
@@ -30,7 +30,7 @@ Thank you for your interest in contributing to Youtarr! This document will help 
 ```bash
 # Clone the repository
 git clone https://github.com/DialmasterOrg/Youtarr.git
-cd Youtarr
+cd Tributary
 
 # Build the development Docker image
 ./scripts/build-dev.sh --install-deps
@@ -84,7 +84,7 @@ Help expand platform compatibility (new NAS systems, architectures) or improve m
 
 ## Development Workflow
 
-Youtarr uses a **Docker-based build-and-test workflow**. This is different from typical Node.js development:
+Tributary uses a **Docker-based build-and-test workflow**. This is different from typical Node.js development:
 
 - **No hot reload**: Code changes require rebuilding the Docker image
 - **Build-test-iterate cycle**: Make changes → rebuild → test in Docker
@@ -185,7 +185,7 @@ If any check fails, the commit is blocked. Fix the issues and try again.
 
 ## Branching Strategy
 
-Youtarr uses a **dev → main** branching model to ensure stable releases:
+Tributary uses a **dev → main** branching model to ensure stable releases:
 
 ```
 feature/xxx ──┐
@@ -537,10 +537,10 @@ If you get stuck or need help:
 
 ## License
 
-Youtarr is licensed under the ISC License. See [LICENSE.md](LICENSE.md) for full details.
+Tributary is licensed under the ISC License. See [LICENSE.md](LICENSE.md) for full details.
 
-By contributing to Youtarr, you agree that your contributions will be licensed under the same ISC License.
+By contributing to Tributary, you agree that your contributions will be licensed under the same ISC License.
 
 ---
 
-Thank you for contributing to Youtarr!
+Thank you for contributing to Tributary!
