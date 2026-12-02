@@ -5,6 +5,8 @@ const { CHANNEL_DOWNLOAD_LABEL, isSpecificUrlDownloadJob } = require('./jobTypes
 // or "[twitch:vod] 123: Downloading m3u8 information". [info] and [download] share the shape.
 const EXTRACTOR_LINE = /^\[(?!info\]|download\])[^\]]+\] (?:Extracting URL: |.+?: (?:Downloading|Checking) )/;
 const EXTRACTING_URL = /^\[(?!info\]|download\])[^\]]+\] Extracting URL: /;
+// Printed once for every video yt-dlp downloads, on every site.
+const FORMATS_CHOSEN = /^\[info\] [^:]+: Downloading \d+ format\(s\)/;
 // "[RumbleChannel] Bongino: Downloading page 37", "[twitch:videos] x: Downloading Videos GraphQL page 1"
 const LISTING_PAGE = /^\[[^\]]+\] .+?: Downloading (?:[\w ]+ )?page (\d+)$/i;
 
@@ -42,6 +44,8 @@ class DownloadProgressMonitor {
     // Manual and playlist downloads are fixed lists of individual video URLs;
     // they share the same per-item progress accounting.
     this.isSpecificUrlDownload = isSpecificUrlDownloadJob(jobType);
+    // Specific URL downloads: videos reached so far, downloaded or skipped.
+    this.videosReached = 0;
     this.currentChannelName = '';
     this.currentVideoCompleted = false; // Track if current video is done
     this.channelNameJustSet = false; // Track when channel name is newly set
@@ -394,6 +398,16 @@ class DownloadProgressMonitor {
    * @param {string} line
    * @returns {boolean} True if the line was processed, false otherwise.
    */
+  /**
+   * Specific URL downloads: one more video reached (started or skipped).
+   */
+  reachVideo() {
+    this.videosReached++;
+    this.videoCount.current = this.videoCount.total > 0
+      ? Math.min(this.videosReached, this.videoCount.total)
+      : this.videosReached;
+  }
+
   parseAndUpdateVideoCounts(line) {
 
     if (line.startsWith('[download] Finished downloading playlist')) {
@@ -468,12 +482,17 @@ class DownloadProgressMonitor {
     // Check if item was skipped (already in archive or does not pass filter (subscribers only))
     // If so, increment the skipped count for the current channel AND the total skipped count.
     if (line.includes('has already been recorded in the archive') || line.includes('does not pass filter')) {
-      // Only increment skipped once per video
-      if (!this.currentVideoCompleted) {
+      // Only increment skipped once per video; in a URL list every skip line is its own video.
+      if (this.isSpecificUrlDownload) {
         this.videoCount.skipped++;
         this.videoCount.skippedThisChannel++;
-        // Increment the current count when it's not the first video
+        this.reachVideo();
+        this.currentVideoCompleted = false;
+      } else if (!this.currentVideoCompleted) {
+        this.videoCount.skipped++;
+        this.videoCount.skippedThisChannel++;
         if (this.videoCount.completed > 0) {
+          // Increment the current count when it's not the first video
           this.videoCount.current++;
         }
         // this.currentVideoCompleted = true; // Mark as "completed" so we don't count it again
@@ -510,20 +529,22 @@ class DownloadProgressMonitor {
       return true;
     }
 
+    // A specific URL download reaches its next video: count it on any site.
+    if (this.isSpecificUrlDownload && FORMATS_CHOSEN.test(line)) {
+      this.reachVideo();
+      this.currentVideoCompleted = false;
+      this.currentState = 'initiating';
+      this.resetProgressTracking();
+      return true;
+    }
+
     // Track individual video extractions for manual URLs
     if (line.includes('[youtube] Extracting URL:') && !line.includes('[youtube:tab]')) {
       if (this.isSpecificUrlDownload) {
-        // Starting a new video, reset completion flag and state
-        this.currentVideoCompleted = false;
         // If this is the first URL, set total if not already set
         if (this.videoCount.total === 0) {
           this.videoCount.total = 1;
         }
-        if (this.videoCount.completed > 0) {
-          this.videoCount.current++;
-        }
-        this.currentState = 'initiating';
-        this.resetProgressTracking();
       } else if (this.videoCount.total === 0) {
         // Single video download (not manual URLs)
         this.videoCount.current = 1;
