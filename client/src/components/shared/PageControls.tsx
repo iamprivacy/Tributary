@@ -77,6 +77,7 @@ function PageControls({
             type="button"
             key={item}
             onClick={() => onPageChange(item)}
+            aria-current={item === page ? 'page' : undefined} // Tributary: Material styles the current page by this
             className={cn(
               'inline-flex items-center justify-center border border-border rounded-[var(--radius-ui)]',
               'transition-all duration-[160ms] font-medium',

@@ -26,6 +26,7 @@ const Switch = React.forwardRef<React.ElementRef<typeof SwitchPrimitive.Root>, S
         name={name}
         // Tests expect role="checkbox", not role="switch"
         role="checkbox"
+        data-switch="" // Tributary: the Material theme styles switches by this, the role stays Youtarr's
         data-testid={inputProps?.['data-testid']}
         onCheckedChange={(v) =>
           onChange?.({ target: { checked: v, name: name } } as React.ChangeEvent<HTMLInputElement>)

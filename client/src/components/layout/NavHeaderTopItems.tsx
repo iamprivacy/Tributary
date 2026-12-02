@@ -107,7 +107,7 @@ export const NavHeaderTopItems: React.FC<NavHeaderTopItemsProps> = ({
                 whiteSpace: 'nowrap',
               }}
             >
-              <RouterLink to={item.to}>
+              <RouterLink to={item.to} /* Tributary: Material styles the current page by aria-current */ aria-current={isParentActive ? 'page' : undefined}>
                 {showSectionIcons && !showLandscapeNavItems && (
                   <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center [&>svg]:h-[1.25em] [&>svg]:w-[1.25em]">
                     {item.icon}
@@ -156,6 +156,7 @@ export const NavHeaderTopItems: React.FC<NavHeaderTopItemsProps> = ({
                             key={subItem.key}
                             to={subItem.to}
                             onClick={handleUnitLeave}
+                            aria-current={isSubActive ? 'page' : undefined} // Tributary: Material styles the current page by this attribute
                             style={{
                               display: 'block',
                               textDecoration: 'none',

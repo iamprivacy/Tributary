@@ -97,7 +97,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
               Visual Style
             </Typography>
             <InfoTooltip
-              text="Choose between the Playful Geometric, Linear Modern, and Flat visual systems."
+              text="Choose between the Material, Playful, Dark Modern, and Bold Flat visual systems."
             />
           </div>
         </Grid>
@@ -113,7 +113,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
           >
             <Grid container spacing={2}>
         {Object.values(ALL_THEMES).map((theme) => (
-          <Grid item xs={12} sm={4} key={theme.id}>
+          <Grid item xs={12} sm={6} lg={3} key={theme.id}> {/* Tributary: four themes */}
             <Card
               className="h-full flex flex-col"
               onClick={() => setThemeMode(theme.id)}
@@ -148,7 +148,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
               </CardActionArea>
               {themeMode === theme.id && (
                 <div
-                  className="border-t border-stone-300 dark:border-stone-700 px-4 pb-4 pt-3 space-y-2"
+                  className="border-t border-border px-4 pb-4 pt-3 space-y-2"
                   onClick={stopThemeSelection}
                   onMouseDown={stopThemeSelection}
                 >
@@ -168,7 +168,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                       label={<span className="text-xs">Logo</span>}
                     />
                     <InfoTooltip
-                      text="Show the circular Youtarr logo in the header"
+                      text="Show the circular Tributary logo in the header"
                     />
                   </div>
                   <div className="flex items-center gap-2 -ml-2">
@@ -184,7 +184,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
                       label={<span className="text-xs">Text Image</span>}
                     />
                     <InfoTooltip
-                      text="Show the Youtarr wordmark image in the header"
+                      text="Show the Tributary wordmark image in the header"
                     />
                   </div>
                   <div className="flex items-center gap-2 -ml-2">

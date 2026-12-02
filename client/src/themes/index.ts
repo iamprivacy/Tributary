@@ -1,12 +1,14 @@
 // This module wires our theme definitions together.
 // All styling is driven by CSS variables via ThemeEngineContext.
 import { ThemeMode, ThemeDefinition, getMissingRequiredThemeTokens } from './types';
+import { materialTheme } from './material'; // Tributary: the default theme
 import { playfulTheme } from './playful';
 import { linearTheme } from './linear';
 import { flatTheme } from './flat';
 export { FALLBACK_LAYOUT_POLICY, getThemeLayoutCssVars, resolveThemeLayoutPolicy } from './layoutPolicy';
 
 export const ALL_THEMES: Record<ThemeMode, ThemeDefinition> = {
+  material: materialTheme, // Tributary
   playful: playfulTheme,
   linear: linearTheme,
   flat: flatTheme,
@@ -27,5 +29,5 @@ Object.values(ALL_THEMES).forEach((theme) => {
 export type { ThemeBreakpoint, ThemeLayoutPolicy, ThemeMode } from './types';
 
 export const getThemeById = (id: ThemeMode): ThemeDefinition => {
-  return ALL_THEMES[id] || playfulTheme;
+  return ALL_THEMES[id] || materialTheme;
 };

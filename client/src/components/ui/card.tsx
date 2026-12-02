@@ -14,6 +14,8 @@ const Card = React.forwardRef<HTMLDivElement, CardProps>(
     <div
       ref={ref}
       data-card
+      // Tributary: Material styles outlined cards by this attribute. Outlined, or bordered by the caller's own inline border
+      data-outlined={variant === 'outlined' || props.style?.border !== undefined ? '' : undefined}
       className={cn(
         'bg-card text-foreground rounded-[var(--radius-ui)]',
         'border-[length:var(--border-weight)] border-[var(--border-strong)]',

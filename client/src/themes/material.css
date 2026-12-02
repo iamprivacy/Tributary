@@ -1,0 +1,1259 @@
+/*
+ * Material 3 component styles for the 'material' theme.
+ *
+ * Every rule is scoped to body[data-theme='material'] and reads the md-* roles
+ * that themes/material.ts writes onto <html>, so one set of rules serves light
+ * and dark. Sizes and layout stay with the components; these rules change
+ * shape, color, type and interaction states only. Inline styles still win,
+ * which is why some rules re-point the custom properties those styles read
+ * instead of fighting them.
+ *
+ * body:where([data-theme='material']) is the same scope at element-only
+ * specificity, used for defaults that Tailwind utilities should still beat.
+ */
+
+/* ─── Base ─────────────────────────────────────────────── */
+
+body[data-theme='material'] {
+  --field-label-background: var(--md-surface);
+  font-family: var(--md-font);
+  font-optical-sizing: auto;
+  background-color: var(--md-surface);
+  color: var(--md-on-surface);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* No dot grid or other decoration behind M3 surfaces */
+body[data-theme='material']::before {
+  content: none;
+}
+
+body[data-theme='material'] :where(h1, h2, h3, .typo-h1, .typo-h2, .typo-h3) {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+body[data-theme='material'] :where(h4, h5, h6, .typo-h4, .typo-h5, .typo-h6) {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+body[data-theme='material'] :where(.typo-subtitle1, .typo-subtitle2) {
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+body[data-theme='material'] :where(.typo-overline) {
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}
+
+body[data-theme='material'] ::selection {
+  background-color: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+body:where([data-theme='material']) :where(p, li, dd, .changelog-markdown, [role='alert']) a {
+  color: var(--md-primary);
+  text-underline-offset: 2px;
+}
+
+/* The root scroller takes its scrollbar from <html>, so it is matched from there */
+html:has(> body[data-theme='material']),
+body[data-theme='material'],
+body[data-theme='material'] * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--md-on-surface-variant) 40%, transparent) transparent;
+}
+
+/* ─── Focus ────────────────────────────────────────────── */
+
+body[data-theme='material'] :focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  outline: 2px solid var(--md-secondary);
+  outline-offset: 2px;
+}
+
+/* Fields show focus through their outline; menus and dialogs through state layers */
+body[data-theme='material'] :is(input, textarea, select, [contenteditable], [tabindex='-1'], [role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox'], [role='menuitem'], [role='option']):focus-visible {
+  outline: none;
+}
+
+/* Inside clipping containers the ring is drawn inwards so it stays visible */
+body[data-theme='material'] :is([data-card-action], [role='tab'], [data-btn][aria-pressed], nav[aria-label='Main'] > button, [data-testid='mobile-subnav'] > button):focus-visible {
+  outline-offset: -2px;
+}
+
+/* ─── State layers ─────────────────────────────────────── */
+/*
+ * Hover, focus and press tint the control with its own content color, drawn
+ * as an overlay so inline backgrounds keep working underneath. Position only
+ * applies where nothing else sets one (Tailwind's absolute, inline styles).
+ */
+
+body:where([data-theme='material']) :where(
+  [data-btn],
+  [data-icon-btn],
+  button[data-chip],
+  [data-card]:has(> [data-card-action]),
+  [role='tab'],
+  [role='menuitem'],
+  [role='option'],
+  nav[aria-label='pagination'] button,
+  [data-testid='mobile-subnav'] > button,
+  [role='dialog'] button[aria-label='Close'],
+  [role='alert'] button[aria-label='Close'],
+  header[data-nav-container] [data-btn] + div a
+) {
+  position: relative;
+}
+
+body[data-theme='material'] :is(
+  [data-btn],
+  [data-icon-btn],
+  button[data-chip],
+  [data-card]:has(> [data-card-action]),
+  [role='tab'],
+  [role='menuitem'],
+  [role='option'],
+  nav[aria-label='pagination'] button,
+  [data-testid='mobile-subnav'] > button,
+  .selection-action-fab,
+  [role='dialog'] button[aria-label='Close'],
+  [role='alert'] button[aria-label='Close'],
+  header[data-nav-container] [data-btn] + div a
+)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] :is(
+  [data-btn],
+  [data-icon-btn],
+  button[data-chip],
+  [data-card]:has(> [data-card-action]),
+  [role='tab'],
+  [role='menuitem'],
+  nav[aria-label='pagination'] button,
+  [data-testid='mobile-subnav'] > button,
+  .selection-action-fab,
+  [role='dialog'] button[aria-label='Close'],
+  [role='alert'] button[aria-label='Close'],
+  header[data-nav-container] [data-btn] + div a
+):hover::after,
+body[data-theme='material'] [role='option'][data-highlighted]::after {
+  opacity: var(--md-state-hover);
+}
+
+body[data-theme='material'] :is(
+  [data-btn],
+  [data-icon-btn],
+  button[data-chip],
+  [role='tab'],
+  [role='menuitem'],
+  nav[aria-label='pagination'] button,
+  [data-testid='mobile-subnav'] > button,
+  .selection-action-fab
+):is(:focus-visible, :active)::after,
+body[data-theme='material'] [data-card]:has(> [data-card-action]:focus-visible)::after,
+body[data-theme='material'] [role='menuitem']:focus::after {
+  opacity: var(--md-state-focus);
+}
+
+body[data-theme='material'] :is([data-btn], [data-icon-btn], button[data-chip], nav[aria-label='pagination'] button):disabled::after {
+  opacity: 0;
+}
+
+/* ─── Ripple ───────────────────────────────────────────── */
+/* Drawn by materialRipple.ts: a clipping surface per control, one wave per press */
+
+body[data-theme='material'] .md-ripple-surface {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  contain: paint;
+}
+
+body[data-theme='material'] .md-ripple {
+  position: absolute;
+  left: var(--m3-ripple-x);
+  top: var(--m3-ripple-y);
+  width: var(--m3-ripple-size);
+  height: var(--m3-ripple-size);
+  margin-left: calc(var(--m3-ripple-size) / -2);
+  margin-top: calc(var(--m3-ripple-size) / -2);
+  border-radius: 50%;
+  background-color: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  animation: md-ripple 550ms var(--md-easing-standard) forwards;
+}
+
+@keyframes md-ripple {
+  0% {
+    transform: scale(0.2);
+    opacity: 0.12;
+  }
+  45% {
+    opacity: 0.12;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* ─── Buttons ──────────────────────────────────────────── */
+/* Heights and padding come from the Button sizes; only shape, color and type change */
+
+body[data-theme='material'] [data-btn] {
+  border-radius: var(--md-shape-full);
+  font-family: var(--md-font);
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  text-transform: none;
+  box-shadow: none;
+  transition:
+    background-color var(--md-duration-short) var(--md-easing-standard),
+    border-color var(--md-duration-short) var(--md-easing-standard),
+    color var(--md-duration-short) var(--md-easing-standard),
+    box-shadow var(--md-duration-short) var(--md-easing-standard);
+}
+
+/* Filled tonal is the default container; filled is reserved for primary actions */
+body[data-theme='material'] [data-btn].btn-contained {
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-color: transparent;
+  opacity: 1;
+}
+
+body[data-theme='material'] [data-btn].btn-contained-primary {
+  background-color: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+body[data-theme='material'] [data-btn].btn-contained-error {
+  background-color: var(--md-error);
+  color: var(--md-on-error);
+}
+
+body[data-theme='material'] [data-btn].btn-contained-warning {
+  background-color: var(--md-warning);
+  color: var(--md-on-warning);
+}
+
+body[data-theme='material'] [data-btn].btn-contained.bg-success {
+  background-color: var(--md-success);
+  color: var(--md-on-success);
+}
+
+body[data-theme='material'] [data-btn].btn-contained.bg-info {
+  background-color: var(--md-info);
+  color: var(--md-on-info);
+}
+
+body[data-theme='material'] [data-btn].btn-contained.bg-muted {
+  background-color: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+}
+
+body[data-theme='material'] [data-btn].btn-contained:hover {
+  box-shadow: var(--md-elevation-1);
+  opacity: 1;
+}
+
+body[data-theme='material'] [data-btn].btn-contained:active {
+  box-shadow: none;
+  opacity: 1;
+}
+
+body[data-theme='material'] [data-btn].btn-outlined {
+  --m3-fg: var(--md-primary);
+  border: 1px solid var(--md-outline);
+  background-color: transparent;
+  color: var(--m3-fg);
+}
+
+body[data-theme='material'] [data-btn].btn-outlined:is(:hover, :active, :focus-visible) {
+  border-color: var(--md-outline);
+  background-color: transparent;
+  color: var(--m3-fg);
+}
+
+body[data-theme='material'] [data-btn].btn-outlined-secondary {
+  --m3-fg: var(--md-secondary);
+}
+
+body[data-theme='material'] [data-btn].btn-outlined-error {
+  --m3-fg: var(--md-error);
+}
+
+body[data-theme='material'] [data-btn].btn-outlined-warning {
+  --m3-fg: var(--md-warning);
+}
+
+body[data-theme='material'] [data-btn].btn-outlined.text-success {
+  --m3-fg: var(--md-success);
+}
+
+body[data-theme='material'] [data-btn].btn-outlined.text-info {
+  --m3-fg: var(--md-info);
+}
+
+body[data-theme='material'] [data-btn].btn-outlined.text-foreground {
+  --m3-fg: var(--md-on-surface-variant);
+}
+
+/* Text buttons keep the label color their color prop gives them */
+body[data-theme='material'] [data-btn].btn-text,
+body[data-theme='material'] [data-btn].btn-text:is(:hover, :active) {
+  background-color: transparent;
+}
+
+/* Remaining variants without a btn-* class: ghost, link and outlined-destructive */
+body[data-theme='material'] [data-btn].bg-transparent:not(.btn-outlined, .btn-text):hover {
+  background-color: transparent;
+}
+
+body[data-theme='material'] [data-btn].border-2.border-destructive:not(.btn-outlined) {
+  border-color: var(--md-error);
+}
+
+body[data-theme='material'] [data-btn].border-2.border-destructive:not(.btn-outlined):hover {
+  background-color: transparent;
+  color: var(--md-error);
+}
+
+/* Intent buttons (shared themeTokens.css) become outlined with a role-colored label */
+body[data-theme='material'] :is([data-btn], [data-icon-btn]).intent-base {
+  --m3-fg: var(--md-on-surface-variant);
+}
+
+body[data-theme='material'] :is([data-btn], [data-icon-btn]).intent-success {
+  --m3-fg: var(--md-success);
+}
+
+body[data-theme='material'] :is([data-btn], [data-icon-btn]).intent-warning {
+  --m3-fg: var(--md-warning);
+}
+
+body[data-theme='material'] :is([data-btn], [data-icon-btn]).intent-danger {
+  --m3-fg: var(--md-error);
+}
+
+body[data-theme='material'] :is([data-btn], [data-icon-btn]):is(.intent-base, .intent-success, .intent-warning, .intent-danger),
+body[data-theme='material'] :is([data-btn], [data-icon-btn]):is(.intent-base, .intent-success, .intent-warning, .intent-danger):hover {
+  border-color: var(--md-outline);
+  background-color: transparent;
+  color: var(--m3-fg);
+}
+
+body[data-theme='material'] [data-btn].btn-contained.intent-base,
+body[data-theme='material'] [data-btn].btn-contained.intent-base:hover {
+  border-color: transparent;
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+/* Disabled: on-surface at 12% for containers and outlines, 38% for content */
+body[data-theme='material'] [data-btn]:disabled,
+body[data-theme='material'] [data-btn][aria-disabled='true'] {
+  opacity: 1;
+  color: color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+  box-shadow: none;
+}
+
+body[data-theme='material'] [data-btn].btn-contained:disabled,
+body[data-theme='material'] [data-btn].btn-contained[aria-disabled='true'] {
+  background-color: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
+}
+
+body[data-theme='material'] [data-btn]:is(.btn-outlined, .intent-base, .intent-success, .intent-warning, .intent-danger):disabled {
+  border-color: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
+}
+
+/* ─── Icon buttons ─────────────────────────────────────── */
+
+body[data-theme='material'] [data-icon-btn] {
+  border-radius: var(--md-shape-full);
+  transition:
+    background-color var(--md-duration-short) var(--md-easing-standard),
+    color var(--md-duration-short) var(--md-easing-standard);
+}
+
+/* The state layer replaces the hover fills from the color variants */
+body[data-theme='material'] [data-icon-btn]:not(.intent-base, .intent-success, .intent-warning, .intent-danger):hover {
+  background-color: transparent;
+}
+
+body[data-theme='material'] [data-icon-btn]:disabled {
+  opacity: 1;
+  color: color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+}
+
+body[data-theme='material'] :is([role='dialog'], [role='alert']) button[aria-label='Close'] {
+  border-radius: var(--md-shape-full);
+  opacity: 1;
+}
+
+body[data-theme='material'] [role='dialog'] button[aria-label='Close'],
+body[data-theme='material'] [role='dialog'] button[aria-label='Close']:hover {
+  background-color: transparent;
+  color: var(--md-on-surface-variant);
+}
+
+/* ─── Segmented buttons ────────────────────────────────── */
+/* Toggle groups render as Buttons with aria-pressed inside one bordered strip */
+
+body[data-theme='material'] .overflow-hidden:has(> [data-btn][aria-pressed]) {
+  border-color: var(--md-outline);
+  border-radius: var(--md-shape-full);
+}
+
+body[data-theme='material'] [data-btn][aria-pressed],
+body[data-theme='material'] [data-btn][aria-pressed]:is(:hover, :active) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* An inset shadow, not a border, so the segments keep their width */
+body[data-theme='material'] [data-btn][aria-pressed] + [data-btn][aria-pressed],
+body[data-theme='material'] [data-btn][aria-pressed] + [data-btn][aria-pressed]:is(:hover, :active) {
+  box-shadow: inset 1px 0 0 var(--md-outline);
+}
+
+body[data-theme='material'] [data-btn][aria-pressed='true'],
+body[data-theme='material'] [data-btn][aria-pressed='true']:hover {
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+body[data-theme='material'] [data-btn][aria-pressed='false'],
+body[data-theme='material'] [data-btn][aria-pressed='false']:hover {
+  background-color: transparent;
+  color: var(--md-on-surface);
+}
+
+/* ─── Cards and surfaces ───────────────────────────────── */
+
+body[data-theme='material'] [data-card] {
+  --field-label-background: var(--md-surface-container-low);
+  background-color: var(--md-surface-container-low);
+  color: var(--md-on-surface);
+  border-color: transparent;
+  border-radius: var(--md-shape-md);
+  box-shadow: var(--md-elevation-1);
+  transition:
+    box-shadow var(--md-duration-medium) var(--md-easing-standard),
+    background-color var(--md-duration-medium) var(--md-easing-standard);
+}
+
+body[data-theme='material'] [data-card]:hover {
+  transform: none;
+  box-shadow: var(--md-elevation-1);
+}
+
+body[data-theme='material'] [data-card]:has(> [data-card-action]):hover {
+  box-shadow: var(--md-elevation-2);
+}
+
+/* Outlined cards: the outlined variant (shadow-none) or a card with its own inline border */
+body[data-theme='material'] [data-card].shadow-none,
+body[data-theme='material'] [data-card].shadow-none:hover {
+  border-color: var(--md-outline-variant);
+  box-shadow: none;
+}
+
+body[data-theme='material'] [data-card][data-outlined],
+body[data-theme='material'] [data-card][data-outlined]:hover {
+  box-shadow: none;
+}
+
+/* Page sections (cards titled with an h2) take the large shape */
+body[data-theme='material'] [data-card]:has(h2) {
+  border-radius: var(--md-shape-lg);
+}
+
+body[data-theme='material'] [data-card-action] {
+  border-radius: inherit;
+}
+
+body[data-theme='material'] .bg-card {
+  --field-label-background: var(--md-surface-container-low);
+}
+
+body[data-theme='material'] [data-testid='app-shell-content-frame'] {
+  --field-label-background: var(--md-surface);
+}
+
+/* Tailwind shadow steps map onto the M3 elevation levels */
+body[data-theme='material'] :is(.shadow-sm, .shadow) {
+  --tw-shadow: var(--md-elevation-1);
+}
+
+body[data-theme='material'] .shadow-md {
+  --tw-shadow: var(--md-elevation-2);
+}
+
+body[data-theme='material'] .shadow-lg {
+  --tw-shadow: var(--md-elevation-3);
+}
+
+body[data-theme='material'] .shadow-xl {
+  --tw-shadow: var(--md-elevation-4);
+}
+
+body[data-theme='material'] .shadow-2xl {
+  --tw-shadow: var(--md-elevation-5);
+}
+
+/* Accordion (Radix root > item > h3 header) as an outlined card */
+body[data-theme='material'] [data-orientation]:has(> [data-orientation] > h3[data-orientation]) {
+  border-color: var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+}
+
+body[data-theme='material'] h3[data-orientation] > button {
+  font-weight: 500;
+  border-radius: inherit;
+}
+
+/* ─── Chips ────────────────────────────────────────────── */
+/* Variant classes only exist when the prop is passed, so "filled" means not outlined */
+
+body[data-theme='material'] [data-chip] {
+  border-radius: var(--md-shape-sm);
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  box-shadow: none;
+  transition:
+    background-color var(--md-duration-short) var(--md-easing-standard),
+    border-color var(--md-duration-short) var(--md-easing-standard),
+    color var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] [data-chip]:not(.chip-outlined) {
+  /* Status chips paint inline with these roles; inside filled chips they become containers */
+  --success: var(--md-success-container);
+  --success-foreground: var(--md-on-success-container);
+  --warning: var(--md-warning-container);
+  --warning-foreground: var(--md-on-warning-container);
+  --destructive: var(--md-error-container);
+  --destructive-foreground: var(--md-on-error-container);
+  --info: var(--md-info-container);
+  --info-foreground: var(--md-on-info-container);
+  background-color: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  border-color: transparent;
+  opacity: 1;
+}
+
+body[data-theme='material'] [data-chip]:not(.chip-outlined).chip-primary {
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+body[data-theme='material'] [data-chip]:not(.chip-outlined).chip-secondary {
+  background-color: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+}
+
+body[data-theme='material'] [data-chip]:not(.chip-outlined).chip-error {
+  background-color: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+
+body[data-theme='material'] [data-chip]:not(.chip-outlined).chip-warning {
+  background-color: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+}
+
+body[data-theme='material'] [data-chip]:not(.chip-outlined).chip-success {
+  background-color: var(--md-success-container);
+  color: var(--md-on-success-container);
+}
+
+body[data-theme='material'] [data-chip]:not(.chip-outlined).chip-info {
+  background-color: var(--md-info-container);
+  color: var(--md-on-info-container);
+}
+
+body[data-theme='material'] [data-chip].chip-outlined {
+  background-color: transparent;
+  border-color: var(--md-outline-variant);
+  color: var(--md-on-surface-variant);
+}
+
+body[data-theme='material'] [data-chip].chip-outlined.chip-primary {
+  color: var(--md-primary);
+}
+
+body[data-theme='material'] [data-chip].chip-outlined.chip-secondary {
+  color: var(--md-secondary);
+}
+
+body[data-theme='material'] [data-chip].chip-outlined.chip-error {
+  color: var(--md-error);
+}
+
+body[data-theme='material'] [data-chip].chip-outlined.chip-warning {
+  color: var(--md-warning);
+}
+
+body[data-theme='material'] [data-chip].chip-outlined.chip-success {
+  color: var(--md-success);
+}
+
+body[data-theme='material'] [data-chip].chip-outlined.chip-info {
+  color: var(--md-info);
+}
+
+/* Filter chips: pressed is the selected state */
+body[data-theme='material'] [data-chip][aria-pressed='true'] {
+  background-color: var(--md-secondary-container);
+  border-color: transparent;
+  color: var(--md-on-secondary-container);
+}
+
+body[data-theme='material'] [data-chip]:is(.opacity-50, [disabled]) {
+  opacity: 0.38;
+}
+
+/* ─── Text fields ──────────────────────────────────────── */
+/* TextField renders input.peer / textarea.peer with a floating label after it */
+
+body[data-theme='material'] :is(input, textarea).peer {
+  border-color: var(--md-outline);
+  border-radius: var(--md-shape-xs);
+  background-color: transparent;
+  color: var(--md-on-surface);
+  caret-color: var(--md-primary);
+  transition:
+    border-color var(--md-duration-short) var(--md-easing-standard),
+    box-shadow var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] :is(input, textarea).peer:hover:not(:focus, :disabled) {
+  border-color: var(--md-on-surface);
+}
+
+/* A 1px inset shadow doubles the outline without moving the text */
+body[data-theme='material'] :is(input, textarea).peer:focus {
+  border-color: var(--md-primary);
+  box-shadow: inset 0 0 0 1px var(--md-primary);
+}
+
+body[data-theme='material'] :is(input, textarea).peer.border-destructive,
+body[data-theme='material'] :is(input, textarea).peer.border-destructive:hover {
+  border-color: var(--md-error);
+}
+
+body[data-theme='material'] :is(input, textarea).peer.border-destructive:focus {
+  border-color: var(--md-error);
+  box-shadow: inset 0 0 0 1px var(--md-error);
+}
+
+body[data-theme='material'] :is(input, textarea).peer:disabled {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
+  background-color: transparent;
+  color: color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+}
+
+/* TextField hides placeholders for its floating label; without a label they are the only hint */
+body[data-theme='material'] :is(input, textarea).peer:not(:has(~ label))::placeholder {
+  color: var(--md-on-surface-variant);
+  opacity: 1;
+}
+
+body[data-theme='material'] :is(input, textarea):not(.placeholder-transparent)::placeholder {
+  color: var(--md-on-surface-variant);
+  opacity: 1;
+}
+
+/* Search fields (a SearchIcon adornment) are pill-shaped filled fields */
+body[data-theme='material'] span:has(> svg[data-testid='SearchIcon']) ~ input.peer {
+  border-color: transparent;
+  border-radius: var(--md-shape-full);
+  background-color: var(--md-surface-container-high);
+}
+
+body[data-theme='material'] span:has(> svg[data-testid='SearchIcon']) ~ input.peer:hover:not(:focus, :disabled) {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--md-on-surface) var(--md-state-hover), var(--md-surface-container-high));
+}
+
+body[data-theme='material'] span:has(> svg[data-testid='SearchIcon']) ~ input.peer:focus {
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--md-primary);
+}
+
+/* Radix Select trigger (it keeps aria-autocomplete from the combobox role) */
+body[data-theme='material'] button[aria-autocomplete='none'] {
+  border-color: var(--md-outline);
+  border-radius: var(--md-shape-xs);
+  background-color: transparent;
+  color: var(--md-on-surface);
+  transition:
+    border-color var(--md-duration-short) var(--md-easing-standard),
+    box-shadow var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] button[aria-autocomplete='none']:hover:not(:disabled) {
+  border-color: var(--md-on-surface);
+}
+
+body[data-theme='material'] button[aria-autocomplete='none']:is(:focus, [data-state='open']) {
+  border-color: var(--md-primary);
+  box-shadow: inset 0 0 0 1px var(--md-primary);
+}
+
+body[data-theme='material'] button[aria-autocomplete='none'].border-destructive {
+  border-color: var(--md-error);
+}
+
+body[data-theme='material'] button[aria-autocomplete='none']:disabled {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
+  color: color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+}
+
+/* ─── Checkbox, radio, switch ──────────────────────────── */
+/* Checkbox renders button[role='checkbox']; Switch is one too, told apart by data-switch */
+
+body[data-theme='material'] button[role='checkbox']:not([data-switch]) {
+  border-radius: 2px;
+  border-color: var(--md-on-surface-variant);
+  transition:
+    background-color var(--md-duration-short) var(--md-easing-standard),
+    border-color var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] button[role='checkbox']:not([data-switch]):is([data-state='checked'], [data-state='indeterminate']) {
+  border-color: var(--md-primary);
+  background-color: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+body[data-theme='material'] button[role='radio'] {
+  border-color: var(--md-on-surface-variant);
+  color: var(--md-primary);
+  transition: border-color var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] button[role='radio'][data-state='checked'] {
+  border-color: var(--md-primary);
+}
+
+/* A 40px round state layer around the box or dot */
+body:where([data-theme='material']) :where(button[role='checkbox']:not([data-switch]), button[role='radio']) {
+  position: relative;
+}
+
+body[data-theme='material'] :is(button[role='checkbox']:not([data-switch]), button[role='radio'])::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border-radius: var(--md-shape-full);
+  background-color: var(--md-on-surface);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] :is(button[role='checkbox']:not([data-switch]), button[role='radio'])[data-state='checked']::after {
+  background-color: var(--md-primary);
+}
+
+body[data-theme='material'] :is(button[role='checkbox']:not([data-switch]), button[role='radio']):hover:not(:disabled)::after {
+  opacity: var(--md-state-hover);
+}
+
+body[data-theme='material'] :is(button[role='checkbox']:not([data-switch]), button[role='radio']):is(:focus-visible, :active):not(:disabled)::after {
+  opacity: var(--md-state-focus);
+}
+
+body[data-theme='material'] :is(button[role='checkbox']:not([data-switch]), button[role='radio'], [data-switch]):disabled {
+  opacity: 0.38;
+}
+
+/* Switch: outlined track when off, primary when on; the handle grows when on */
+body[data-theme='material'] [data-switch] {
+  border-color: var(--md-outline);
+  transition:
+    background-color var(--md-duration-short) var(--md-easing-standard),
+    border-color var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] [data-switch][data-state='unchecked'] {
+  background-color: var(--md-surface-container-highest);
+}
+
+body[data-theme='material'] [data-switch][data-state='checked'] {
+  border-color: var(--md-primary);
+  background-color: var(--md-primary);
+}
+
+body[data-theme='material'] [data-switch] > span {
+  /* Tailwind's translate utilities compose these into the thumb transform */
+  --tw-scale-x: 0.6;
+  --tw-scale-y: 0.6;
+  background-color: var(--md-outline);
+  box-shadow: none;
+  transition:
+    transform var(--md-duration-medium) var(--md-easing-standard),
+    background-color var(--md-duration-short) var(--md-easing-standard),
+    box-shadow var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] [data-switch][data-state='checked'] > span {
+  --tw-scale-x: 0.8;
+  --tw-scale-y: 0.8;
+  background-color: var(--md-on-primary);
+}
+
+body[data-theme='material'] [data-switch]:hover:not(:disabled) > span {
+  box-shadow: 0 0 0 10px color-mix(in srgb, var(--md-on-surface) var(--md-state-hover), transparent);
+}
+
+body[data-theme='material'] [data-switch][data-state='checked']:hover:not(:disabled) > span {
+  background-color: var(--md-primary-container);
+  box-shadow: 0 0 0 10px color-mix(in srgb, var(--md-primary) var(--md-state-hover), transparent);
+}
+
+body[data-theme='material'] [data-switch]:active:not(:disabled) > span {
+  --tw-scale-x: 1;
+  --tw-scale-y: 1;
+}
+
+/* ─── Tabs ─────────────────────────────────────────────── */
+
+body[data-theme='material'] [role='tablist'] {
+  border-bottom-color: var(--md-outline-variant);
+}
+
+body[data-theme='material'] [role='tab'] {
+  border-bottom-color: transparent;
+  color: var(--md-on-surface-variant);
+  font-weight: 500;
+  letter-spacing: 0.1px;
+  transition: color var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] [role='tab']:is([data-state='active'], [aria-selected='true']) {
+  border-bottom-color: transparent;
+  color: var(--md-primary);
+}
+
+/* 3px indicator with rounded top corners, sitting on the divider */
+body[data-theme='material'] [role='tab']::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: -2px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background-color: var(--md-primary);
+  opacity: 0;
+  transform: scaleX(0.4);
+  pointer-events: none;
+  transition:
+    transform var(--md-duration-medium) var(--md-easing-standard),
+    opacity var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] [role='tab']:is([data-state='active'], [aria-selected='true'])::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+/* ─── Dialogs ──────────────────────────────────────────── */
+/* Radix dialogs carry data-state; the overlay is the portal sibling right before them */
+
+body[data-theme='material'] :is([role='dialog'], [role='alertdialog'])[data-state] {
+  --field-label-background: var(--md-surface-container-high);
+  background-color: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  border-color: transparent;
+  box-shadow: var(--md-elevation-3);
+}
+
+body[data-theme='material'] :is([role='dialog'], [role='alertdialog'])[data-state]:not(.rounded-none) {
+  border-radius: var(--md-shape-xl);
+}
+
+body[data-theme='material'] > div[data-state]:has(+ :is([role='dialog'], [role='alertdialog'])) {
+  background-color: color-mix(in srgb, var(--md-scrim) 32%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* DialogTitle: the row holding the Radix title span */
+body[data-theme='material'] [role='dialog'][data-state] > div:has(> span[id]) {
+  border-bottom-color: var(--md-outline-variant);
+  color: var(--md-on-surface);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+body[data-theme='material'] [role='dialog'][data-state] > div:last-child:has(> [data-btn]) {
+  border-top-color: var(--md-outline-variant);
+}
+
+/* A dialog-role sheet painted with the card color */
+body[data-theme='material'] [role='dialog']:not([data-state]) {
+  --field-label-background: var(--card);
+}
+
+/* ─── Menus, popovers, select lists ────────────────────── */
+
+body[data-theme='material'] .bg-popover {
+  /* Sticky rows inside menus paint inline with --card; they should match the menu */
+  --card: var(--md-surface-container);
+  --field-label-background: var(--md-surface-container);
+  background-color: var(--md-surface-container);
+  color: var(--md-on-surface);
+  border-color: transparent;
+  border-radius: var(--md-shape-xs);
+  box-shadow: var(--md-elevation-2);
+}
+
+body[data-theme='material'] :is([role='menuitem'], [role='option']) {
+  border-radius: var(--md-shape-xs);
+  color: var(--md-on-surface);
+}
+
+/* The state layer covers hover and highlight; these only drop the old fills */
+body[data-theme='material'] [role='menuitem']:is(:hover, :focus):not(.bg-muted),
+body[data-theme='material'] [role='option'][data-highlighted]:not([data-state='checked']) {
+  background-color: transparent;
+}
+
+body[data-theme='material'] [role='menuitem'].bg-muted,
+body[data-theme='material'] [role='option'][data-state='checked'] {
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+/* ─── Tooltips ─────────────────────────────────────────── */
+/* Radix content sits in the popper wrapper (its trigger shares the open state); div[role=tooltip] covers touch and controlled */
+
+body[data-theme='material'] [data-radix-popper-content-wrapper] > :is([data-state='delayed-open'], [data-state='instant-open']),
+body[data-theme='material'] div[role='tooltip'] {
+  border-radius: var(--md-shape-xs);
+  background-color: var(--md-inverse-surface);
+  color: var(--md-inverse-on-surface);
+  font-weight: 400;
+  letter-spacing: 0.4px;
+  box-shadow: none;
+}
+
+body[data-theme='material'] svg.fill-foreground {
+  fill: var(--md-inverse-surface);
+}
+
+/* ─── Snackbars ────────────────────────────────────────── */
+
+body[data-theme='material'] [class*='snackbar-surface-background'] {
+  border-radius: var(--md-shape-xs);
+  border-color: transparent;
+  box-shadow: var(--md-elevation-3);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body[data-theme='material'] [class*='snackbar-surface-background'] [data-btn] {
+  color: var(--md-inverse-primary);
+}
+
+body[data-theme='material'] [class*='snackbar-surface-background'] button[aria-label='Close'] {
+  border-radius: var(--md-shape-full);
+  color: var(--md-inverse-on-surface);
+  opacity: 1;
+}
+
+/* ─── Alerts and banners ───────────────────────────────── */
+
+body[data-theme='material'] :is(.alert-standard, .alert-outlined, .alert-filled) {
+  border-radius: var(--md-shape-md);
+}
+
+body[data-theme='material'] .alert-standard {
+  border-color: transparent;
+}
+
+body[data-theme='material'] .alert-standard-error {
+  background-color: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+
+body[data-theme='material'] .alert-standard-warning {
+  background-color: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+}
+
+body[data-theme='material'] .alert-standard-info {
+  background-color: var(--md-info-container);
+  color: var(--md-on-info-container);
+}
+
+body[data-theme='material'] .alert-standard-success {
+  background-color: var(--md-success-container);
+  color: var(--md-on-success-container);
+}
+
+body[data-theme='material'] .alert-filled-error {
+  background-color: var(--md-error);
+  border-color: transparent;
+  color: var(--md-on-error);
+}
+
+body[data-theme='material'] .alert-filled-warning {
+  background-color: var(--md-warning);
+  border-color: transparent;
+  color: var(--md-on-warning);
+}
+
+body[data-theme='material'] .alert-filled-info {
+  background-color: var(--md-info);
+  border-color: transparent;
+  color: var(--md-on-info);
+}
+
+body[data-theme='material'] .alert-filled-success {
+  background-color: var(--md-success);
+  border-color: transparent;
+  color: var(--md-on-success);
+}
+
+/* Outlined: neutral text on the surface, the role shows in the outline and icon */
+body[data-theme='material'] .alert-outlined {
+  color: var(--md-on-surface);
+}
+
+body[data-theme='material'] .alert-outlined-error {
+  border-color: var(--md-error);
+}
+
+body[data-theme='material'] .alert-outlined-error [data-testid='alert-icon'] {
+  color: var(--md-error);
+}
+
+body[data-theme='material'] .alert-outlined-warning {
+  border-color: var(--md-warning);
+}
+
+body[data-theme='material'] .alert-outlined-warning [data-testid='alert-icon'] {
+  color: var(--md-warning);
+}
+
+body[data-theme='material'] .alert-outlined-info {
+  border-color: var(--md-info);
+}
+
+body[data-theme='material'] .alert-outlined-info [data-testid='alert-icon'] {
+  color: var(--md-info);
+}
+
+body[data-theme='material'] .alert-outlined-success {
+  border-color: var(--md-success);
+}
+
+body[data-theme='material'] .alert-outlined-success [data-testid='alert-icon'] {
+  color: var(--md-success);
+}
+
+/* ─── Tables ───────────────────────────────────────────── */
+
+body[data-theme='material'] :is(div, [data-card]):has(> table) {
+  border-radius: var(--md-shape-md);
+}
+
+body[data-theme='material'] table thead {
+  background-color: transparent;
+}
+
+body[data-theme='material'] table thead th {
+  color: var(--md-on-surface-variant);
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+body[data-theme='material'] table tbody tr {
+  transition: background-color var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] table tbody tr:hover {
+  background-color: color-mix(in srgb, var(--md-on-surface) var(--md-state-hover), transparent);
+}
+
+body[data-theme='material'] table tbody tr:is([aria-selected='true'], [data-state='selected']) {
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+/* ─── Progress ─────────────────────────────────────────── */
+
+body[data-theme='material'] div[role='progressbar'] {
+  border-radius: var(--md-shape-full);
+  background-color: var(--md-secondary-container);
+}
+
+body[data-theme='material'] [data-testid='progress-indicator'] {
+  border-radius: var(--md-shape-full);
+}
+
+/* ─── Top app bar and navigation ───────────────────────── */
+
+body[data-theme='material'] header[data-nav-container] {
+  /* Pills for everything in the bar that rounds with --radius-ui (nav items, storage widget) */
+  --radius-ui: var(--md-shape-full);
+  --header-nav-active-color: var(--md-on-secondary-container);
+  transition: background-color var(--md-duration-medium) var(--md-easing-standard);
+}
+
+/* The active top-level item (or the section the page is in) */
+body[data-theme='material'] header[data-nav-container] a[data-btn][aria-current='page'] {
+  background-color: var(--md-secondary-container);
+}
+
+body[data-theme='material'] header[data-nav-container] .cursor-help {
+  transition: background-color var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] header[data-nav-container] .cursor-help:hover {
+  background-color: color-mix(in srgb, var(--md-on-surface) var(--md-state-hover), transparent);
+}
+
+/* Section dropdown under a top-level item */
+body[data-theme='material'] header[data-nav-container] [data-btn] + div {
+  --header-subnav-active-color: var(--md-on-secondary-container);
+}
+
+body[data-theme='material'] header[data-nav-container] [data-btn] + div a[aria-current='page'] {
+  background-color: var(--md-secondary-container);
+}
+
+/*
+ * Mobile navigation bar. The icon box
+ * becomes the 64x32 active indicator: a state layer over a pill that grows
+ * from the center, so the cell itself stays transparent.
+ */
+body[data-theme='material'] nav[aria-label='Main'] > button {
+  --mobile-primary-nav-active-background: transparent;
+  --m3-layer: transparent;
+}
+
+body[data-theme='material'] nav[aria-label='Main'] > button > svg {
+  box-sizing: content-box;
+  width: 24px;
+  height: 24px;
+  padding: 4px 20px;
+  border-radius: var(--md-shape-full);
+  background-image:
+    linear-gradient(var(--m3-layer), var(--m3-layer)),
+    linear-gradient(var(--md-secondary-container), var(--md-secondary-container));
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%, 0% 100%;
+  transition:
+    background-size var(--md-duration-medium) var(--md-easing-standard),
+    color var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] nav[aria-label='Main'] > button:hover {
+  --m3-layer: color-mix(in srgb, var(--md-on-surface) var(--md-state-hover), transparent);
+}
+
+body[data-theme='material'] nav[aria-label='Main'] > button:is(:active, :focus-visible) {
+  --m3-layer: color-mix(in srgb, var(--md-on-surface) var(--md-state-pressed), transparent);
+}
+
+body[data-theme='material'] nav[aria-label='Main'] > button[aria-current='page'] > svg {
+  background-size: 100% 100%, 100% 100%;
+  color: var(--md-on-secondary-container);
+}
+
+body[data-theme='material'] nav[aria-label='Main'] > button[aria-current='page'] > span {
+  color: var(--md-on-surface);
+}
+
+body[data-theme='material'] [data-testid='mobile-subnav'] > button {
+  font-weight: 500;
+  letter-spacing: 0.1px;
+}
+
+/* ─── Pagination ───────────────────────────────────────── */
+
+body[data-theme='material'] nav[aria-label='pagination'] button {
+  border-color: transparent;
+  border-radius: var(--md-shape-full);
+  background-color: transparent;
+  color: var(--md-on-surface-variant);
+}
+
+body[data-theme='material'] nav[aria-label='pagination'] button:hover {
+  background-color: transparent;
+  color: var(--md-on-surface);
+}
+
+body[data-theme='material'] nav[aria-label='pagination'] button[aria-current='page'],
+body[data-theme='material'] nav[aria-label='pagination'] button[aria-current='page']:hover {
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  font-weight: 600;
+  opacity: 1;
+}
+
+body[data-theme='material'] nav[aria-label='pagination'] button:disabled {
+  opacity: 1;
+  color: color-mix(in srgb, var(--md-on-surface) 38%, transparent);
+}
+
+/* ─── FAB ──────────────────────────────────────────────── */
+/* Colors, shape and elevation come from the fab and selection-fab tokens */
+
+body[data-theme='material'] .selection-action-fab {
+  transition:
+    background-color var(--md-duration-short) var(--md-easing-standard),
+    box-shadow var(--md-duration-short) var(--md-easing-standard);
+}
+
+body[data-theme='material'] .selection-action-fab:is(:hover, :active),
+body[data-theme='material'] .selection-action-fab--open {
+  transform: none;
+}
+
+/* ─── Reduced motion ───────────────────────────────────── */
+/* Indicators, handles and ripples stop moving; color changes stay */
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme='material'] [role='tab']::before,
+  body[data-theme='material'] [data-switch] > span {
+    transition: none;
+  }
+
+  /* The nav icons carry an inline transition, which only !important outranks */
+  body[data-theme='material'] nav[aria-label='Main'] > button > svg {
+    transition: none !important;
+  }
+
+  body[data-theme='material'] .md-ripple-surface {
+    display: none;
+  }
+}

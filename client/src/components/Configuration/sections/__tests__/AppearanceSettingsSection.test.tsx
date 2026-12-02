@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { AppearanceSettingsSection } from '../AppearanceSettingsSection';
 
 type Engine = {
-  themeMode: 'linear' | 'playful' | 'flat';
+  themeMode: 'material' | 'linear' | 'playful' | 'flat';
   setThemeMode: jest.Mock;
   motionEnabled: boolean;
   setMotionEnabled: jest.Mock;
@@ -64,9 +64,9 @@ describe('AppearanceSettingsSection', () => {
 
   test('renders one card per registered theme', () => {
     render(<AppearanceSettingsSection />);
-    // ALL_THEMES includes playful, linear, flat
+    // ALL_THEMES includes material, playful, linear, flat
     const themeCards = screen.getAllByLabelText(/Select .* theme/i);
-    expect(themeCards).toHaveLength(3);
+    expect(themeCards).toHaveLength(4);
   });
 
   test('toggling Dark Mode calls setColorMode with the new mode', () => {

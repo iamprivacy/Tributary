@@ -86,6 +86,7 @@ export const NavSidebarMobileBottomNav: React.FC<NavSidebarMobileBottomNavProps>
                 key={subItem.key}
                 ref={subSelected ? selectedChipRef : undefined}
                 onClick={() => navigate(subItem.to)}
+                aria-current={subSelected ? 'page' : undefined} // Tributary: Material styles the current page by this
                 style={{
                   background: subSelected ? 'var(--nav-item-bg-selected)' : 'var(--nav-item-bg)',
                   border: subSelected
@@ -126,13 +127,14 @@ export const NavSidebarMobileBottomNav: React.FC<NavSidebarMobileBottomNavProps>
           boxShadow: 'var(--mobile-primary-nav-surface-shadow)',
         }}
       >
-        <nav style={{ display: 'flex', height: MOBILE_NAV_PRIMARY_HEIGHT, backgroundColor: 'transparent' }}>
+        <nav aria-label="Main" style={{ display: 'flex', height: MOBILE_NAV_PRIMARY_HEIGHT, backgroundColor: 'transparent' }}>
           {navItems.map((item, index) => {
             const isActive = index === activeIndex;
             return (
               <button
                 key={item.key}
                 onClick={() => navigate(item.to)}
+                aria-current={isActive ? 'page' : undefined} // Tributary: as above
                 style={{
                   flex: 1,
                   display: 'flex',

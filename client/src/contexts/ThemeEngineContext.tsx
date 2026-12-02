@@ -1,8 +1,11 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+// Tributary: the Material theme is the default and is ripple-enabled; a stored theme choice wins;
+// the color mode is saved only when chosen, so the server default applies until then.
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_THEMES, ThemeMode, getThemeById } from '../themes';
+import { installMaterialRipple } from '../themes/materialRipple';
 
-const DEFAULT_THEME_MODE: ThemeMode = 'linear';
-const DEFAULT_COLOR_MODE: 'light' | 'dark' = 'light';
+const DEFAULT_THEME_MODE: ThemeMode = 'material';
+const DEFAULT_COLOR_MODE: 'light' | 'dark' = 'dark';
 
 interface ThemeEngineState {
   themeMode: ThemeMode;
@@ -12,7 +15,9 @@ interface ThemeEngineState {
   showHeaderWordmark: boolean;
   showSectionIcons: boolean;
   setThemeMode: (mode: ThemeMode) => void;
-  setColorMode: (mode: 'light' | 'dark') => void;
+  // A choice is saved in this browser; { remember: false } only applies the
+  // mode, for the server default while nothing was chosen here
+  setColorMode: (mode: 'light' | 'dark', options?: { remember?: boolean }) => void;
   setMotionEnabled: (enabled: boolean) => void;
   setShowHeaderLogo: (enabled: boolean) => void;
   setShowHeaderWordmark: (enabled: boolean) => void;
@@ -47,6 +52,21 @@ const isThemeMode = (value: string | null): value is ThemeMode => {
   return value !== null && value in ALL_THEMES;
 };
 
+const readInitialThemeMode = (): ThemeMode => {
+  if (typeof window === 'undefined') return DEFAULT_THEME_MODE;
+  const stored = localStorage.getItem(THEME_STORAGE_KEY);
+  return isThemeMode(stored) ? stored : DEFAULT_THEME_MODE;
+};
+
+const readInitialColorMode = (): 'light' | 'dark' => {
+  if (typeof window === 'undefined') return DEFAULT_COLOR_MODE;
+  const stored = localStorage.getItem(COLOR_MODE_STORAGE_KEY);
+  if (stored === 'dark' || stored === 'light') return stored;
+  // With no choice saved here the server's default (darkModeEnabled) applies
+  // once the config loads (App.tsx)
+  return DEFAULT_COLOR_MODE;
+};
+
 const getScopedPreferenceStorageKey = (baseKey: string, mode: ThemeMode) => `${baseKey}:${mode}`;
 
 const readThemeScopedPreference = (
@@ -72,11 +92,8 @@ const readThemeScopedPreference = (
 };
 
 export function ThemeEngineProvider({ children }: { children: React.ReactNode }) {
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
-    if (typeof window === 'undefined') return DEFAULT_THEME_MODE;
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    return isThemeMode(stored) ? stored : DEFAULT_THEME_MODE;
-  });
+  const [themeMode, setThemeMode] = useState<ThemeMode>(readInitialThemeMode);
+  const appliedTokenKeysRef = useRef<string[]>([]);
 
   const [motionEnabled, setMotionEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -87,11 +104,15 @@ export function ThemeEngineProvider({ children }: { children: React.ReactNode })
     return stored === 'true';
   });
 
-  const [colorMode, setColorMode] = useState<'light' | 'dark'>(() => {
-    if (typeof window === 'undefined') return DEFAULT_COLOR_MODE;
-    const stored = localStorage.getItem(COLOR_MODE_STORAGE_KEY);
-    return stored === 'dark' ? 'dark' : DEFAULT_COLOR_MODE;
-  });
+  const [colorMode, setColorModeState] = useState<'light' | 'dark'>(readInitialColorMode);
+  // Saved only when chosen, so a browser with no choice of its own still
+  // follows the server's default
+  const setColorMode = useCallback((mode: 'light' | 'dark', options?: { remember?: boolean }) => {
+    setColorModeState(mode);
+    if (options?.remember !== false && typeof window !== 'undefined') {
+      localStorage.setItem(COLOR_MODE_STORAGE_KEY, mode);
+    }
+  }, []);
 
   const [showHeaderLogo, setShowHeaderLogo] = useState<boolean>(() => {
     const initialTheme = getThemeById(themeMode);
@@ -172,17 +193,33 @@ export function ThemeEngineProvider({ children }: { children: React.ReactNode })
       return isHslTriplet(val) ? `hsl(${val})` : val;
     };
 
+    // Drop tokens the previous theme set that this one does not define, so
+    // they fall back to the stylesheet defaults instead of leaking across themes
+    appliedTokenKeysRef.current.forEach((key) => {
+      if (!(key in tokens)) {
+        root.style.removeProperty(`--${key}`);
+        root.style.removeProperty(`--${key}-raw`);
+      }
+    });
+
     Object.entries(tokens).forEach(([key, value]) => {
       const val = value as string;
       root.style.setProperty(`--${key}`, color(val));
       if (isHslTriplet(val)) {
         root.style.setProperty(`--${key}-raw`, val);
+      } else {
+        root.style.removeProperty(`--${key}-raw`);
       }
     });
+    appliedTokenKeysRef.current = Object.keys(tokens);
 
     localStorage.setItem(THEME_STORAGE_KEY, themeMode);
-    localStorage.setItem(COLOR_MODE_STORAGE_KEY, colorMode);
   }, [themeMode, colorMode]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || themeMode !== 'material') return;
+    return installMaterialRipple();
+  }, [themeMode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -322,7 +359,7 @@ export function ThemeEngineProvider({ children }: { children: React.ReactNode })
       setShowHeaderWordmark,
       setShowSectionIcons,
     }),
-    [themeMode, colorMode, motionEnabled, showHeaderLogo, showHeaderWordmark, showSectionIcons]
+    [themeMode, colorMode, setColorMode, motionEnabled, showHeaderLogo, showHeaderWordmark, showSectionIcons]
   );
 
   return <ThemeEngineContext.Provider value={value}>{children}</ThemeEngineContext.Provider>;

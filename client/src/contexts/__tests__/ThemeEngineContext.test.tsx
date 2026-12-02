@@ -38,14 +38,25 @@ describe('ThemeEngineProvider defaults', () => {
     localStorage.clear();
   });
 
-  it('defaults fresh installs to Dark Modern with the logo and wordmark enabled', () => {
+  it('defaults fresh installs to the Material theme with the logo and wordmark enabled', () => {
     render(
       <ThemeEngineProvider>
         <ThemeEngineProbe />
       </ThemeEngineProvider>
     );
 
-    expect(screen.getByTestId('theme-engine-probe')).toHaveTextContent('linear|true|true|true');
+    expect(screen.getByTestId('theme-engine-probe')).toHaveTextContent('material|true|true|true');
+  });
+
+  // Tributary: Material is the default; an explicit choice stays
+  it.each(['linear', 'flat', 'playful'])('keeps %s when this browser chose it', (mode) => {
+    localStorage.setItem('uiThemeMode', mode);
+    render(
+      <ThemeEngineProvider>
+        <ThemeEngineProbe />
+      </ThemeEngineProvider>
+    );
+    expect(screen.getByTestId('theme-engine-probe')).toHaveTextContent(new RegExp(`^${mode}\\|`));
   });
 
   it('keeps stored theme-scoped header preferences for returning users', () => {
@@ -76,10 +87,10 @@ describe('ThemeEngineProvider defaults', () => {
     await user.click(screen.getByRole('button', { name: 'Hide section icons' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('theme-engine-probe')).toHaveTextContent('linear|true|true|false');
+      expect(screen.getByTestId('theme-engine-probe')).toHaveTextContent('material|true|true|false');
     });
 
-    expect(localStorage.getItem('uiSectionIconsVisible:linear')).toBe('false');
+    expect(localStorage.getItem('uiSectionIconsVisible:material')).toBe('false');
   });
 
   it('loads the selected theme\'s stored section icon preference when the theme changes', async () => {
@@ -101,6 +112,10 @@ describe('ThemeEngineProvider defaults', () => {
   });
 
   it('declares the expected header defaults for each theme', () => {
+    expect(getThemeById('material').headerPreferences).toEqual({
+      showLogoDefault: true,
+      showWordmarkDefault: true,
+    });
     expect(getThemeById('playful').headerPreferences).toEqual({
       showLogoDefault: false,
       showWordmarkDefault: true,
@@ -125,7 +140,7 @@ describe('ThemeEngineProvider defaults', () => {
       );
     }
     render(<FallbackProbe />);
-    expect(screen.getByTestId('fallback-probe')).toHaveTextContent('linear|false|true|light');
+    expect(screen.getByTestId('fallback-probe')).toHaveTextContent('material|false|true|dark');
   });
 
   it('falls back to default theme mode when stored value is not a valid ThemeMode', () => {
@@ -135,7 +150,7 @@ describe('ThemeEngineProvider defaults', () => {
         <ThemeEngineProbe />
       </ThemeEngineProvider>
     );
-    expect(screen.getByTestId('theme-engine-probe')).toHaveTextContent(/^linear\|/);
+    expect(screen.getByTestId('theme-engine-probe')).toHaveTextContent(/^material\|/);
   });
 
   it('reads colorMode from localStorage and applies the dark class to the body', () => {
@@ -149,8 +164,19 @@ describe('ThemeEngineProvider defaults', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 
-  it('treats any non-"dark" stored color mode as light', () => {
+  // Tributary: dark is the default color mode
+  it('treats an unknown stored color mode as the dark default', () => {
     localStorage.setItem('uiColorMode', 'banana');
+    render(
+      <ThemeEngineProvider>
+        <ThemeEngineProbe />
+      </ThemeEngineProvider>
+    );
+    expect(document.body.classList.contains('dark')).toBe(true);
+  });
+
+  it('keeps light when this browser chose it', () => {
+    localStorage.setItem('uiColorMode', 'light');
     render(
       <ThemeEngineProvider>
         <ThemeEngineProbe />
@@ -207,7 +233,7 @@ describe('ThemeEngineProvider defaults', () => {
   });
 
   it('falls back to legacy (non-scoped) preference key when scoped key is missing', () => {
-    // No scoped key for linear, but legacy key exists with "false"
+    // No scoped key for material, but legacy key exists with "false"
     localStorage.setItem('uiHeaderLogoVisible', 'false');
     render(
       <ThemeEngineProvider>
@@ -215,16 +241,63 @@ describe('ThemeEngineProvider defaults', () => {
       </ThemeEngineProvider>
     );
     // First field is themeMode, second is showHeaderLogo
-    expect(screen.getByTestId('theme-engine-probe')).toHaveTextContent('linear|false|true|true');
+    expect(screen.getByTestId('theme-engine-probe')).toHaveTextContent('material|false|true|true');
   });
 
-  it('writes themeMode and colorMode to localStorage on initial render', () => {
+  it('writes the theme mode to localStorage on initial render, and the color mode only once chosen', () => {
     render(
       <ThemeEngineProvider>
         <ThemeEngineProbe />
       </ThemeEngineProvider>
     );
-    expect(localStorage.getItem('uiThemeMode')).toBe('linear');
-    expect(localStorage.getItem('uiColorMode')).toBe('light');
+    expect(localStorage.getItem('uiThemeMode')).toBe('material');
+    // Tributary: not saved until chosen, so the server default can apply
+    expect(localStorage.getItem('uiColorMode')).toBeNull();
+  });
+
+  // Tributary: dark mode follows the server default until it is chosen here
+  describe('color mode', () => {
+    function ColorControls() {
+      const { colorMode, setColorMode } = useThemeEngine();
+      return (
+        <>
+          <span data-testid="color-mode">{colorMode}</span>
+          <button type="button" onClick={() => setColorMode('light', { remember: false })}>
+            Apply server default
+          </button>
+          <button type="button" onClick={() => setColorMode('light')}>
+            Choose light
+          </button>
+        </>
+      );
+    }
+
+    it('applies a server default without saving it as a choice', async () => {
+      const user = userEvent.setup();
+      render(
+        <ThemeEngineProvider>
+          <ColorControls />
+        </ThemeEngineProvider>
+      );
+      expect(screen.getByTestId('color-mode')).toHaveTextContent('dark');
+      expect(localStorage.getItem('uiColorMode')).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Apply server default' }));
+
+      expect(screen.getByTestId('color-mode')).toHaveTextContent('light');
+      expect(document.body.classList.contains('dark')).toBe(false);
+      expect(localStorage.getItem('uiColorMode')).toBeNull();
+    });
+
+    it('saves a choice made in this browser', async () => {
+      const user = userEvent.setup();
+      render(
+        <ThemeEngineProvider>
+          <ColorControls />
+        </ThemeEngineProvider>
+      );
+      await user.click(screen.getByRole('button', { name: 'Choose light' }));
+      expect(localStorage.getItem('uiColorMode')).toBe('light');
+    });
   });
 });
