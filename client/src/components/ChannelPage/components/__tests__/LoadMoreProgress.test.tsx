@@ -18,6 +18,14 @@ test('says how many of the tab total have been read', () => {
   expect(screen.getByText('Read 250 of 1,000 videos from YouTube')).toBeInTheDocument();
 });
 
+test('names the channel\'s site', () => {
+  renderWithProviders(
+    <LoadMoreProgress progress={{ itemsFetched: 30, stage: 'listing' }} total={null} siteLabel="Rumble" />
+  );
+
+  expect(screen.getByText('Read 30 videos from Rumble')).toBeInTheDocument();
+});
+
 test('measures against the Load More limit when the tab is larger', () => {
   renderWithProviders(<LoadMoreProgress progress={{ itemsFetched: 2500, stage: 'listing' }} total={20000} />);
 

@@ -11,10 +11,11 @@ import ChannelVideosInfo from './ChannelVideosInfo';
 import LoadMoreProgress from './LoadMoreProgress';
 import NewVideosNotice from './NewVideosNotice';
 
-const DATE_INFO =
-  'Dates come from YouTube. A ~ marks an estimate (YouTube said something like "1 month ago"); ' +
+// Tributary: the channel's site, not always YouTube
+const dateInfo = (site: string) =>
+  `Dates come from ${site}. A ~ marks an estimate (${site} said something like "1 month ago"); ` +
   'it becomes exact once the video is downloaded or opened. If the order looks off, Load More rebuilds it.';
-const PENDING_DATES_INFO = 'Pending means YouTube listed the video without a date. ';
+const pendingDatesInfo = (site: string) => `Pending means ${site} listed the video without a date. `;
 const SHORTS_DATE_INFO = "YouTube doesn't provide publish dates for Shorts.";
 
 interface ChannelVideosHeaderProps {
@@ -39,6 +40,8 @@ interface ChannelVideosHeaderProps {
   onDismissNewVideos: () => void;
   // Lift the new videos bar above the selection bar at the bottom of the screen.
   raiseNewVideosNotice: boolean;
+  // The site the channel is on (YouTube, Rumble, ...)
+  siteLabel?: string;
 }
 
 function ChannelVideosHeader({
@@ -59,6 +62,7 @@ function ChannelVideosHeader({
   onShowNewVideos,
   onDismissNewVideos,
   raiseNewVideosNotice,
+  siteLabel = 'YouTube',
 }: ChannelVideosHeaderProps) {
   const selectedTabStats = selectedTab ? tabStats?.[selectedTab as ChannelTabType] : undefined;
   const showsTabSummary = Boolean(
@@ -76,10 +80,10 @@ function ChannelVideosHeader({
   const hasPendingDates = videos.some(
     (v) => v.published_at_source === 'estimated' && v.media_type !== 'short'
   );
-  const dateInfo =
+  const dateText =
     selectedTab === 'shorts'
       ? SHORTS_DATE_INFO
-      : (hasPendingDates ? PENDING_DATES_INFO : '') + DATE_INFO;
+      : (hasPendingDates ? pendingDatesInfo(siteLabel) : '') + dateInfo(siteLabel);
 
   return (
     <div
@@ -112,7 +116,7 @@ function ChannelVideosHeader({
               Oldest: {new Date(oldestVideoDate).toLocaleDateString()}
             </Typography>
           )}
-          <ChannelVideosInfo tabStats={tabStats} dateText={dateInfo} highlight={hasPendingDates} />
+          <ChannelVideosInfo tabStats={tabStats} dateText={dateText} highlight={hasPendingDates} />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <Button
@@ -141,7 +145,7 @@ function ChannelVideosHeader({
           </Button>
         </div>
       </div>
-      {showLoadMoreProgress && <LoadMoreProgress progress={fetchProgress} total={selectedTabStats?.total} />}
+      {showLoadMoreProgress && <LoadMoreProgress progress={fetchProgress} total={selectedTabStats?.total} siteLabel={siteLabel} />}
       <NewVideosNotice
         checking={checkingForNewVideos}
         newCount={newVideoCount}

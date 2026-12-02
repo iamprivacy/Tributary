@@ -10,16 +10,16 @@ import { LOAD_MORE_MAX_VIDEOS } from './components/TabDownloadSummary';
 // Load More re-reads the newest LOAD_MORE_MAX_VIDEOS entries of the tab.
 // Members-only entries share those slots but are not in YouTube's public
 // total, so the out-of-reach count is approximate.
-function describeLoadMore(stats: TabDownloadStats | undefined, tabLabel: string): string {
+function describeLoadMore(stats: TabDownloadStats | undefined, tabLabel: string, site: string): string {
   const limit = LOAD_MORE_MAX_VIDEOS.toLocaleString();
   if (!stats || stats.total === null || stats.loaded === undefined) {
-    return `This will load up to the newest ${limit} videos from this channel's '${tabLabel}' tab on YouTube.`;
+    return `This will load up to the newest ${limit} videos from this channel's '${tabLabel}' tab on ${site}.`;
   }
   const total = stats.total.toLocaleString();
   if (stats.loaded >= stats.total) {
     return `All ${total} public videos on this tab are already loaded. Loading again refreshes the list.`;
   }
-  const listed = `YouTube lists ${total} public videos on this tab and ${stats.loaded.toLocaleString()} are loaded.`;
+  const listed = `${site} lists ${total} public videos on this tab and ${stats.loaded.toLocaleString()} are loaded.`;
   if (stats.total <= LOAD_MORE_MAX_VIDEOS) {
     return `${listed} Load More will load the full list.`;
   }
@@ -46,6 +46,8 @@ export interface ChannelVideosDialogsProps {
   defaultProtect?: boolean;
   selectedTab: string;
   tabLabel: string;
+  // The site the channel is on (YouTube, Rumble, ...)
+  siteLabel?: string;
   // Channel page stats for the selected tab; without a YouTube total the
   // Load More dialog falls back to the generic limit.
   tabStats?: TabDownloadStats;
@@ -80,6 +82,7 @@ function ChannelVideosDialogs({
   defaultProtect,
   selectedTab,
   tabLabel,
+  siteLabel = 'YouTube',
   tabStats,
   onDownloadDialogClose,
   onDownloadConfirm,
@@ -96,6 +99,7 @@ function ChannelVideosDialogs({
     <>
       {/* Download Settings Dialog */}
       <DownloadSettingsDialog
+        siteLabels={[siteLabel]}
         open={downloadDialogOpen}
         onClose={onDownloadDialogClose}
         onConfirm={onDownloadConfirm}
@@ -119,7 +123,7 @@ function ChannelVideosDialogs({
         onConfirm={onRefreshConfirm}
       >
         <DialogContentText>
-          {describeLoadMore(tabStats, tabLabel)} <i>This can take quite some time to complete, depending on the size of the channel and your internet connection!</i>
+          {describeLoadMore(tabStats, tabLabel, siteLabel)} <i>This can take quite some time to complete, depending on the size of the channel and your internet connection!</i>
         </DialogContentText>
       </ConfirmDialog>
 

@@ -150,8 +150,12 @@ class ChannelVideoQuery {
       }
 
       // Replace thumbnail with template format (unless video is removed from YouTube)
-      if (!plainVideoObject.youtube_removed) {
+      // Tributary: another platform's video (it has its own link) keeps its own thumbnail.
+      if (!plainVideoObject.youtube_removed && !plainVideoObject.video_url) {
         plainVideoObject.thumbnail = buildVideoThumbnailUrl(videoId);
+      } else if (plainVideoObject.video_url && plainVideoObject.added && !plainVideoObject.thumbnail) {
+        // Tributary: a platform video saved by link has no listed thumbnail, so use the cached local one
+        plainVideoObject.thumbnail = `/images/videothumb-${videoId}.jpg`;
       }
 
       return plainVideoObject;
@@ -227,7 +231,7 @@ class ChannelVideoQuery {
    * Apply tri-state status filters (protected / missing / ignored / watched / deleted).
    * Mode is 'off' (no filtering), 'only' (keep matches), or 'exclude' (drop matches).
    * Missing is "previously downloaded, a file was expected and not found";
-   * deleted is "previously downloaded, removed by Youtarr or marked as deleted"
+   * deleted is "previously downloaded, removed by Tributary or marked as deleted"
    * (see videoRemovalState).
    * Watched is "has a watched-by entry under the configured watched rule";
    * never-downloaded videos are never watched.
@@ -288,7 +292,7 @@ class ChannelVideoQuery {
    * @param {number|null} maxDuration - Maximum duration in seconds (default null)
    * @param {string|null} dateFrom - Filter videos from this date (ISO string, default null)
    * @param {string|null} dateTo - Filter videos to this date (ISO string, default null)
-   * @param {string} deletedFilter - Tri-state filter on videos Youtarr deleted: 'off' | 'only' | 'exclude' (default 'off')
+   * @param {string} deletedFilter - Tri-state filter on videos Tributary deleted: 'off' | 'only' | 'exclude' (default 'off')
    * @returns {Promise<Array>} - Array of video objects with download status
    */
   async fetchNewestVideosFromDb(channelId, limit = 50, offset = 0, downloadedFilter = 'off', searchQuery = '', sortBy = 'date', sortOrder = 'desc', checkFiles = false, mediaType = 'video', minDuration = null, maxDuration = null, dateFrom = null, dateTo = null, protectedFilter = 'off', missingFilter = 'off', ignoredFilter = 'off', watchedFilter = 'off', ratingFilter = null, deletedFilter = 'off') {
@@ -360,6 +364,8 @@ class ChannelVideoQuery {
         youtube_id: v.youtube_id || v.youtubeId,
         title: v.title,
         thumbnail: v.thumbnail,
+        // Tributary: the re-enrichment must see the platform link, or it builds a YouTube thumbnail
+        video_url: v.video_url,
         duration: v.duration,
         publishedAt: v.publishedAt,
         availability: v.availability,
@@ -413,7 +419,7 @@ class ChannelVideoQuery {
    * @param {number|null} maxDuration - Maximum duration in seconds (default null)
    * @param {string|null} dateFrom - Filter videos from this date (ISO string, default null)
    * @param {string|null} dateTo - Filter videos to this date (ISO string, default null)
-   * @param {string} deletedFilter - Tri-state filter on videos Youtarr deleted: 'off' | 'only' | 'exclude' (default 'off')
+   * @param {string} deletedFilter - Tri-state filter on videos Tributary deleted: 'off' | 'only' | 'exclude' (default 'off')
    * @returns {Promise<Object>} - Object with totalCount and oldestVideoDate
    */
   async getChannelVideoStats(channelId, downloadedFilter = 'off', searchQuery = '', mediaType = 'video', minDuration = null, maxDuration = null, dateFrom = null, dateTo = null, protectedFilter = 'off', missingFilter = 'off', ignoredFilter = 'off', watchedFilter = 'off', ratingFilter = null, deletedFilter = 'off') {

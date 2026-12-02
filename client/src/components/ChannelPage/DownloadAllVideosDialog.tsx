@@ -35,6 +35,10 @@ interface DownloadAllVideosDialogProps {
   // Parent-owned full metadata fetch (the "Load More" flow) so the preview
   // count covers the whole channel tab. Resolves null on failure.
   runMetadataFetch: () => Promise<unknown>;
+  // The server's reason when that fetch failed
+  metadataFetchError?: string | null;
+  // The site the channel is on (YouTube, Rumble, ...)
+  siteLabel?: string;
   onStarted: (queued: number) => void;
 }
 
@@ -63,6 +67,8 @@ function DownloadAllVideosDialog({
   defaultAudioFormatSource,
   defaultProtect,
   runMetadataFetch,
+  metadataFetchError,
+  siteLabel = 'YouTube',
   onStarted,
 }: DownloadAllVideosDialogProps) {
   const {
@@ -167,8 +173,8 @@ function DownloadAllVideosDialog({
 
             {!preparing && metadataFetchFailed && (
               <Alert severity="warning" style={{ marginBottom: 16 }}>
-                Could not refresh this channel&apos;s video list from YouTube, so
-                the download count may be incomplete.
+                Could not refresh this channel&apos;s video list from {siteLabel}, so
+                the download count may be incomplete.{metadataFetchError ? ` ${metadataFetchError}` : ''}
               </Alert>
             )}
 
@@ -198,7 +204,7 @@ function DownloadAllVideosDialog({
                     deleted) are not included.
                   </Typography>
                   <Typography component="li" variant="body2" color="text.secondary">
-                    Youtarr runs one download job at a time, so all other
+                    Tributary runs one download job at a time, so all other
                     downloads (including scheduled channel downloads) will wait
                     until this finishes.
                   </Typography>
@@ -230,6 +236,7 @@ function DownloadAllVideosDialog({
       </Dialog>
 
       <DownloadSettingsDialog
+        siteLabels={[siteLabel]}
         open={open && step === 'settings'}
         onClose={onClose}
         onConfirm={handleSettingsConfirm}

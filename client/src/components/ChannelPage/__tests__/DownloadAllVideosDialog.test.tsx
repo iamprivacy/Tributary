@@ -148,11 +148,19 @@ describe('DownloadAllVideosDialog', () => {
     mockHookState.preview = PREVIEW;
     const runMetadataFetch = jest.fn().mockResolvedValue(null);
 
-    render(<DownloadAllVideosDialog {...baseProps} runMetadataFetch={runMetadataFetch} />);
+    render(
+      <DownloadAllVideosDialog
+        {...baseProps}
+        runMetadataFetch={runMetadataFetch}
+        metadataFetchError="Platform helper list timed out"
+        siteLabel="Rumble"
+      />
+    );
 
-    expect(
-      await screen.findByText(/count may be incomplete/i)
-    ).toBeInTheDocument();
+    const warning = await screen.findByText(/count may be incomplete/i);
+    // The channel's own site, and the server's reason
+    expect(warning).toHaveTextContent("Could not refresh this channel's video list from Rumble");
+    expect(warning).toHaveTextContent('Platform helper list timed out');
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled();
     });

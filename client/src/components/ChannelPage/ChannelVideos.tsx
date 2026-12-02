@@ -4,10 +4,12 @@ import {
   Download as DownloadIcon,
   Trash2 as DeleteIcon,
   Ban as BlockIcon,
+  RotateCcw as ForgetIcon,
 } from '../../lib/icons';
 import useMediaQuery from '../../hooks/useMediaQuery';
 import { ChannelVideo } from '../../types/ChannelVideo';
 import VideoModal from '../shared/VideoModal';
+import ConfirmDialog from '../shared/ConfirmDialog';
 import {
   VideoListContainer,
   VideoListPaginationBar,
@@ -27,6 +29,7 @@ import { channelVideoToModalData } from './channelVideoModalData';
 import { useChannelSelectionPill } from './hooks/useChannelVideoSelection';
 import { useChannelVideosController } from './hooks/useChannelVideosController';
 import { getTabLabel } from '../../utils/channelTabs';
+import { platformLabel } from '../../platforms'; // Tributary
 
 interface ChannelVideosProps {
   token: string | null;
@@ -36,6 +39,8 @@ interface ChannelVideosProps {
   channelVideoQuality?: string | null;
   channelAudioFormat?: string | null;
   channelAvailableTabs?: string | null;
+  // Tributary: the site the channel is on, named in the page's messages
+  channelPlatform?: string | null;
   onVideosLoaded?: (channelId: string) => void;
 }
 
@@ -47,6 +52,7 @@ function ChannelVideos({
   token,
   channelAutoDownloadTabs,
   channelName = '',
+  channelPlatform,
   ...channelProps
 }: ChannelVideosProps) {
   const isMobile = useMediaQuery('(max-width: 767px)');
@@ -106,6 +112,14 @@ function ChannelVideos({
       intent: 'warning',
       onClick: () => bulkActions.ignoreSelected(),
     },
+    {
+      id: 'forget-history',
+      label: 'Forget history',
+      icon: <ForgetIcon size={14} />,
+      intent: 'warning',
+      disabled: () => bulkActions.forgettableSelected.length === 0,
+      onClick: () => bulkActions.requestForget(),
+    },
   ];
   const deleteActions: SelectionAction<string>[] = [
     {
@@ -128,6 +142,7 @@ function ChannelVideos({
   }, [isMobile, viewMode, setViewMode]);
 
   const tabLabel = getTabLabel(selectedTab || 'videos');
+  const siteLabel = platformLabel(channelPlatform);
 
   const renderPaginationBar = (placement: 'top' | 'bottom') => (
     <VideoListPaginationBar
@@ -176,6 +191,7 @@ function ChannelVideos({
               onShowNewVideos={newVideosNotice.show}
               onDismissNewVideos={newVideosNotice.dismiss}
               raiseNewVideosNotice={Boolean(isMobile && activeSelection?.hasSelection)}
+              siteLabel={siteLabel}
             />
           }
           toolbarRightActions={
@@ -215,6 +231,7 @@ function ChannelVideos({
               onSortChange={query.changeSort}
               onToggleIgnore={rowActions.toggleIgnore}
               onToggleProtection={rowActions.toggleProtection}
+              onForgetHistory={rowActions.forgetHistory}
               onMobileTooltip={setMobileTooltip}
               onVideoClick={setModalVideo}
             />
@@ -257,6 +274,7 @@ function ChannelVideos({
         {...downloadDefaults}
         selectedTab={selectedTab || 'videos'}
         tabLabel={tabLabel}
+        siteLabel={siteLabel}
         tabStats={selectedTabStats}
         onDownloadDialogClose={bulkActions.closeDownloadDialog}
         onDownloadConfirm={bulkActions.confirmDownload}
@@ -279,8 +297,25 @@ function ChannelVideos({
         tabLabel={tabLabel}
         {...downloadDefaults}
         runMetadataFetch={listing.runMetadataFetch}
+        metadataFetchError={listing.loadMoreError}
+        siteLabel={siteLabel}
         onStarted={listing.onDownloadAllStarted}
       />
+
+      <ConfirmDialog
+        open={bulkActions.forgetDialogOpen}
+        tone="warning"
+        title="Forget download history"
+        confirmLabel={`Forget ${bulkActions.forgettableSelected.length}`}
+        onCancel={bulkActions.cancelForget}
+        onConfirm={() => { void bulkActions.confirmForget(); }}
+      >
+        {bulkActions.forgettableSelected.length === 1
+          ? '1 of the selected videos has no file but is still marked as downloaded, so channel downloads and Download all'
+            + ' skip it. Forget that, so it can be downloaded again?'
+          : `${bulkActions.forgettableSelected.length} of the selected videos have no file but are still marked as downloaded,`
+            + ' so channel downloads and Download all skip them. Forget that, so they can be downloaded again?'}
+      </ConfirmDialog>
 
       {modalVideo && (
         <VideoModal

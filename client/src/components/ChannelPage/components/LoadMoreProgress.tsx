@@ -11,22 +11,24 @@ interface LoadMoreProgressProps {
   progress: FetchProgress | null;
   // YouTube's public count for the tab; null or undefined until it is known.
   total: number | null | undefined;
+  // The site the channel is on (YouTube, Rumble, ...)
+  siteLabel?: string;
 }
 
-function describeProgress(progress: FetchProgress, target: number | null): string {
+function describeProgress(progress: FetchProgress, target: number | null, site: string): string {
   const read = progress.itemsFetched.toLocaleString();
   if (progress.stage === 'saving') {
     return `Saving ${read} videos...`;
   }
   if (target !== null && progress.itemsFetched <= target) {
-    return `Read ${read} of ${target.toLocaleString()} videos from YouTube`;
+    return `Read ${read} of ${target.toLocaleString()} videos from ${site}`;
   }
-  return `Read ${read} videos from YouTube`;
+  return `Read ${read} videos from ${site}`;
 }
 
 // Fills against the tab's public total (capped at the Load More limit) while
 // yt-dlp lists the tab; without a total, or while saving, it stays indeterminate.
-const LoadMoreProgress: React.FC<LoadMoreProgressProps> = ({ progress, total }) => {
+const LoadMoreProgress: React.FC<LoadMoreProgressProps> = ({ progress, total, siteLabel = 'YouTube' }) => {
   const target = total ? Math.min(total, LOAD_MORE_MAX_VIDEOS) : null;
   const percent = progress?.stage === 'listing' && target !== null
     ? Math.min(MAX_LISTING_PERCENT, (progress.itemsFetched / target) * 100)
@@ -41,7 +43,7 @@ const LoadMoreProgress: React.FC<LoadMoreProgressProps> = ({ progress, total }) 
       />
       {progress && (
         <Typography variant="caption" color="text.secondary" className="mt-1 block">
-          {describeProgress(progress, target)}
+          {describeProgress(progress, target, siteLabel)}
         </Typography>
       )}
     </div>

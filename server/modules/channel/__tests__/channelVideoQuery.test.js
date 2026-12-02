@@ -77,6 +77,32 @@ describe('channelVideoQuery', () => {
       expect(result[1].video_resolution).toBeNull();
     });
 
+    test('keeps the thumbnail of another platform\'s video and builds YouTube\'s from the id', async () => {
+      const Video = require('../../../models/video');
+      Video.findAll = jest.fn().mockResolvedValue([]);
+
+      const result = await channelVideoQuery.enrichVideosWithDownloadStatus([
+        { youtube_id: 'v7gzzdi', thumbnail: 'https://cdn.example/r.jpg', video_url: 'https://rumble.com/v7j6cb0-x.html' },
+        { youtube_id: 'jNQXAC9IVRw', thumbnail: 'stale' }
+      ]);
+
+      expect(result[0].thumbnail).toBe('https://cdn.example/r.jpg');
+      expect(result[1].thumbnail).toBe('https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg');
+    });
+
+    test('a downloaded platform video without a listed thumbnail shows the cached local one', async () => {
+      const Video = require('../../../models/video');
+      Video.findAll = jest.fn().mockResolvedValue([{ youtubeId: 'v7gzadc', removed: false }]);
+
+      const result = await channelVideoQuery.enrichVideosWithDownloadStatus([
+        { youtube_id: 'v7gzadc', thumbnail: null, video_url: 'https://rumble.com/v7j5nau-x.html' },
+        { youtube_id: 'v7gzzdi', thumbnail: null, video_url: 'https://rumble.com/v7j6cb0-x.html' }
+      ]);
+
+      expect(result[0].thumbnail).toBe('/images/videothumb-v7gzadc.jpg');
+      expect(result[1].thumbnail).toBeNull();
+    });
+
     test('should handle plain objects without toJSON', async () => {
       const Video = require('../../../models/video');
 
@@ -603,6 +629,20 @@ describe('channelVideoQuery', () => {
       expect(result[1].removed).toBe(true);
     });
 
+    test('keeps another platform\'s thumbnail on a page with checkFiles=true', async () => {
+      const Video = require('../../../models/video');
+      ChannelVideo.findAll.mockResolvedValue([
+        { youtube_id: 'v7gzzdi', title: 'R', thumbnail: 'https://cdn.example/r.jpg', video_url: 'https://rumble.com/v7j6cb0-x.html', publishedAt: '2024-01-02', toJSON() { return this; } },
+        { youtube_id: 'jNQXAC9IVRw', title: 'Y', thumbnail: 'stale', publishedAt: '2024-01-01', toJSON() { return this; } }
+      ]);
+      Video.findAll = jest.fn().mockResolvedValue([]);
+
+      const result = await channelVideoQuery.fetchNewestVideosFromDb('rumble-x', 50, 0, 'off', '', 'date', 'desc', true);
+
+      expect(result[0].thumbnail).toBe('https://cdn.example/r.jpg');
+      expect(result[1].thumbnail).toBe('https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg');
+    });
+
     test('should include ignored and ignored_at fields in paginated results', async () => {
       const Video = require('../../../models/video');
       const mockVideos = [
@@ -678,7 +718,7 @@ describe('channelVideoQuery', () => {
       expect(result[0].youtube_id).toBe('video1');
     });
 
-    test('missingFilter=only leaves out videos Youtarr deleted', async () => {
+    test('missingFilter=only leaves out videos Tributary deleted', async () => {
       const Video = require('../../../models/video');
       ChannelVideo.findAll.mockResolvedValue([
         { youtube_id: 'video1', title: 'Missing', publishedAt: '2024-01-03', toJSON() { return this; } },
@@ -699,7 +739,7 @@ describe('channelVideoQuery', () => {
       expect(result.map(v => v.youtube_id)).toEqual(['video1']);
     });
 
-    test('deletedFilter=only keeps videos Youtarr deleted, including ones removed before the reason was recorded', async () => {
+    test('deletedFilter=only keeps videos Tributary deleted, including ones removed before the reason was recorded', async () => {
       const Video = require('../../../models/video');
       ChannelVideo.findAll.mockResolvedValue([
         { youtube_id: 'video1', title: 'Missing', publishedAt: '2024-01-03', toJSON() { return this; } },
