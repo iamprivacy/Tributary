@@ -8,6 +8,30 @@ import {
 } from '../channelHelpers';
 
 describe('channelHelpers Utility', () => {
+  describe('normalizeChannelUrl (other platforms)', () => {
+    test('a Rumble channel link passes through without its share tag', () => {
+      expect(normalizeChannelUrl('https://rumble.com/c/x?e9s=src_v1_cbl')).toBe('https://rumble.com/c/x');
+    });
+
+    test('Twitch and Kick links pass through', () => {
+      expect(normalizeChannelUrl('https://www.twitch.tv/somestreamer')).toBe('https://www.twitch.tv/somestreamer');
+      expect(normalizeChannelUrl('kick.com/somestreamer')).toBe('https://kick.com/somestreamer');
+    });
+
+    test('a trailing slash is dropped', () => {
+      expect(normalizeChannelUrl('rumble.com/c/x/')).toBe('https://rumble.com/c/x');
+    });
+
+    test('an unsupported site is not a channel link', () => {
+      expect(normalizeChannelUrl('vimeo.com/user1')).toBeNull();
+      expect(normalizeChannelUrl('foo.bar')).toBeNull();
+    });
+
+    test('a bare word still becomes a YouTube handle', () => {
+      expect(normalizeChannelUrl('somename')).toBe('https://www.youtube.com/@somename');
+    });
+  });
+
   describe('normalizeChannelUrl', () => {
     describe('handle (@username) URLs', () => {
       test('normalizes @username to full YouTube URL', () => {

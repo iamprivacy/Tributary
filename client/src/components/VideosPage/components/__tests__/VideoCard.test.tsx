@@ -138,7 +138,7 @@ describe('VideoCard', () => {
     expect(screen.getByText('Missing')).toBeInTheDocument();
   });
 
-  test('shows a neutral Deleted chip for a video Youtarr removed', () => {
+  test('shows a neutral Deleted chip for a video Tributary removed', () => {
     renderCard({ video: { ...baseVideo, removed: true, removed_reason: 'auto_removal', removed_detail: 'older than 30 days' } });
     expect(screen.getByText('Deleted')).toBeInTheDocument();
     expect(screen.queryByText('Missing')).not.toBeInTheDocument();
@@ -175,5 +175,16 @@ describe('VideoCard', () => {
   test('does not render a Watched chip when watchedBy is absent', () => {
     renderCard();
     expect(screen.queryByText('Watched')).not.toBeInTheDocument();
+  });
+
+  test('another platform\'s row shows its platform icon', () => {
+    renderCard({ video: { ...baseVideo, video_url: 'https://rumble.com/v5xyz-a-video.html' } });
+    expect(screen.getByRole('img', { name: 'Rumble' })).toBeInTheDocument();
+  });
+
+  test('a YouTube row shows no platform icon', () => {
+    renderCard();
+    expect(screen.queryByRole('img', { name: 'Rumble' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'YouTube' })).not.toBeInTheDocument();
   });
 });

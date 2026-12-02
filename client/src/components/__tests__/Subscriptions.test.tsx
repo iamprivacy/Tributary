@@ -7,6 +7,11 @@ import Subscriptions from '../Subscriptions';
 import { renderWithProviders, createMockWebSocketContext, deliverSocketMessage } from '../../test-utils';
 import { Channel } from '../../types/Channel';
 
+// Tributary: GET /api/creators
+jest.mock('axios', () => ({ get: jest.fn() }));
+const mockAxiosGet = require('axios').get as jest.Mock;
+let mockCreators: Array<{ id: number; name: string }> = [];
+
 // Mock custom hooks
 jest.mock('../../hooks/useMediaQuery');
 
@@ -212,6 +217,8 @@ describe('Subscriptions Component', () => {
     (useMediaQuery as jest.Mock).mockReturnValue(false);
     mockNavigate.mockClear();
     mockLocationState = null;
+    mockCreators = [];
+    mockAxiosGet.mockImplementation(() => Promise.resolve({ data: mockCreators }));
 
     // Default mock responses
     useChannelList.mockReturnValue({
@@ -281,7 +288,7 @@ describe('Subscriptions Component', () => {
 
     test('displays add channel input and button', () => {
       renderSubscriptions();
-      expect(screen.getByPlaceholderText('Paste a channel URL or @handle')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^channel$/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /import/i })).toBeInTheDocument();
     });
@@ -499,7 +506,7 @@ describe('Subscriptions Component', () => {
 
       renderSubscriptions();
 
-      const input = screen.getByPlaceholderText('Paste a channel URL or @handle');
+      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
       await user.type(input, 'https://www.youtube.com/@newchannel');
       await user.click(screen.getByRole('button', { name: /^channel$/i }));
 
@@ -514,7 +521,7 @@ describe('Subscriptions Component', () => {
 
       renderSubscriptions();
 
-      const input = screen.getByPlaceholderText('Paste a channel URL or @handle');
+      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
       await user.type(input, 'https://www.youtube.com/@newchannel');
       await user.keyboard('{Enter}');
 
@@ -538,7 +545,7 @@ describe('Subscriptions Component', () => {
 
       renderSubscriptions();
 
-      const input = screen.getByPlaceholderText('Paste a channel URL or @handle') as HTMLInputElement;
+      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle') as HTMLInputElement;
       await user.type(input, 'https://www.youtube.com/@newchannel');
       await user.click(screen.getByRole('button', { name: /^channel$/i }));
 
@@ -556,7 +563,7 @@ describe('Subscriptions Component', () => {
 
       renderSubscriptions();
 
-      const input = screen.getByPlaceholderText('Paste a channel URL or @handle');
+      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
       await user.type(input, 'https://www.youtube.com/@invalid');
       await user.click(screen.getByRole('button', { name: /^channel$/i }));
 
@@ -593,7 +600,7 @@ describe('Subscriptions Component', () => {
 
       renderSubscriptions();
 
-      const input = screen.getByPlaceholderText('Paste a channel URL or @handle');
+      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
       await user.type(input, 'https://www.youtube.com/@existing');
       await user.click(screen.getByRole('button', { name: /^channel$/i }));
 
@@ -618,7 +625,7 @@ describe('Subscriptions Component', () => {
     };
 
     const lookUp = async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.type(screen.getByPlaceholderText('Paste a channel URL or @handle'), lookedUpChannel.url);
+      await user.type(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle'), lookedUpChannel.url);
       await user.click(screen.getByRole('button', { name: /^channel$/i }));
     };
 
@@ -748,7 +755,7 @@ describe('Subscriptions Component', () => {
       const user = userEvent.setup();
       renderSubscriptions();
 
-      await user.type(screen.getByPlaceholderText('Paste a channel URL or @handle'), 'leftover');
+      await user.type(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle'), 'leftover');
       await user.click(screen.getByText('Playlists (0)'));
 
       expect((screen.getByPlaceholderText('Paste a playlist URL') as HTMLInputElement).value).toBe('');
@@ -1236,6 +1243,28 @@ describe('Subscriptions Component', () => {
       });
     });
 
+    test('the Creator filter shows only when creators exist and sends the chosen id', async () => {
+      const user = userEvent.setup();
+      mockCreators = [{ id: 3, name: 'Ann' }, { id: 5, name: 'Bob' }];
+      renderSubscriptions();
+
+      await user.click(await screen.findByRole('button', { name: 'Creator' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Bob' }));
+
+      await waitFor(() => {
+        expect(useChannelList).toHaveBeenLastCalledWith(
+          expect.objectContaining({ creatorId: 5, page: 1 })
+        );
+      });
+      expect(screen.getByRole('button', { name: 'Creator: Bob' })).toBeInTheDocument();
+    });
+
+    test('has no Creator filter without creators', async () => {
+      renderSubscriptions();
+      await waitFor(() => expect(mockAxiosGet).toHaveBeenCalled());
+      expect(screen.queryByRole('button', { name: /^Creator/ })).not.toBeInTheDocument();
+    });
+
     test('shows the full list again as soon as the input is cleared', async () => {
       const user = userEvent.setup();
       renderSubscriptions();
@@ -1667,7 +1696,7 @@ describe('Subscriptions Component', () => {
 
       renderSubscriptions();
 
-      const input = screen.getByPlaceholderText('Paste a channel URL or @handle');
+      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
       await user.type(input, '@test');
       await user.click(screen.getByRole('button', { name: /^channel$/i }));
 

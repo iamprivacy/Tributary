@@ -23,6 +23,20 @@ jest.mock('../ChannelPage/ChannelVideos', () => ({
   }
 }));
 
+// Tributary: creators
+jest.mock('../ChannelPage/CreatorChannels', () => ({
+  __esModule: true,
+  default: (props: any) => {
+    const React = require('react');
+    return React.createElement('div', {
+      'data-testid': 'creator-channels',
+      'data-creator-id': String(props.creatorId),
+      'data-channel-id': props.channelId,
+      'data-token': props.token,
+    });
+  }
+}));
+
 jest.mock('../ChannelPage/ChannelSettingsDialog', () => ({
   __esModule: true,
   default: (props: any) => {
@@ -318,6 +332,45 @@ describe('ChannelPage Component', () => {
         'href',
         'https://www.youtube.com/channel/UC123456'
       );
+    });
+
+    test('shows the creator block when the channel has a creator and not otherwise', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValueOnce({ ...mockChannel, creator_id: 5 }) });
+      const view = render(
+        <BrowserRouter>
+          <ChannelPage token={mockToken} />
+        </BrowserRouter>
+      );
+      const block = await screen.findByTestId('creator-channels');
+      expect(block).toHaveAttribute('data-creator-id', '5');
+      expect(block).toHaveAttribute('data-channel-id', 'UC123456');
+      expect(block).toHaveAttribute('data-token', mockToken);
+      view.unmount();
+
+      mockFetch.mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValueOnce({ ...mockChannel, creator_id: null }) });
+      render(
+        <BrowserRouter>
+          <ChannelPage token={mockToken} />
+        </BrowserRouter>
+      );
+      await screen.findByText('Tech Channel');
+      expect(screen.queryByTestId('creator-channels')).not.toBeInTheDocument();
+    });
+
+    test('links to another platform\'s channel on its own page', async () => {
+      const rumbleChannel = { ...mockChannel, platform: 'rumble', url: 'https://rumble.com/c/SomeShow', channel_id: 'rumble-SomeShow' };
+      mockFetch.mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValueOnce(rumbleChannel) });
+      render(
+        <BrowserRouter>
+          <ChannelPage token={mockToken} />
+        </BrowserRouter>
+      );
+
+      expect(await screen.findByRole('link', { name: 'Open in Rumble' })).toHaveAttribute(
+        'href',
+        'https://rumble.com/c/SomeShow'
+      );
+      expect(screen.queryByRole('link', { name: 'Open in YouTube' })).not.toBeInTheDocument();
     });
 
     test('renders ChannelVideos component with token and channelAutoDownloadTabs props', async () => {

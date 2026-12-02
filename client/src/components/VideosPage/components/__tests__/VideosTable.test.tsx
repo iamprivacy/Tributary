@@ -159,4 +159,15 @@ describe('VideosTable', () => {
     renderTable();
     expect(screen.queryByText('Watched')).not.toBeInTheDocument();
   });
+
+  test('another platform\'s row shows its platform icon', () => {
+    renderTable({ videos: [{ ...sampleVideos[0], video_url: 'https://rumble.com/v5xyz-a-video.html' }] });
+    expect(screen.getByRole('img', { name: 'Rumble' })).toBeInTheDocument();
+  });
+
+  test('a YouTube row shows no platform icon', () => {
+    renderTable();
+    expect(screen.queryByRole('img', { name: 'Rumble' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'YouTube' })).not.toBeInTheDocument();
+  });
 });

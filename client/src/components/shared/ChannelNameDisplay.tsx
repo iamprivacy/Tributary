@@ -3,6 +3,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Typography } from '../ui';
 import { Plus } from '../../lib/icons';
 import { youtubeChannelUrl } from '../../utils/youtubeUrls';
+import { isPlatformChannelId } from '../../platforms'; // Tributary
 
 interface ChannelNameDisplayProps {
   channelName: string;
@@ -38,7 +39,8 @@ export default function ChannelNameDisplay({
     );
   }
 
-  if (videoChannelId) {
+  // Tributary: another platform's channel id (<platform>-<id>) has no YouTube page to add from
+  if (videoChannelId && !isPlatformChannelId(videoChannelId)) {
     const channelUrl = youtubeChannelUrl(videoChannelId);
     const activate = (e: React.SyntheticEvent) => {
       e.stopPropagation();

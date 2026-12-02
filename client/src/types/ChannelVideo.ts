@@ -14,10 +14,12 @@ import type { RemovalReason } from '../utils/videoRemoval';
 export type MembersAccessState = 'no_cookies' | 'unchecked' | 'confirmed' | 'denied';
 
 export interface ChannelVideo {
-  activity?: 'queued' | 'downloading';
+  activity?: 'queued' | 'downloading' | 'converting';
   id?: number;
   title: string;
   youtube_id: string;
+  // Tributary: the video's page on its platform; YouTube rows have none
+  video_url?: string | null;
   publishedAt: string | null | undefined;
   // Provenance of publishedAt. The server blanks publishedAt for 'estimated'
   // rows (ordering-only placeholders), so UI date displays never see them.

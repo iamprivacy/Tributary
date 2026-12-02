@@ -80,6 +80,7 @@ describe('useChannelVideoBulkActions', () => {
         removeFromDeletion: jest.fn(),
       },
       setIgnored: jest.fn(),
+      setForgotten: jest.fn(),
       refetchVideos: jest.fn().mockResolvedValue(undefined),
       refetchTabStats: jest.fn().mockResolvedValue(undefined),
       notify: jest.fn(),
@@ -117,6 +118,19 @@ describe('useChannelVideoBulkActions', () => {
         overrideSettings: settings,
         channelId: 'UC123',
       });
+    });
+
+    test('another platform\'s video sends its own link; a YouTube video its watch link', async () => {
+      props.videos = [video('one'), video('v5xyz', { video_url: 'https://rumble.com/v5xyz-a-video.html' })];
+      const { result } = renderActions({ checkedBoxes: ['v5xyz', 'one'] });
+
+      await act(() => result.current.confirmDownload(null));
+
+      expect(triggerDownloads).toHaveBeenCalledWith(
+        expect.objectContaining({
+          urls: ['https://rumble.com/v5xyz-a-video.html', 'https://www.youtube.com/watch?v=one'],
+        })
+      );
     });
 
     test('sends no override settings when the dialog gives none', async () => {
@@ -331,6 +345,45 @@ describe('useChannelVideoBulkActions', () => {
 
       expect(mockPost).not.toHaveBeenCalled();
       expect(props.notify).toHaveBeenCalledWith('No videos selected to ignore', 'error');
+    });
+  });
+
+  describe('forgetting the download history of the selection (Tributary)', () => {
+    beforeEach(() => {
+      props.videos = [video('one', { inArchive: true }), video('two'), video('three', { inArchive: true })];
+    });
+
+    test('counts only the checked videos channel downloads skip', () => {
+      const { result } = renderActions({ checkedBoxes: ['one', 'two'] });
+
+      expect(result.current.forgettableSelected).toEqual(['one']);
+    });
+
+    test('asks first, then frees them, clears the marks and the selection', async () => {
+      mockPost.mockResolvedValue({ data: { released: 2 } });
+      const { result } = renderActions({ checkedBoxes: ['one', 'two', 'three'] });
+
+      act(() => result.current.requestForget());
+      expect(result.current.forgetDialogOpen).toBe(true);
+      await act(() => result.current.confirmForget());
+
+      expect(mockPost).toHaveBeenCalledWith(
+        '/api/videos/forget-download-history',
+        { youtubeIds: ['one', 'three'] },
+        { headers: { 'x-access-token': 'test-token' } }
+      );
+      expect(props.setForgotten).toHaveBeenCalledWith(['one', 'three']);
+      expect(props.selection.clearChecked).toHaveBeenCalledTimes(1);
+      expect(props.notify).toHaveBeenCalledWith('Forgot the download history of 2 videos');
+    });
+
+    test('does not open the dialog when nothing checked is skipped', () => {
+      const { result } = renderActions({ checkedBoxes: ['two'] });
+
+      act(() => result.current.requestForget());
+
+      expect(result.current.forgetDialogOpen).toBe(false);
+      expect(props.notify).toHaveBeenCalledWith(expect.any(String), 'error');
     });
   });
 });

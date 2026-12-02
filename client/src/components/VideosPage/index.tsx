@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useSwipeable } from 'react-swipeable';
 import { Alert, Box, Button, Grid, Snackbar, Typography } from '../ui';
 import { Trash2 as DeleteIcon, Star as RatingIcon, Download as DownloadIcon } from '../../lib/icons';
-import { FileX as MarkDeletedIcon } from 'lucide-react';
+import { FileX as MarkDeletedIcon, Shrink as ConvertIcon } from 'lucide-react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useConfig } from '../../hooks/useConfig';
 import { useDownloadListingsRefresh } from '../../hooks/useDownloadListingsRefresh';
@@ -17,6 +17,9 @@ import AddChannelDialog from '../shared/AddChannelDialog';
 import DeleteVideosDialog from '../shared/DeleteVideosDialog';
 import { useVideoDeletion } from '../shared/useVideoDeletion';
 import ChangeRatingDialog from '../shared/ChangeRatingDialog';
+import ConvertVideosDialog, { type ConvertCandidate } from '../shared/ConvertVideosDialog'; // Tributary
+import { finishedMessage, startedMessage, useConversionFinished, useConvertVideos } from '../../hooks/useVideoConversion'; // Tributary
+import { parseResolution } from '../../utils/videoResolution'; // Tributary
 import { useVideoProtection } from '../shared/useVideoProtection';
 import VideoModal from '../shared/VideoModal';
 import { videoDataToModalData } from '../shared/VideoModal/videoDataToModalData';
@@ -30,11 +33,13 @@ import { DownloadSettings } from '../DownloadManager/ManualDownload/types';
 import { toDownloadOverrideSettings } from '../../utils/downloadOverrideSettings';
 import { youtubeVideoUrl } from '../../utils/youtubeUrls';
 import { serverErrorMessage } from '../../utils/requestError';
+import ChannelFilter from '../shared/VideoList/filters/ChannelFilter'; // Tributary: creator filter
 import VideoCard from './components/VideoCard';
 import VideosTable from './components/VideosTable';
 import VideosListMobile from './components/VideosListMobile';
 import { useVideosData } from './hooks/useVideosData';
 import { useVideoByYoutubeId } from './hooks/useVideoByYoutubeId';
+import { siteLabelForUrl } from '../../platforms'; // Tributary
 import {
   INFINITE_SCROLL_FETCH_SIZE,
   VideoListContainer,
@@ -71,6 +76,12 @@ interface VideoSelectionMeta {
   removed: boolean;
   removalState: RemovalState;
   youtubeRemoved: boolean;
+  // Tributary: another platform's video downloads from its own link
+  videoUrl: string | null;
+  // Tributary: what the Convert dialog needs
+  hasVideoFile: boolean;
+  height: number | null;
+  isMp4: boolean;
 }
 
 function VideosPage({ token }: VideosPageProps) {
@@ -83,6 +94,7 @@ function VideosPage({ token }: VideosPageProps) {
 
   const [page, setPage] = useState(1);
   const [channelFilter, setChannelFilter] = useState('');
+  const [creatorFilter, setCreatorFilter] = useState(''); // Tributary: creator filter
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [orderBy, setOrderBy] = useState<'published' | 'added'>('added');
   const [dateFrom, setDateFrom] = useState<string>('');
@@ -95,6 +107,7 @@ function VideosPage({ token }: VideosPageProps) {
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [markDeletedDialogOpen, setMarkDeletedDialogOpen] = useState(false);
+  const [convertDialogOpen, setConvertDialogOpen] = useState(false); // Tributary
   // The message the user closed; a different one, or the same one after the
   // folder came back and failed again, shows the banner again.
   const [dismissedLibraryWarning, setDismissedLibraryWarning] = useState<string | null>(null);
@@ -174,6 +187,7 @@ function VideosPage({ token }: VideosPageProps) {
     totalPages,
     uniqueChannels,
     enabledChannels,
+    creatorNames,
     hiddenDeletedCount,
     libraryWarning,
     loading,
@@ -187,6 +201,7 @@ function VideosPage({ token }: VideosPageProps) {
     sortOrder,
     search: listState.search,
     channelFilter,
+    creatorFilter,
     dateFrom,
     dateTo,
     maxRatingFilter,
@@ -211,6 +226,10 @@ function VideosPage({ token }: VideosPageProps) {
         removed: Boolean(video.removed),
         removalState: getRemovalState(video.removed, video.removed_reason),
         youtubeRemoved: Boolean(video.youtube_removed),
+        videoUrl: video.video_url ?? null, // Tributary
+        hasVideoFile: Boolean(video.filePath), // Tributary
+        height: parseResolution(video.video_resolution)?.height ?? null,
+        isMp4: /\.mp4$/i.test(video.filePath || ''),
       });
     }
   }, [videos]);
@@ -365,6 +384,18 @@ function VideosPage({ token }: VideosPageProps) {
         onClick: () => setDeleteDialogOpen(true),
       },
       {
+        // Tributary: a lower resolution or audio only, replacing the file
+        id: 'convert',
+        label: 'Convert',
+        icon: <ConvertIcon size={14} />,
+        intent: 'primary',
+        disabled: (ids) => !ids.some((id) => {
+          const meta = videoMetaRef.current.get(id);
+          return Boolean(meta && meta.hasVideoFile && !meta.removed && !snapshot.videos[meta.youtubeId]?.state);
+        }),
+        onClick: () => setConvertDialogOpen(true),
+      },
+      {
         id: 'mark-deleted',
         label: 'Mark as deleted',
         icon: <MarkDeletedIcon size={14} />,
@@ -388,6 +419,7 @@ function VideosPage({ token }: VideosPageProps) {
   }, [
     listState.search,
     channelFilter,
+    creatorFilter,
     dateFrom,
     dateTo,
     maxRatingFilter,
@@ -454,6 +486,36 @@ function VideosPage({ token }: VideosPageProps) {
       }
     : { eligible: 0, skipped: 0 };
 
+  // Tributary: converting the selection
+  const { convert, pending: convertPending } = useConvertVideos(token);
+  const convertCandidates: ConvertCandidate[] = convertDialogOpen
+    ? selection.selectedIds.map((id) => {
+      const meta = videoMetaRef.current.get(id);
+      return {
+        id,
+        height: meta?.height ?? null,
+        hasVideoFile: Boolean(meta?.hasVideoFile),
+        removed: Boolean(meta?.removed),
+        busy: Boolean(meta && snapshot.videos[meta.youtubeId]?.state),
+        isMp4: Boolean(meta?.isMp4),
+      };
+    })
+    : [];
+  const handleConvert = async (target: string, local: boolean) => {
+    try {
+      const result = await convert(selection.selectedIds, target, local);
+      setConvertDialogOpen(false);
+      selection.clear();
+      setSuccessMessage(startedMessage(result, target));
+    } catch (error: unknown) {
+      setErrorMessage(serverErrorMessage(error, 'Could not start converting'));
+    }
+  };
+  useConversionFinished((done) => {
+    if (done.error) setErrorMessage(finishedMessage(done));
+    else setSuccessMessage(finishedMessage(done));
+  });
+
   const handleDownloadConfirm = async (settings: DownloadSettings | null) => {
     setDownloadDialogOpen(false);
     const eligible = selection.selectedIds
@@ -461,7 +523,8 @@ function VideosPage({ token }: VideosPageProps) {
       .filter((meta): meta is VideoSelectionMeta => Boolean(meta && !meta.youtubeRemoved && !snapshot.videos[meta.youtubeId]?.state));
     if (eligible.length === 0) return;
 
-    const urls = eligible.map((meta) => youtubeVideoUrl(meta.youtubeId));
+    // Tributary: another platform's video sends its own link
+    const urls = eligible.map((meta) => meta.videoUrl ?? youtubeVideoUrl(meta.youtubeId));
     const videoChannelMap: Record<string, string> = {};
     for (const meta of eligible) {
       if (meta.channelId && YOUTUBE_CHANNEL_ID_PATTERN.test(meta.channelId)) {
@@ -718,6 +781,10 @@ function VideosPage({ token }: VideosPageProps) {
         selection={selection}
         viewModes={availableViewModes}
         filters={filterConfigs}
+        customFilters={creatorNames.length > 0 ? (
+          // shortcut: the creator filter is not counted in the active-filter chip count, count it when filters become configs
+          <ChannelFilter noun="Creator" value={creatorFilter} options={creatorNames} onChange={withPageReset(setCreatorFilter)} />
+        ) : undefined}
         sort={activeSort}
         searchPlaceholder="Search videos by name or channel..."
         headerSlot={headerSlot}
@@ -750,6 +817,15 @@ function VideosPage({ token }: VideosPageProps) {
         pending={markDeletedLoading}
       />
 
+      <ConvertVideosDialog
+        open={convertDialogOpen}
+        onClose={() => setConvertDialogOpen(false)}
+        videos={convertCandidates}
+        defaultResolution={configState?.config?.convertDefaultResolution || '720'}
+        onConvert={handleConvert}
+        pending={convertPending}
+      />
+
       <ChangeRatingDialog
         open={ratingDialogOpen}
         onClose={() => setRatingDialogOpen(false)}
@@ -758,6 +834,10 @@ function VideosPage({ token }: VideosPageProps) {
       />
 
       <DownloadSettingsDialog
+        siteLabels={selection.selectedIds.map((id) => {
+          const videoUrl = videoMetaRef.current.get(id)?.videoUrl;
+          return videoUrl ? siteLabelForUrl(videoUrl) : 'YouTube';
+        })}
         open={downloadDialogOpen}
         onClose={() => setDownloadDialogOpen(false)}
         onConfirm={handleDownloadConfirm}

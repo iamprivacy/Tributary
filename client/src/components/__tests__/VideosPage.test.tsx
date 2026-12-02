@@ -13,6 +13,11 @@ jest.mock('axios', () => ({
 
 const axios = require('axios');
 
+// Tributary: GET /api/creators answers on its own, so the queued /getVideos answers
+// below are not taken by it. `getVideos` sees the /getVideos calls only.
+const getVideos = jest.fn();
+let mockCreators: Array<{ id: number; name: string }> = [];
+
 jest.mock('react-swipeable', () => ({
   useSwipeable: jest.fn(() => ({}))
 }));
@@ -327,6 +332,7 @@ jest.mock('../shared/VideoList', () => {
         { 'data-testid': 'video-list-container' },
         props.headerSlot,
         searchBar,
+        props.customFilters,
         channelFilter && React.createElement(ChannelFilterMenu, { filter: channelFilter }),
         watchedFilter &&
           React.createElement(
@@ -428,6 +434,10 @@ describe('VideosPage Component', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     window.localStorage.clear();
+    mockCreators = [];
+    axios.get.mockImplementation((url: string, ...rest: unknown[]) =>
+      url === '/api/creators' ? Promise.resolve({ data: mockCreators }) : getVideos(url, ...rest)
+    );
     mockSearchParams = new URLSearchParams();
     (useMediaQuery as jest.Mock).mockReturnValue(false);
 
@@ -453,7 +463,7 @@ describe('VideosPage Component', () => {
 
   describe('Desktop View', () => {
     test('renders videos page with title', async () => {
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -462,49 +472,72 @@ describe('VideosPage Component', () => {
       });
 
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalled();
+        expect(getVideos).toHaveBeenCalled();
+      });
+    });
+
+    describe('creator filter', () => {
+      test('is hidden when there are no creators', async () => {
+        getVideos.mockResolvedValue({ data: mockPaginatedResponse(mockVideos) });
+        render(<VideosPage token={mockToken} />);
+
+        await waitFor(() => expect(getVideos).toHaveBeenCalled());
+        expect(screen.queryByRole('button', { name: /creator/i })).not.toBeInTheDocument();
+      });
+
+      test('shows when creators exist and a pick sends its id to /getVideos', async () => {
+        mockCreators = [{ id: 4, name: 'Some Creator' }];
+        getVideos.mockResolvedValue({ data: mockPaginatedResponse(mockVideos) });
+        render(<VideosPage token={mockToken} />);
+
+        const button = await screen.findByRole('button', { name: 'Filter by Creator' });
+        await setupUser().click(button);
+        await setupUser().click(await screen.findByRole('menuitem', { name: 'Some Creator' }));
+
+        await waitFor(() => expect(getVideos.mock.calls.at(-1)?.[0]).toContain('creatorId=4'));
+        expect(screen.getByRole('button', { name: 'Creator: Some Creator' })).toBeInTheDocument();
       });
     });
 
     describe('deleted videos', () => {
       test('hides them by default and offers to show them, saying how many are hidden', async () => {
-        axios.get.mockResolvedValueOnce({ data: { ...mockPaginatedResponse(mockVideos), hiddenDeletedCount: 3 } });
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: { ...mockPaginatedResponse(mockVideos), hiddenDeletedCount: 3 } });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
         expect(await screen.findByText('3 deleted videos hidden.')).toBeInTheDocument();
-        expect(axios.get.mock.calls[0][0]).toContain('deletedFilter=exclude');
+        expect(getVideos.mock.calls[0][0]).toContain('deletedFilter=exclude');
 
         await setupUser().click(screen.getByRole('button', { name: 'Show' }));
 
-        await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(2));
-        expect(axios.get.mock.calls[1][0]).not.toContain('deletedFilter');
+        await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(2));
+        expect(getVideos.mock.calls[1][0]).not.toContain('deletedFilter');
         expect(window.localStorage.getItem('youtarr:videosPageDeletedFilter')).toBe('off');
       });
 
       test('shows no hidden note when nothing is hidden', async () => {
-        axios.get.mockResolvedValueOnce({ data: { ...mockPaginatedResponse(mockVideos), hiddenDeletedCount: 0 } });
+        getVideos.mockResolvedValueOnce({ data: { ...mockPaginatedResponse(mockVideos), hiddenDeletedCount: 0 } });
 
         render(<VideosPage token={mockToken} />);
 
-        await waitFor(() => expect(axios.get).toHaveBeenCalled());
+        await waitFor(() => expect(getVideos).toHaveBeenCalled());
         expect(screen.queryByText(/deleted videos? hidden/)).not.toBeInTheDocument();
       });
 
       test('remembers that deleted videos were shown', async () => {
         window.localStorage.setItem('youtarr:videosPageDeletedFilter', 'off');
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
-        await waitFor(() => expect(axios.get).toHaveBeenCalled());
-        expect(axios.get.mock.calls[0][0]).not.toContain('deletedFilter');
+        await waitFor(() => expect(getVideos).toHaveBeenCalled());
+        expect(getVideos.mock.calls[0][0]).not.toContain('deletedFilter');
       });
     });
 
     test('warns when the downloads folder looks unmounted and videos were not marked missing', async () => {
-      axios.get.mockResolvedValueOnce({
+      getVideos.mockResolvedValueOnce({
         data: {
           ...mockPaginatedResponse(mockVideos),
           libraryWarning: { reason: 'empty', path: '/data/youtube', message: 'The downloads folder is empty.', heldBack: 2 },
@@ -518,7 +551,7 @@ describe('VideosPage Component', () => {
 
     test('hides the unmounted-folder warning once dismissed', async () => {
       const user = setupUser();
-      axios.get.mockResolvedValueOnce({
+      getVideos.mockResolvedValueOnce({
         data: {
           ...mockPaginatedResponse(mockVideos),
           libraryWarning: { reason: 'empty', path: '/data/youtube', message: 'The downloads folder is empty.', heldBack: 2 },
@@ -541,7 +574,7 @@ describe('VideosPage Component', () => {
           libraryWarning: { reason: 'empty', path: '/data/youtube', message: 'The downloads folder is empty.', heldBack: 2 },
         },
       };
-      axios.get
+      getVideos
         .mockResolvedValueOnce(warned)
         .mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) })
         .mockResolvedValueOnce(warned);
@@ -553,14 +586,14 @@ describe('VideosPage Component', () => {
       // Each mark from the modal reloads the list: first with the folder back, then failing again.
       await user.click(screen.getByRole('button', { name: 'How to Code' }));
       await user.click(screen.getByRole('button', { name: 'Modal mark as deleted' }));
-      await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(2));
       await user.click(screen.getByRole('button', { name: 'Modal mark as deleted' }));
 
       expect(await screen.findByText(/videos stored there are not being marked missing/)).toBeInTheDocument();
     });
 
     test('does not suggest rescanning anyway when a folder could not be read', async () => {
-      axios.get.mockResolvedValueOnce({
+      getVideos.mockResolvedValueOnce({
         data: {
           ...mockPaginatedResponse(mockVideos),
           libraryWarning: {
@@ -579,7 +612,7 @@ describe('VideosPage Component', () => {
 
     test('links the unmounted-folder warning to Maintenance for a folder emptied on purpose', async () => {
       const user = setupUser();
-      axios.get.mockResolvedValueOnce({
+      getVideos.mockResolvedValueOnce({
         data: {
           ...mockPaginatedResponse(mockVideos),
           libraryWarning: { reason: 'empty', path: '/data/youtube', message: 'The downloads folder is empty.', heldBack: 2 },
@@ -593,11 +626,11 @@ describe('VideosPage Component', () => {
     });
 
     test('links the warning to Maintenance when most videos are not where they were saved', async () => {
-      axios.get.mockResolvedValueOnce({
+      getVideos.mockResolvedValueOnce({
         data: {
           ...mockPaginatedResponse(mockVideos),
           libraryWarning: {
-            reason: 'not-found', path: '/data/youtube', message: 'Most downloaded videos are not where Youtarr saved them.', heldBack: 2,
+            reason: 'not-found', path: '/data/youtube', message: 'Most downloaded videos are not where Tributary saved them.', heldBack: 2,
           },
         },
       });
@@ -609,12 +642,12 @@ describe('VideosPage Component', () => {
     });
 
     test('fetches and displays videos when token is provided', async () => {
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalledWith(
+        expect(getVideos).toHaveBeenCalledWith(
           expect.stringContaining('/getVideos?'),
           expect.objectContaining({
             headers: {
@@ -634,7 +667,7 @@ describe('VideosPage Component', () => {
     test('opens the video modal when the thumbnail is clicked', async () => {
       useGridView();
       const user = setupUser();
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -649,7 +682,7 @@ describe('VideosPage Component', () => {
 
     test('opens the video modal when the title is clicked', async () => {
       const user = setupUser();
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -674,7 +707,7 @@ describe('VideosPage Component', () => {
       // The list answers /getVideos. The lookup answers /api/videos/:youtubeId
       // with the video, or with the given HTTP error.
       const mockListAndLookup = (lookup: VideoData | { status: number }) => {
-        axios.get.mockImplementation((url: string) => {
+        getVideos.mockImplementation((url: string) => {
           if (url.startsWith('/api/videos/')) {
             return 'status' in lookup
               ? Promise.reject({ isAxiosError: true, response: { status: lookup.status } })
@@ -691,7 +724,7 @@ describe('VideosPage Component', () => {
         render(<VideosPage token={mockToken} />);
 
         expect(await screen.findByTestId('video-modal')).toHaveAttribute('data-video-title', 'Game Review');
-        expect(axios.get).toHaveBeenCalledWith(
+        expect(getVideos).toHaveBeenCalledWith(
           '/api/videos/def456',
           expect.objectContaining({ headers: { 'x-access-token': mockToken } })
         );
@@ -757,7 +790,7 @@ describe('VideosPage Component', () => {
 
       test('leaves the URL alone when a modal opened from the list closes', async () => {
         const user = setupUser();
-        axios.get.mockResolvedValue({ data: mockPaginatedResponse([mockVideos[0]]) });
+        getVideos.mockResolvedValue({ data: mockPaginatedResponse([mockVideos[0]]) });
 
         render(<VideosPage token={mockToken} />);
         await user.click(await screen.findByRole('button', { name: 'How to Code' }));
@@ -770,21 +803,21 @@ describe('VideosPage Component', () => {
 
     test('reloads the list after the modal marks a video as deleted', async () => {
       const user = setupUser();
-      axios.get.mockResolvedValue({ data: mockPaginatedResponse([mockVideos[0]]) });
+      getVideos.mockResolvedValue({ data: mockPaginatedResponse([mockVideos[0]]) });
 
       render(<VideosPage token={mockToken} />);
       await screen.findByText('How to Code');
       await user.click(screen.getByRole('button', { name: 'How to Code' }));
-      const callsBefore = axios.get.mock.calls.length;
+      const callsBefore = getVideos.mock.calls.length;
 
       await user.click(screen.getByRole('button', { name: 'Modal mark as deleted' }));
 
-      await waitFor(() => expect(axios.get.mock.calls.length).toBe(callsBefore + 1));
+      await waitFor(() => expect(getVideos.mock.calls.length).toBe(callsBefore + 1));
     });
 
     test('renders the channel name as a link to the channel page', async () => {
       const user = setupUser();
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponseWithEnabledChannels([mockVideos[0]]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponseWithEnabledChannels([mockVideos[0]]) });
 
       render(
         <MemoryRouter>
@@ -808,12 +841,12 @@ describe('VideosPage Component', () => {
     test('does not fetch videos when token is null', () => {
       render(<VideosPage token={null} />);
 
-      expect(axios.get).not.toHaveBeenCalled();
+      expect(getVideos).not.toHaveBeenCalled();
     });
 
     test('displays table header with sort controls in desktop view', async () => {
       useTableView();
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -828,10 +861,10 @@ describe('VideosPage Component', () => {
     test('filters videos by channel name', async () => {
       const user = setupUser();
       // First call returns all videos
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
       // Second call returns filtered videos
       const filteredVideos = mockVideos.filter(v => v.youTubeChannelName === 'Tech Channel');
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(filteredVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(filteredVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -854,8 +887,8 @@ describe('VideosPage Component', () => {
 
     test('setting the watched filter refetches with watchedFilter in the query', async () => {
       const user = setupUser();
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -866,9 +899,9 @@ describe('VideosPage Component', () => {
       await user.click(screen.getByTestId('watched-filter-only'));
 
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalledTimes(2);
+        expect(getVideos).toHaveBeenCalledTimes(2);
       });
-      const url = axios.get.mock.calls[1][0] as string;
+      const url = getVideos.mock.calls[1][0] as string;
       expect(url).toContain('watchedFilter=only');
       expect(url).toContain('page=1');
     });
@@ -876,12 +909,12 @@ describe('VideosPage Component', () => {
     test('resets filter when "All" is selected', async () => {
       const user = setupUser();
       // Initial load
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
       // After filtering to Tech Channel
       const techVideos = mockVideos.filter(v => v.youTubeChannelName === 'Tech Channel');
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(techVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(techVideos) });
       // After resetting filter
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -910,9 +943,9 @@ describe('VideosPage Component', () => {
     test('sorts videos by published date', async () => {
       const user = setupUser();
       // Initial load
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
       // After sort click
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -925,16 +958,16 @@ describe('VideosPage Component', () => {
 
       // Verify that a new API call was made with sort parameters
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalledTimes(2);
+        expect(getVideos).toHaveBeenCalledTimes(2);
       });
     });
 
     test('sorts videos by added date', async () => {
       const user = setupUser();
       // Initial load
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
       // After sort click
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -947,7 +980,7 @@ describe('VideosPage Component', () => {
 
       // Verify that a new API call was made
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalledTimes(2);
+        expect(getVideos).toHaveBeenCalledTimes(2);
       });
     });
 
@@ -967,9 +1000,9 @@ describe('VideosPage Component', () => {
       }));
 
       // Page 1 response
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 1, 12) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 1, 12) });
       // Page 2 response
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 2, 12) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 2, 12) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -992,7 +1025,7 @@ describe('VideosPage Component', () => {
     });
 
     test('handles image loading errors (grid view)', async () => {
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1010,7 +1043,7 @@ describe('VideosPage Component', () => {
     });
 
     test('displays video duration when available', async () => {
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1023,7 +1056,7 @@ describe('VideosPage Component', () => {
     });
 
     test('displays "Unknown" for missing duration', async () => {
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[2]]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[2]]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1042,7 +1075,7 @@ describe('VideosPage Component', () => {
     });
 
     test('renders mobile layout without table headers', async () => {
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1055,7 +1088,7 @@ describe('VideosPage Component', () => {
     });
 
     test('displays filter button in mobile view', async () => {
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1065,7 +1098,7 @@ describe('VideosPage Component', () => {
     });
 
     test('still says how many deleted videos are hidden', async () => {
-      axios.get.mockResolvedValueOnce({ data: { ...mockPaginatedResponse(mockVideos), hiddenDeletedCount: 2 } });
+      getVideos.mockResolvedValueOnce({ data: { ...mockPaginatedResponse(mockVideos), hiddenDeletedCount: 2 } });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1087,7 +1120,7 @@ describe('VideosPage Component', () => {
         fileSize: null
       }));
 
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 1, 6) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 1, 6) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1102,7 +1135,7 @@ describe('VideosPage Component', () => {
 
     test('displays video information in mobile card format', async () => {
       useGridView();
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1119,7 +1152,7 @@ describe('VideosPage Component', () => {
 
     test('handles mobile filter menu interaction', async () => {
       const user = setupUser();
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1140,7 +1173,7 @@ describe('VideosPage Component', () => {
     test('displays search bar and allows searching videos', async () => {
       const user = setupUser();
       // Initial load - all videos
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1156,7 +1189,7 @@ describe('VideosPage Component', () => {
       const searchResults = mockVideos.filter(v =>
         v.youTubeVideoName.toLowerCase().includes('code')
       );
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(searchResults) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(searchResults) });
 
       const searchInput = screen.getByPlaceholderText(/Search videos/i);
       await user.type(searchInput, 'code');
@@ -1179,7 +1212,7 @@ describe('VideosPage Component', () => {
         ...mockVideos[0],
         filePath: '/path/to/video.mp4'
       };
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([videoWithFile]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([videoWithFile]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1198,7 +1231,7 @@ describe('VideosPage Component', () => {
         removed: true,
         removed_reason: 'not_found' as const
       };
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([removedVideo]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([removedVideo]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1210,7 +1243,7 @@ describe('VideosPage Component', () => {
     });
 
     test('shows total video count in header', async () => {
-      axios.get.mockResolvedValueOnce({
+      getVideos.mockResolvedValueOnce({
         data: {
           ...mockPaginatedResponse(mockVideos),
           total: 42
@@ -1225,7 +1258,7 @@ describe('VideosPage Component', () => {
     });
 
     test('displays loading state during data fetch', async () => {
-      axios.get.mockImplementationOnce(() =>
+      getVideos.mockImplementationOnce(() =>
         new Promise(resolve => setTimeout(() =>
           resolve({ data: mockPaginatedResponse(mockVideos) }), 100
         ))
@@ -1247,7 +1280,7 @@ describe('VideosPage Component', () => {
         ...mockVideos[0],
         fileSize: null
       };
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([videoNoSize]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([videoNoSize]) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1262,12 +1295,12 @@ describe('VideosPage Component', () => {
 
   describe('Edge Cases', () => {
     test('handles empty video list', async () => {
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([]) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([]) });
 
       render(<VideosPage token={mockToken} />);
 
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalled();
+        expect(getVideos).toHaveBeenCalled();
       });
 
       await waitFor(() => {
@@ -1278,12 +1311,12 @@ describe('VideosPage Component', () => {
     test('handles API error gracefully', async () => {
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-      axios.get.mockRejectedValueOnce(new Error('Network error'));
+      getVideos.mockRejectedValueOnce(new Error('Network error'));
 
       render(<VideosPage token={mockToken} />);
 
       await waitFor(() => {
-        expect(screen.getByText('Failed to load videos. Please try refreshing the page. If this error persists, the Youtarr backend may be down.')).toBeInTheDocument();
+        expect(screen.getByText('Failed to load videos. Please try refreshing the page. If this error persists, the Tributary backend may be down.')).toBeInTheDocument();
       });
 
       expect(screen.getByText(/Library/)).toBeInTheDocument();
@@ -1298,7 +1331,7 @@ describe('VideosPage Component', () => {
         youTubeChannelName: ''
       }];
 
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(videosWithoutChannel) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(videosWithoutChannel) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1312,11 +1345,11 @@ describe('VideosPage Component', () => {
     test('handles multiple sort operations', async () => {
       const user = setupUser();
       // Mock multiple API calls for sort operations
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1333,7 +1366,7 @@ describe('VideosPage Component', () => {
       await user.click(addedHeader);
 
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalledTimes(5);
+        expect(getVideos).toHaveBeenCalledTimes(5);
       });
     });
 
@@ -1353,12 +1386,12 @@ describe('VideosPage Component', () => {
       }));
 
       // Page 1 initial load - has both Channel A and B
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 1, 12) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 1, 12) });
       // Page 2 navigation - also has both Channel A and B
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 2, 12) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 2, 12) });
       // After filtering to Channel A (should reset to page 1)
       const channelAVideos = manyVideos.filter(v => v.youTubeChannelName === 'Channel A');
-      axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(channelAVideos, 1, 12) });
+      getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(channelAVideos, 1, 12) });
 
       render(<VideosPage token={mockToken} />);
 
@@ -1400,7 +1433,7 @@ describe('VideosPage Component', () => {
       });
 
       test('renders checkboxes for video selection in desktop view', async () => {
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1415,7 +1448,7 @@ describe('VideosPage Component', () => {
 
       test('allows selecting and deselecting individual videos', async () => {
         const user = setupUser();
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1463,7 +1496,7 @@ describe('VideosPage Component', () => {
             fileSize: null
           }
         ];
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(videosWithRemoved) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(videosWithRemoved) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1483,7 +1516,7 @@ describe('VideosPage Component', () => {
 
       test('shows delete button when videos are selected', async () => {
         const user = setupUser();
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1506,7 +1539,7 @@ describe('VideosPage Component', () => {
 
       test('clears selection when clear button is clicked', async () => {
         const user = setupUser();
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1534,8 +1567,8 @@ describe('VideosPage Component', () => {
       test('marks the missing videos in a selection as deleted, skipping the rest, then refetches', async () => {
         const user = setupUser();
         const missingVideo = { ...mockVideos[0], removed: true, removed_reason: 'not_found' as const };
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([missingVideo, mockVideos[1]]) });
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[1]]) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([missingVideo, mockVideos[1]]) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[1]]) });
         axios.post.mockResolvedValueOnce({ data: { updated: 1 } });
 
         render(<VideosPage token={mockToken} />);
@@ -1566,14 +1599,14 @@ describe('VideosPage Component', () => {
             { headers: { 'x-access-token': mockToken } }
           );
         });
-        await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(2));
         expect(await screen.findByText('Marked 1 video as deleted')).toBeInTheDocument();
       });
 
       test('shows the server message when marking as deleted is refused', async () => {
         const user = setupUser();
         const missingVideo = { ...mockVideos[0], removed: true, removed_reason: 'not_found' as const };
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([missingVideo]) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([missingVideo]) });
         axios.post.mockRejectedValueOnce({ response: { data: { error: 'Send either videoIds (1 to 1000 video ids) or all: true' } } });
 
         render(<VideosPage token={mockToken} />);
@@ -1589,7 +1622,7 @@ describe('VideosPage Component', () => {
 
       test('offers Mark as deleted only when the selection holds a missing video', async () => {
         const user = setupUser();
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1620,7 +1653,7 @@ describe('VideosPage Component', () => {
         useTableView();
         const user = setupUser();
         const missingVideo = { ...mockVideos[0], removed: true, removed_reason: 'not_found' as const };
-        axios.get
+        getVideos
           .mockResolvedValueOnce({ data: { ...mockPaginatedResponse([missingVideo]), total: 2, totalPages: 2 } })
           .mockResolvedValueOnce({ data: { ...mockPaginatedResponse([mockVideos[1]]), page: 2, total: 2, totalPages: 2 } })
           .mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[1]]) });
@@ -1631,15 +1664,15 @@ describe('VideosPage Component', () => {
           await screen.findByText('How to Code');
           act(() => intersect());
           await screen.findByText('Game Review');
-          expect(axios.get.mock.calls[1][0]).toContain('page=2');
+          expect(getVideos.mock.calls[1][0]).toContain('page=2');
 
           await user.click(screen.getAllByRole('checkbox')[1]);
           await user.click(screen.getByText('Actions (1)'));
           await user.click(screen.getByText('Mark as deleted Selected'));
           await user.click(await screen.findByRole('button', { name: 'Mark 1 as deleted' }));
 
-          await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(3));
-          expect(axios.get.mock.calls[2][0]).toContain('page=1');
+          await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(3));
+          expect(getVideos.mock.calls[2][0]).toContain('page=1');
           await screen.findByText('Game Review');
           expect(screen.queryByText('How to Code')).not.toBeInTheDocument();
         } finally {
@@ -1664,7 +1697,7 @@ describe('VideosPage Component', () => {
         useConfig.mockReturnValue({ config: { channelVideosHotLoad: true } });
         useTableView();
         const user = setupUser();
-        axios.get
+        getVideos
           .mockResolvedValueOnce({ data: { ...mockPaginatedResponse([mockVideos[0]]), total: 2, totalPages: 2 } })
           .mockResolvedValueOnce({ data: { ...mockPaginatedResponse([mockVideos[1]]), page: 2, total: 2, totalPages: 2 } })
           .mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[1]]) });
@@ -1681,8 +1714,8 @@ describe('VideosPage Component', () => {
           await user.click(screen.getByText('Delete Selected'));
           await user.click(screen.getByTestId('dialog-confirm'));
 
-          await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(3));
-          expect(axios.get.mock.calls[2][0]).toContain('page=1');
+          await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(3));
+          expect(getVideos.mock.calls[2][0]).toContain('page=1');
           await screen.findByText('Game Review');
           expect(screen.queryByText('How to Code')).not.toBeInTheDocument();
         } finally {
@@ -1711,7 +1744,7 @@ describe('VideosPage Component', () => {
         useConfig.mockReturnValue({ config: { channelVideosHotLoad: true } });
         useTableView();
         const user = setupUser();
-        axios.get
+        getVideos
           .mockResolvedValueOnce({ data: { ...mockPaginatedResponse([mockVideos[0]]), total: 3, totalPages: 3 } })
           .mockRejectedValueOnce(new Error('Network Error'))
           .mockResolvedValueOnce({ data: { ...mockPaginatedResponse([mockVideos[1]]), page: 2, total: 3, totalPages: 3 } });
@@ -1722,12 +1755,12 @@ describe('VideosPage Component', () => {
           act(() => intersect());
           const retry = await screen.findByRole('button', { name: 'Retry' });
           act(() => intersect());
-          expect(axios.get).toHaveBeenCalledTimes(2);
+          expect(getVideos).toHaveBeenCalledTimes(2);
 
           await user.click(retry);
 
           await screen.findByText('Game Review');
-          expect(axios.get.mock.calls[2][0]).toContain('page=2');
+          expect(getVideos.mock.calls[2][0]).toContain('page=2');
         } finally {
           unmount();
           window.IntersectionObserver = originalObserver;
@@ -1751,7 +1784,7 @@ describe('VideosPage Component', () => {
           removed: false,
           fileSize: null
         }));
-        axios.get
+        getVideos
           .mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 1, 12) })
           .mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos, 2, 12) })
           .mockResolvedValueOnce({ data: mockPaginatedResponse(manyVideos.filter((v) => v.id !== 12), 2, 12) });
@@ -1767,15 +1800,15 @@ describe('VideosPage Component', () => {
         await user.click(screen.getByText('Delete Selected'));
         await user.click(screen.getByTestId('dialog-confirm'));
 
-        await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(3));
-        expect(axios.get.mock.calls[2][0]).toContain('page=2');
+        await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(3));
+        expect(getVideos.mock.calls[2][0]).toContain('page=2');
         expect(await screen.findByText('Video 13')).toBeInTheDocument();
         expect(screen.queryByText('Video 12')).not.toBeInTheDocument();
       });
 
       test('opens delete dialog when delete button is clicked', async () => {
         const user = setupUser();
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1813,7 +1846,7 @@ describe('VideosPage Component', () => {
 
       test('single video delete button opens dialog with one video', async () => {
         const user = setupUser();
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1842,7 +1875,7 @@ describe('VideosPage Component', () => {
           ...mockVideos[0],
           removed: true
         };
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([removedVideo]) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([removedVideo]) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1869,7 +1902,7 @@ describe('VideosPage Component', () => {
 
       test('shows selection checkboxes on downloaded video thumbnails in mobile view', async () => {
         const videosWithFiles = mockVideos.filter(v => v.fileSize);
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(videosWithFiles) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(videosWithFiles) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1883,7 +1916,7 @@ describe('VideosPage Component', () => {
 
       test('toggles video selection when thumbnail checkbox is clicked in mobile', async () => {
         const user = setupUser();
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[0]]) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1903,7 +1936,7 @@ describe('VideosPage Component', () => {
 
       test('shows bottom action bar when videos are selected in mobile', async () => {
         const user = setupUser();
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos.slice(0, 2)) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos.slice(0, 2)) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -1931,9 +1964,9 @@ describe('VideosPage Component', () => {
         const user = setupUser();
 
         // Initial load
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
         // After deletion refresh
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[2]]) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[2]]) });
 
         // Mock successful deletion
         mockDeleteVideos.mockResolvedValueOnce({
@@ -1974,14 +2007,14 @@ describe('VideosPage Component', () => {
         });
 
         // Should refresh videos list
-        expect(axios.get).toHaveBeenCalledTimes(2);
+        expect(getVideos).toHaveBeenCalledTimes(2);
       });
 
       test('handles partial deletion failure', async () => {
         const user = setupUser();
 
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[1], mockVideos[2]]) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[1], mockVideos[2]]) });
 
         // Mock partial failure
         mockDeleteVideos.mockResolvedValueOnce({
@@ -2017,7 +2050,7 @@ describe('VideosPage Component', () => {
       test('handles complete deletion failure', async () => {
         const user = setupUser();
 
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         // Mock complete failure
         mockDeleteVideos.mockResolvedValueOnce({
@@ -2054,7 +2087,7 @@ describe('VideosPage Component', () => {
       test('cancels deletion when cancel button is clicked', async () => {
         const user = setupUser();
 
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         render(<VideosPage token={mockToken} />);
 
@@ -2085,8 +2118,8 @@ describe('VideosPage Component', () => {
       test('clears selection after successful deletion', async () => {
         const user = setupUser();
 
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[2]]) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[2]]) });
 
         mockDeleteVideos.mockResolvedValueOnce({
           success: true,
@@ -2122,7 +2155,7 @@ describe('VideosPage Component', () => {
       test('disables delete button while deletion is in progress', async () => {
         const user = setupUser();
 
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         // Set loading state
         useVideoDeletion.mockReturnValue({
@@ -2157,8 +2190,8 @@ describe('VideosPage Component', () => {
       test('success snackbar can be dismissed', async () => {
         const user = setupUser();
 
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[2]]) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse([mockVideos[2]]) });
 
         mockDeleteVideos.mockResolvedValueOnce({
           success: true,
@@ -2190,7 +2223,7 @@ describe('VideosPage Component', () => {
       test('error snackbar shows when deletion fails', async () => {
         const user = setupUser();
 
-        axios.get.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
+        getVideos.mockResolvedValueOnce({ data: mockPaginatedResponse(mockVideos) });
 
         mockDeleteVideos.mockResolvedValueOnce({
           success: false,
@@ -2272,7 +2305,7 @@ describe('VideosPage Component', () => {
 
     const renderWithDownloadVideos = async () => {
       useTableView();
-      axios.get.mockResolvedValue({ data: mockPaginatedResponse(downloadVideos) });
+      getVideos.mockResolvedValue({ data: mockPaginatedResponse(downloadVideos) });
       render(<VideosPage token={mockToken} />);
       await waitFor(() => {
         expect(screen.getByText('Missing Video')).toBeInTheDocument();
@@ -2351,7 +2384,7 @@ describe('VideosPage Component', () => {
     test('videos without a valid channel id are downloaded but omitted from videoChannelMap', async () => {
       const user = setupUser();
       useTableView();
-      axios.get.mockResolvedValue({
+      getVideos.mockResolvedValue({
         data: mockPaginatedResponse([
           { ...downloadVideos[0], channel_id: null },
         ]),
@@ -2371,6 +2404,30 @@ describe('VideosPage Component', () => {
             urls: ['https://www.youtube.com/watch?v=missing0001'],
             videoChannelMap: {},
           })
+        );
+      });
+    });
+
+    test('another platform\'s video is downloaded from its own link', async () => {
+      const user = setupUser();
+      useTableView();
+      getVideos.mockResolvedValue({
+        data: mockPaginatedResponse([
+          { ...downloadVideos[0], video_url: 'https://rumble.com/v5xyz-a-video.html' },
+        ]),
+      });
+      render(<VideosPage token={mockToken} />);
+      await waitFor(() => {
+        expect(screen.getByText('Missing Video')).toBeInTheDocument();
+      });
+
+      await selectByName(user, 'Missing Video');
+      await user.click(screen.getByRole('button', { name: 'Download' }));
+      await user.click(screen.getByTestId('download-dialog-confirm'));
+
+      await waitFor(() => {
+        expect(mockTriggerDownloads).toHaveBeenCalledWith(
+          expect.objectContaining({ urls: ['https://rumble.com/v5xyz-a-video.html'] })
         );
       });
     });

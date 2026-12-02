@@ -31,7 +31,7 @@ describe('BulkImportDialog', () => {
 
       expect(screen.getByText('Bulk Import URLs')).toBeInTheDocument();
       expect(
-        screen.getByText(/Paste YouTube video URLs, one per line/i)
+        screen.getByText(/Paste video links \(.*\), one per line/i)
       ).toBeInTheDocument();
       expect(screen.getByText(/max 100 per import/i)).toBeInTheDocument();
       expect(screen.getByTestId('bulk-import-textarea')).toBeInTheDocument();
@@ -218,6 +218,27 @@ describe('BulkImportDialog', () => {
       });
       expect(importedVideos[1]).toMatchObject({
         youtubeId: 'jNQXAC9IVRw',
+        isBulkImport: true,
+      });
+    });
+
+    // Tributary: another platform's link is queued with its cleaned link
+    test('queues a Rumble link with its cleaned link and no thumbnail', async () => {
+      render(<BulkImportDialog {...defaultProps} />);
+      fireEvent.change(screen.getByTestId('bulk-import-textarea'), {
+        target: { value: 'https://rumble.com/v5abcd-some-video.html?e9s=src_v1_ucp' },
+      });
+      jest.advanceTimersByTime(300);
+
+      await waitFor(() => {
+        expect(screen.getByText(/1 valid URL found/i)).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId('bulk-import-confirm'));
+
+      expect(mockOnImport.mock.calls[0][0][0]).toMatchObject({
+        youtubeId: 'https://rumble.com/v5abcd-some-video.html',
+        url: 'https://rumble.com/v5abcd-some-video.html',
+        thumbnailUrl: null,
         isBulkImport: true,
       });
     });

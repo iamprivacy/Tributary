@@ -292,6 +292,29 @@ describe('VideoChip', () => {
     });
   });
 
+  // Tributary: thumbnails come from the platform when it gave one
+  describe('Thumbnail', () => {
+    const thumb = () => screen.queryByRole('presentation', { hidden: true })?.getAttribute('src') ?? null;
+
+    test('uses the thumbnail link the server gave', () => {
+      const video = { ...baseVideo, youtubeId: 'v5abcd', thumbnailUrl: 'https://sp.rmbl.ws/thumb.jpg' };
+      render(<VideoChip video={video} onDelete={mockOnDelete} />);
+      expect(thumb()).toBe('https://sp.rmbl.ws/thumb.jpg');
+    });
+
+    test('still uses the ytimg link for a YouTube id', () => {
+      const video = { ...baseVideo, youtubeId: 'dQw4w9WgXcQ' };
+      render(<VideoChip video={video} onDelete={mockOnDelete} />);
+      expect(thumb()).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg');
+    });
+
+    test('shows no image for another platform without a thumbnail', () => {
+      const video = { ...baseVideo, youtubeId: 'https://rumble.com/v5abcd-some-video.html', thumbnailUrl: null };
+      render(<VideoChip video={video} onDelete={mockOnDelete} />);
+      expect(thumb()).toBeNull();
+    });
+  });
+
   describe('Bulk Import Rendering', () => {
     const bulkVideo: VideoInfo = {
       youtubeId: 'dQw4w9WgXcQ',

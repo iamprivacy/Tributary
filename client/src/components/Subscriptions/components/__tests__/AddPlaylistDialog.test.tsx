@@ -88,6 +88,23 @@ describe('AddPlaylistDialog', () => {
     expect(mockFetchPlaylistInfo).not.toHaveBeenCalled();
   });
 
+  test('submits the link without share tags', async () => {
+    const user = userEvent.setup();
+    mockFetchPlaylistInfo.mockResolvedValue({ title: 'My List', uploader: 'Me', video_count: 5, thumbnail: '' });
+    mockSubscribe.mockResolvedValue({ playlist: { playlist_id: 'PL123' }, restored: false });
+
+    renderWithProviders(
+      <AddPlaylistDialog open token="t" onClose={jest.fn()} initialUrl={`${PLAYLIST_URL}&si=abc123`} />
+    );
+
+    await user.click(await screen.findByRole('button', { name: /subscribe/i }));
+
+    await waitFor(() => {
+      expect(mockSubscribe).toHaveBeenCalledWith(PLAYLIST_URL, expect.any(Object));
+    });
+    expect(mockFetchPlaylistInfo).toHaveBeenCalledWith(PLAYLIST_URL);
+  });
+
   test('subscribes and navigates to the new playlist after preview', async () => {
     const user = userEvent.setup();
     mockFetchPlaylistInfo.mockResolvedValue({

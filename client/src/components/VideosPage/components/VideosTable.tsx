@@ -33,6 +33,8 @@ import { getRemovalState } from '../../../utils/videoRemoval';
 import RemovalDescription from '../../shared/RemovalDescription';
 import ChannelNameDisplay from '../../shared/ChannelNameDisplay';
 import WatchedChip from '../../shared/WatchedChip';
+import { PlatformIcon } from '../../shared/PlatformBadge'; // Tributary
+import { platformOfUrl } from '../../../platforms'; // Tributary
 
 export interface VideosTableProps {
   videos: VideoData[];
@@ -160,6 +162,14 @@ function VideosTable({
                         }}
                       />
                       {video.youtube_removed && <YoutubeRemovedBanner compact />}
+                      {/* Tributary: another platform's video shows its platform; YouTube rows unchanged */}
+                      {video.video_url && (
+                        <PlatformIcon
+                          platform={platformOfUrl(video.video_url)}
+                          size={18}
+                          style={{ position: 'absolute', top: 4, right: 4, zIndex: 3 }}
+                        />
+                      )}
                     </VideoThumbnail>
                   </TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>

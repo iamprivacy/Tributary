@@ -83,4 +83,17 @@ describe('channelVideoToModalData', () => {
 
     expect(data).toMatchObject({ status: 'ignored', isIgnored: true });
   });
+
+  test('another platform\'s video carries its own link and platform', () => {
+    const data = channelVideoToModalData(
+      video({ youtube_id: 'v5xyz', video_url: 'https://rumble.com/v5xyz-a-video.html' }),
+      'Rumble Channel',
+      'rumble-somechannel'
+    );
+    expect(data).toMatchObject({ url: 'https://rumble.com/v5xyz-a-video.html', platform: 'rumble' });
+  });
+
+  test('a YouTube video has no url, so it opens on YouTube as before', () => {
+    expect(channelVideoToModalData(video(), 'Some Channel', 'UC123')).toMatchObject({ url: null, platform: null });
+  });
 });

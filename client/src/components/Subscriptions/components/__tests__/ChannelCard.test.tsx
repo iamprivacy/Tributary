@@ -137,6 +137,16 @@ describe('ChannelCard Component', () => {
       expect(img).toHaveAttribute('src', '/images/channelthumb-UC1234567890.jpg');
     });
 
+    test('marks the channel with its platform', () => {
+      const { unmount } = renderWithProviders(<ChannelCard {...defaultProps} />);
+      expect(screen.getByRole('img', { name: 'YouTube' })).toBeInTheDocument();
+      unmount();
+      renderWithProviders(
+        <ChannelCard {...defaultProps} channel={{ ...mockChannel, platform: 'rumble', url: 'https://rumble.com/c/x' }} />
+      );
+      expect(screen.getByRole('img', { name: 'Rumble' })).toBeInTheDocument();
+    });
+
     test('uses default thumbnail when channel_id is missing', () => {
       const channelWithoutId = { ...mockChannel, channel_id: undefined };
       renderWithProviders(

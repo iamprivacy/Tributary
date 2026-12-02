@@ -24,6 +24,8 @@ import { getRemovalState } from '../../../utils/videoRemoval';
 import RemovalDescription from '../../shared/RemovalDescription';
 import ChannelNameDisplay from '../../shared/ChannelNameDisplay';
 import WatchedChip from '../../shared/WatchedChip';
+import { PlatformIcon } from '../../shared/PlatformBadge'; // Tributary
+import { platformOfUrl } from '../../../platforms'; // Tributary
 
 export interface VideoCardProps {
   video: VideoData;
@@ -76,6 +78,14 @@ function VideoCard({
         />
 
         {video.youtube_removed && <YoutubeRemovedBanner />}
+        {/* Tributary: another platform's video shows its platform; YouTube rows unchanged */}
+        {video.video_url && (
+          <PlatformIcon
+            platform={platformOfUrl(video.video_url)}
+            size={18}
+            style={{ position: 'absolute', top: 6, right: 6, zIndex: 3 }}
+          />
+        )}
 
         <Checkbox
           checked={selected}

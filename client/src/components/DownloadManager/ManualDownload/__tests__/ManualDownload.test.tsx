@@ -27,6 +27,13 @@ jest.mock('../UrlInput', () => {
         >
           Validate
         </button>
+        <button
+          onClick={() => onValidate('https://rumble.com/v5abcd-some-video.html?e9s=src_v1_ucp')}
+          disabled={isValidating || disabled}
+          data-testid="validate-rumble-button"
+        >
+          Validate Rumble
+        </button>
       </div>
     );
   };
@@ -61,7 +68,7 @@ jest.mock('../BulkImportDialog', () => {
           onClick={() =>
             onImport([
               {
-                youtubeId: 'bulk1',
+                youtubeId: 'bulk1aaaaaa',
                 url: 'https://www.youtube.com/watch?v=bulk1aaaaaa',
                 channelName: '',
                 videoTitle: '',
@@ -72,7 +79,7 @@ jest.mock('../BulkImportDialog', () => {
                 isBulkImport: true,
               },
               {
-                youtubeId: 'bulk2',
+                youtubeId: 'bulk2aaaaaa',
                 url: 'https://www.youtube.com/watch?v=bulk2aaaaaa',
                 channelName: '',
                 videoTitle: '',
@@ -87,6 +94,38 @@ jest.mock('../BulkImportDialog', () => {
           data-testid="bulk-import-confirm"
         >
           Add to Queue
+        </button>
+        <button
+          onClick={() =>
+            onImport([
+              {
+                youtubeId: 'bulk1aaaaaa',
+                url: 'https://www.youtube.com/watch?v=bulk1aaaaaa',
+                channelName: '',
+                videoTitle: '',
+                duration: 0,
+                publishedAt: 0,
+                isAlreadyDownloaded: false,
+                isMembersOnly: false,
+                isBulkImport: true,
+              },
+              {
+                youtubeId: 'https://rumble.com/v5abcd-some-video.html',
+                url: 'https://rumble.com/v5abcd-some-video.html',
+                thumbnailUrl: null,
+                channelName: '',
+                videoTitle: '',
+                duration: 0,
+                publishedAt: 0,
+                isAlreadyDownloaded: false,
+                isMembersOnly: false,
+                isBulkImport: true,
+              },
+            ])
+          }
+          data-testid="bulk-import-confirm-mixed"
+        >
+          Add mixed
         </button>
         <button onClick={onClose} data-testid="bulk-import-cancel">
           Cancel
@@ -151,7 +190,7 @@ describe('ManualDownload', () => {
     render(<ManualDownload onStartDownload={mockOnStartDownload} token={mockToken} />);
 
     expect(screen.getByText('Add Videos to Download')).toBeInTheDocument();
-    expect(screen.getByText('Paste YouTube video URLs to add to queue')).toBeInTheDocument();
+    expect(screen.getByText('Paste video links from YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads, to add to queue')).toBeInTheDocument();
     expect(screen.getByTestId('url-input')).toBeInTheDocument();
     expect(screen.queryByText('Download Queue')).not.toBeInTheDocument();
   });
@@ -795,9 +834,9 @@ describe('ManualDownload', () => {
     fireEvent.click(confirmButton);
 
     await waitFor(() => {
-      expect(screen.getByTestId('video-chip-bulk1')).toBeInTheDocument();
+      expect(screen.getByTestId('video-chip-bulk1aaaaaa')).toBeInTheDocument();
     });
-    expect(screen.getByTestId('video-chip-bulk2')).toBeInTheDocument();
+    expect(screen.getByTestId('video-chip-bulk2aaaaaa')).toBeInTheDocument();
     expect(screen.getByText('Added 2 URLs to download queue.')).toBeInTheDocument();
     expect(screen.getByText('2 videos to download')).toBeInTheDocument();
   });
@@ -808,8 +847,8 @@ describe('ManualDownload', () => {
         return Promise.resolve({
           data: {
             enriched: {
-              bulk1: { title: 'First Video', channelName: 'First Channel' },
-              bulk2: { title: 'Second Video', channelName: 'Second Channel' },
+              bulk1aaaaaa: { title: 'First Video', channelName: 'First Channel' },
+              bulk2aaaaaa: { title: 'Second Video', channelName: 'Second Channel' },
             },
           },
         });
@@ -825,7 +864,7 @@ describe('ManualDownload', () => {
 
     // Initial state: titles are empty strings
     await waitFor(() => {
-      expect(screen.getByTestId('video-chip-bulk1')).toBeInTheDocument();
+      expect(screen.getByTestId('video-chip-bulk1aaaaaa')).toBeInTheDocument();
     });
 
     // After enrichment: the mocked VideoChip shows `video.videoTitle`, so it
@@ -838,7 +877,7 @@ describe('ManualDownload', () => {
 
     expect(mockedAxios.post).toHaveBeenCalledWith(
       '/api/bulkEnrichVideos',
-      { ids: ['bulk1', 'bulk2'] },
+      { ids: ['bulk1aaaaaa', 'bulk2aaaaaa'] },
       { headers: { 'x-access-token': mockToken } }
     );
   });
@@ -862,17 +901,17 @@ describe('ManualDownload', () => {
 
     // While the enrichment request is in flight, chips should be marked.
     await waitFor(() => {
-      expect(screen.getByTestId('video-chip-bulk1')).toHaveAttribute('data-enriching', 'true');
+      expect(screen.getByTestId('video-chip-bulk1aaaaaa')).toHaveAttribute('data-enriching', 'true');
     });
-    expect(screen.getByTestId('video-chip-bulk2')).toHaveAttribute('data-enriching', 'true');
+    expect(screen.getByTestId('video-chip-bulk2aaaaaa')).toHaveAttribute('data-enriching', 'true');
 
     // Resolve with empty enriched map; finally-clause flips the flag back.
     resolveEnrich({ data: { enriched: {} } });
 
     await waitFor(() => {
-      expect(screen.getByTestId('video-chip-bulk1')).toHaveAttribute('data-enriching', 'false');
+      expect(screen.getByTestId('video-chip-bulk1aaaaaa')).toHaveAttribute('data-enriching', 'false');
     });
-    expect(screen.getByTestId('video-chip-bulk2')).toHaveAttribute('data-enriching', 'false');
+    expect(screen.getByTestId('video-chip-bulk2aaaaaa')).toHaveAttribute('data-enriching', 'false');
   });
 
   test('leaves bulk-imported videos unchanged when enrichment fails', async () => {
@@ -890,11 +929,11 @@ describe('ManualDownload', () => {
     fireEvent.click(screen.getByTestId('bulk-import-confirm'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('video-chip-bulk1')).toBeInTheDocument();
+      expect(screen.getByTestId('video-chip-bulk1aaaaaa')).toBeInTheDocument();
     });
 
     // The chip should still be there with its empty title. No crash.
-    expect(screen.getByTestId('video-chip-bulk2')).toBeInTheDocument();
+    expect(screen.getByTestId('video-chip-bulk2aaaaaa')).toBeInTheDocument();
     expect(screen.getByText('2 videos to download')).toBeInTheDocument();
   });
 
@@ -909,7 +948,7 @@ describe('ManualDownload', () => {
     fireEvent.click(screen.getByTestId('bulk-import-confirm'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('video-chip-bulk1')).toBeInTheDocument();
+      expect(screen.getByTestId('video-chip-bulk1aaaaaa')).toBeInTheDocument();
     });
 
     // Start download
@@ -929,6 +968,85 @@ describe('ManualDownload', () => {
         undefined
       );
     });
+  });
+
+  // Tributary: a link from another platform is queued and downloaded with its real link
+  test('lists a validated Rumble video and downloads it by its link', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: {
+        isValidUrl: true,
+        isAlreadyDownloaded: false,
+        isMembersOnly: false,
+        metadata: {
+          youtubeId: 'v5abcd',
+          url: 'https://rumble.com/v5abcd-some-video.html',
+          thumbnailUrl: 'https://sp.rmbl.ws/thumb.jpg',
+          channelName: 'Rumble Channel',
+          channelId: 'rumble-somechannel',
+          videoTitle: 'A Rumble Video',
+          duration: 90,
+          publishedAt: 1234567890,
+          media_type: 'video',
+        },
+      },
+    });
+    mockOnStartDownload.mockResolvedValueOnce(undefined);
+
+    render(<ManualDownload onStartDownload={mockOnStartDownload} token={mockToken} />);
+    fireEvent.click(screen.getByTestId('validate-rumble-button'));
+
+    expect(await screen.findByTestId('video-chip-v5abcd')).toBeInTheDocument();
+    expect(screen.getByText('A Rumble Video')).toBeInTheDocument();
+    expect(mockedAxios.post).toHaveBeenCalledWith(
+      '/api/checkYoutubeVideoURL',
+      { url: 'https://rumble.com/v5abcd-some-video.html?e9s=src_v1_ucp' },
+      { headers: { 'x-access-token': mockToken } }
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /download videos/i }));
+    await screen.findByTestId('download-settings-dialog');
+    fireEvent.click(screen.getByTestId('confirm-download'));
+
+    await waitFor(() => {
+      expect(mockOnStartDownload).toHaveBeenCalledWith(
+        ['https://rumble.com/v5abcd-some-video.html'],
+        null,
+        { v5abcd: 'rumble-somechannel' }
+      );
+    });
+  });
+
+  test('says link, not YouTube URL, when another site rejects the link', async () => {
+    mockedAxios.post.mockResolvedValueOnce({ data: { isValidUrl: false } });
+
+    render(<ManualDownload onStartDownload={mockOnStartDownload} token={mockToken} />);
+    fireEvent.click(screen.getByTestId('validate-rumble-button'));
+
+    expect(await screen.findByText('Invalid video link. Please check the link and try again.')).toBeInTheDocument();
+  });
+
+  test('shows the server reason for a live stream link', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: { isValidUrl: false, errorCode: 'LIVE_STREAM', error: 'This video is live. Download it when it has ended.' },
+    });
+
+    render(<ManualDownload onStartDownload={mockOnStartDownload} token={mockToken} />);
+    fireEvent.click(screen.getByTestId('validate-rumble-button'));
+
+    expect(await screen.findByText('This video is live. Download it when it has ended.')).toBeInTheDocument();
+  });
+
+  test('only sends YouTube ids for bulk enrichment', async () => {
+    render(<ManualDownload onStartDownload={mockOnStartDownload} token={mockToken} />);
+    fireEvent.click(screen.getByRole('button', { name: /bulk import/i }));
+    fireEvent.click(screen.getByTestId('bulk-import-confirm-mixed'));
+    await screen.findByTestId('video-chip-bulk1aaaaaa');
+    expect(screen.getByTestId('video-chip-https://rumble.com/v5abcd-some-video.html')).toBeInTheDocument();
+    expect(mockedAxios.post).toHaveBeenCalledWith(
+      '/api/bulkEnrichVideos',
+      { ids: ['bulk1aaaaaa'] },
+      expect.anything()
+    );
   });
 
   test('clears queue after successful download', async () => {

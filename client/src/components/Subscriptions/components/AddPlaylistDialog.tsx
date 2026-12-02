@@ -19,6 +19,7 @@ import {
   PlaylistPreview,
   PlaylistSubscribeSettings,
 } from '../../../types/playlist';
+import { cleanSharedUrl } from '../../../utils/cleanSharedUrl'; // Tributary
 import { GLOBAL_DEFAULT_SENTINEL } from '../../../utils/channelHelpers';
 import NewPlaylistSettings, { NewPlaylistSettingsValues } from './NewPlaylistSettings';
 
@@ -80,7 +81,7 @@ const AddPlaylistDialog: React.FC<AddPlaylistDialogProps> = ({
     async (raw: string) => {
       setLocalError(null);
       setPreview(null);
-      const trimmed = raw.trim();
+      const trimmed = cleanSharedUrl(raw).trim(); // Tributary: drops share tags
       if (!trimmed) {
         setLocalError('Please paste a YouTube playlist URL.');
         return;
@@ -113,7 +114,7 @@ const AddPlaylistDialog: React.FC<AddPlaylistDialogProps> = ({
 
   const handleSubscribe = async () => {
     setLocalError(null);
-    const trimmed = url.trim();
+    const trimmed = cleanSharedUrl(url).trim(); // Tributary: drops share tags
     if (!trimmed) {
       setLocalError('URL is required.');
       return;
@@ -194,7 +195,7 @@ const AddPlaylistDialog: React.FC<AddPlaylistDialogProps> = ({
           {!anyConfigured && (
             <Alert severity="warning">
               <Typography variant="body2">
-                No media server is currently configured. Youtarr will still download videos and
+                No media server is currently configured. Tributary will still download videos and
                 generate an M3U playlist file, but no native media-server playlist will be created
                 until you configure Plex, Jellyfin, or Emby in Settings.
               </Typography>
@@ -260,7 +261,7 @@ const AddPlaylistDialog: React.FC<AddPlaylistDialogProps> = ({
 
           {preview && !alreadySubscribed && anyConfigured && (
             <Typography variant="caption" color="text.secondary">
-              On subscribe, Youtarr will sync this playlist to: {enabledServers.join(', ')}.
+              On subscribe, Tributary will sync this playlist to: {enabledServers.join(', ')}.
             </Typography>
           )}
 

@@ -25,7 +25,9 @@ import UrlInput from './UrlInput';
 import VideoChip from './VideoChip';
 import DownloadSettingsDialog from './DownloadSettingsDialog';
 import BulkImportDialog from './BulkImportDialog';
+import { siteLabelForUrl, supportedSitesText } from '../../../platforms'; // Tributary
 import { VideoInfo, ValidationResponse, DownloadSettings } from './types';
+import { isYoutubeLink, VIDEO_ID_PATTERN } from './urlParser';
 
 const ENRICH_CHUNK_SIZE = 25;
 // errorCode values of POST /api/checkYoutubeVideoURL this page treats specially.
@@ -86,7 +88,8 @@ const ManualDownload: React.FC<ManualDownloadProps> = ({ onStartDownload, token,
     setShowBulkImport(false);
     setSuccessMessage(`Added ${videos.length} URL${videos.length !== 1 ? 's' : ''} to download queue.`);
 
-    const ids = videos.map(v => v.youtubeId).filter(Boolean);
+    // Tributary: only YouTube ids can be enriched; other links keep their link as title
+    const ids = videos.map(v => v.youtubeId).filter(id => VIDEO_ID_PATTERN.test(id));
     if (ids.length === 0) return;
 
     setIsEnrichingBulk(true);
@@ -132,7 +135,10 @@ const ManualDownload: React.FC<ManualDownloadProps> = ({ onStartDownload, token,
         if (serverReason && data.errorCode === BOT_CHECK_CODE) {
           setValidationWarning(serverReason);
         } else {
-          setErrorMessage(serverReason || 'Invalid YouTube URL. Please check the URL and try again.');
+          // Tributary: the YouTube wording stays for YouTube links only
+          setErrorMessage(serverReason || (isYoutubeLink(url)
+            ? 'Invalid YouTube URL. Please check the URL and try again.'
+            : 'Invalid video link. Please check the link and try again.'));
         }
         return false;
       }
@@ -255,7 +261,7 @@ const ManualDownload: React.FC<ManualDownloadProps> = ({ onStartDownload, token,
           Add Videos to Download
         </Typography>
         <Typography variant="body2" color="text.secondary" className="mb-4">
-          Paste YouTube video URLs to add to queue
+          Paste video links from {supportedSitesText()}, or any site yt-dlp reads, to add to queue
         </Typography>
         <Box className="flex flex-col gap-4">
           <Box className="w-full">
@@ -383,6 +389,7 @@ const ManualDownload: React.FC<ManualDownloadProps> = ({ onStartDownload, token,
       </Snackbar>
 
       <DownloadSettingsDialog
+        siteLabels={validatedVideos.map((video) => siteLabelForUrl(video.url))}
         open={showSettingsDialog}
         onClose={() => setShowSettingsDialog(false)}
         onConfirm={handleConfirmDownload}

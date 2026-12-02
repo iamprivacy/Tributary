@@ -4,6 +4,8 @@ import type { DownloadOverrideSettings } from '../../../types/downloadOverrideSe
 export interface VideoInfo {
   youtubeId: string;
   url: string;
+  // Tributary: the platform's own thumbnail link, when the server gave one
+  thumbnailUrl?: string | null;
   channelName: string;
   channelId?: string | null;
   videoTitle: string;
@@ -32,6 +34,8 @@ export interface ValidationResponse {
   metadata?: {
     youtubeId: string;
     url: string;
+    // Tributary: the platform's own thumbnail link, when the server gave one
+    thumbnailUrl?: string | null;
     channelName: string;
     channelId?: string | null;
     videoTitle: string;

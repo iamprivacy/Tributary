@@ -77,7 +77,7 @@ describe('VideoListItem Component', () => {
 
     test('renders published date', () => {
       renderWithProviders(<VideoListItem {...defaultProps} />);
-      expect(screen.getByText(/Jan 15, 23/)).toBeInTheDocument();
+      expect(screen.getByText(/Jan 15, ’?23/)).toBeInTheDocument();
     });
 
     test('renders Pending for estimated published dates', () => {
@@ -89,7 +89,7 @@ describe('VideoListItem Component', () => {
     test('renders tilde prefix for approximate published dates', () => {
       const approximateVideo = { ...mockVideo, published_at_source: 'approximate' as const };
       renderWithProviders(<VideoListItem {...defaultProps} video={approximateVideo} />);
-      expect(screen.getByText(/~Jan 15, 23/)).toBeInTheDocument();
+      expect(screen.getByText(/~Jan 15, ’?23/)).toBeInTheDocument();
     });
   });
 

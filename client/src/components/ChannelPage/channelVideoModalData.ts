@@ -1,6 +1,7 @@
 import { ChannelVideo } from '../../types/ChannelVideo';
 import { VideoModalData } from '../shared/VideoModal/types';
 import { getVideoStatus } from '../../utils/videoStatus';
+import { platformOfUrl } from '../../platforms'; // Tributary
 
 export function channelVideoToModalData(
   video: ChannelVideo,
@@ -10,6 +11,9 @@ export function channelVideoToModalData(
   const status = getVideoStatus({ ...video, activity: undefined });
   return {
     youtubeId: video.youtube_id,
+    // Tributary: another platform's video opens its own page
+    url: video.video_url ?? null,
+    platform: video.video_url ? platformOfUrl(video.video_url) : null,
     title: video.title,
     channelName,
     thumbnailUrl: video.thumbnail,
@@ -25,6 +29,7 @@ export function channelVideoToModalData(
     fileSize: video.fileSize || null,
     audioFilePath: video.audioFilePath || null,
     audioFileSize: video.audioFileSize || null,
+    videoResolution: video.video_resolution ?? null, // Tributary
     isProtected: video.protected || false,
     isIgnored: video.ignored || false,
     normalizedRating: video.normalized_rating || null,

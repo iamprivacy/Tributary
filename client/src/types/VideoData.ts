@@ -10,6 +10,8 @@ import type { RemovalReason } from '../utils/videoRemoval';
 export interface VideoData {
   id: number;
   youtubeId: string;
+  // Tributary: the video's page on its platform; YouTube rows have none
+  video_url?: string | null;
   youTubeChannelName: string;
   youTubeVideoName: string;
   timeCreated: string;

@@ -29,7 +29,7 @@ describe('UrlInput', () => {
   test('renders with initial state', () => {
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     expect(input).toBeInTheDocument();
     expect(input).toHaveValue('');
     expect(input).not.toBeDisabled();
@@ -45,7 +45,7 @@ describe('UrlInput', () => {
     const user = userEvent.setup({ delay: null });
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await user.type(input, 'https://youtube.com/watch?v=test123');
 
     expect(input).toHaveValue('https://youtube.com/watch?v=test123');
@@ -55,7 +55,7 @@ describe('UrlInput', () => {
     const user = userEvent.setup({ delay: null });
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
 
     let buttons = screen.getAllByRole('button');
     let addButton = buttons[buttons.length - 1];
@@ -72,7 +72,7 @@ describe('UrlInput', () => {
     const user = userEvent.setup({ delay: null });
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
 
     let buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(2);
@@ -89,7 +89,7 @@ describe('UrlInput', () => {
     const user = userEvent.setup({ delay: null });
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await user.type(input, 'https://youtube.com/watch?v=test');
 
     const buttons = screen.getAllByRole('button');
@@ -105,7 +105,7 @@ describe('UrlInput', () => {
 
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await user.type(input, 'https://youtube.com/watch?v=test123');
 
     const buttons = screen.getAllByRole('button');
@@ -123,7 +123,7 @@ describe('UrlInput', () => {
 
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await user.type(input, 'https://youtube.com/watch?v=test123');
 
     const buttons = screen.getAllByRole('button');
@@ -141,7 +141,7 @@ describe('UrlInput', () => {
 
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     const testUrl = 'https://youtube.com/watch?v=test123';
     await user.type(input, testUrl);
 
@@ -162,7 +162,7 @@ describe('UrlInput', () => {
 
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await user.type(input, 'https://youtube.com/watch?v=test123');
 
     fireEvent.keyPress(input, { key: 'Enter', code: 'Enter', charCode: 13 });
@@ -175,7 +175,7 @@ describe('UrlInput', () => {
   test('ignores Enter key when input is empty', () => {
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     fireEvent.keyPress(input, { key: 'Enter', code: 'Enter', charCode: 13 });
 
     expect(mockOnValidate).not.toHaveBeenCalled();
@@ -185,7 +185,7 @@ describe('UrlInput', () => {
     const user = userEvent.setup({ delay: null });
     render(<UrlInput onValidate={mockOnValidate} isValidating={true} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await user.type(input, 'https://youtube.com/watch?v=test123');
 
     fireEvent.keyPress(input, { key: 'Enter', code: 'Enter', charCode: 13 });
@@ -207,7 +207,7 @@ describe('UrlInput', () => {
   test('disables input when validating', () => {
     render(<UrlInput onValidate={mockOnValidate} isValidating={true} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     expect(input).toBeDisabled();
   });
 
@@ -215,7 +215,7 @@ describe('UrlInput', () => {
     const user = userEvent.setup({ delay: null });
     const { rerender } = render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await user.type(input, 'https://youtube.com/watch?v=test');
 
     rerender(<UrlInput onValidate={mockOnValidate} isValidating={true} />);
@@ -227,7 +227,7 @@ describe('UrlInput', () => {
   test('handles disabled prop', () => {
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} disabled={true} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     expect(input).toBeDisabled();
 
     const pasteButton = screen.getByRole('button', { name: /paste from clipboard/i });
@@ -239,7 +239,7 @@ describe('UrlInput', () => {
     mockOnValidate.mockResolvedValue(true);
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     const pasteData = 'https://youtube.com/watch?v=abc123';
 
     const pasteEvent = {
@@ -274,7 +274,7 @@ describe('UrlInput', () => {
     mockOnValidate.mockResolvedValue(true);
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     const pasteData = 'https://youtu.be/abc123';
 
     const pasteEvent = {
@@ -304,12 +304,13 @@ describe('UrlInput', () => {
     jest.useRealTimers();
   });
 
-  test('ignores paste event with non-YouTube URL', () => {
+  // Tributary: links from other sites are taken now; only text that is not a single link pastes normally
+  test('ignores paste event with text that is not a single link', () => {
     jest.useFakeTimers();
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
-    const pasteData = 'https://example.com/video';
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
+    const pasteData = 'some words about a video';
 
     const pasteEvent = {
       clipboardData: {
@@ -328,12 +329,43 @@ describe('UrlInput', () => {
     jest.useRealTimers();
   });
 
+  // Tributary: a pasted Rumble link is cleaned of its tracking tag, then validated
+  test('cleans and validates a pasted Rumble link', async () => {
+    jest.useFakeTimers();
+    mockOnValidate.mockResolvedValue(true);
+    render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
+
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
+    const pasteEvent = {
+      clipboardData: {
+        getData: jest.fn().mockReturnValue('https://rumble.com/v5abcd-some-video.html?e9s=src_v1_ucp&utm_source=x')
+      },
+      preventDefault: jest.fn()
+    };
+
+    fireEvent.paste(input, pasteEvent);
+
+    const cleaned = 'https://rumble.com/v5abcd-some-video.html';
+    expect(input).toHaveValue(cleaned);
+
+    await waitFor(async () => {
+      jest.advanceTimersByTime(500);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(mockOnValidate).toHaveBeenCalledWith(cleaned);
+    });
+
+    jest.useRealTimers();
+  });
+
   test('clears input after successful paste validation', async () => {
     jest.useFakeTimers();
     mockOnValidate.mockResolvedValue(true);
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     const pasteData = 'https://youtube.com/watch?v=test';
 
     const pasteEvent = {
@@ -359,7 +391,7 @@ describe('UrlInput', () => {
     mockOnValidate.mockResolvedValue(false);
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     const pasteData = 'https://youtube.com/watch?v=test';
 
     const pasteEvent = {
@@ -401,7 +433,7 @@ describe('UrlInput', () => {
     fireEvent.click(pasteButton);
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText('Paste YouTube video URL here...')).toHaveValue(clipboardText);
+      expect(screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)')).toHaveValue(clipboardText);
     });
 
     await waitFor(async () => {
@@ -414,7 +446,7 @@ describe('UrlInput', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText('Paste YouTube video URL here...')).toHaveValue('');
+      expect(screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)')).toHaveValue('');
     });
 
     jest.useRealTimers();
@@ -444,7 +476,7 @@ describe('UrlInput', () => {
     jest.advanceTimersByTime(500);
 
     expect(mockOnValidate).not.toHaveBeenCalled();
-    expect(screen.getByPlaceholderText('Paste YouTube video URL here...')).toHaveValue('');
+    expect(screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)')).toHaveValue('');
 
     jest.useRealTimers();
   });
@@ -481,7 +513,7 @@ describe('UrlInput', () => {
 
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
 
     const pasteEvent = {
       clipboardData: {
@@ -507,7 +539,7 @@ describe('UrlInput', () => {
     jest.useFakeTimers();
     const { unmount } = render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
 
     const pasteEvent = {
       clipboardData: {
@@ -533,7 +565,7 @@ describe('UrlInput', () => {
 
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await user.type(input, '  https://youtube.com/watch?v=test123  ');
 
     const buttons = screen.getAllByRole('button');
@@ -549,7 +581,7 @@ describe('UrlInput', () => {
     const user = userEvent.setup({ delay: null });
     render(<UrlInput onValidate={mockOnValidate} isValidating={false} />);
 
-    const input = screen.getByPlaceholderText('Paste YouTube video URL here...');
+    const input = screen.getByPlaceholderText('Paste a video link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute, or any site yt-dlp reads)');
     await user.type(input, '   ');
 
     const buttons = screen.getAllByRole('button');

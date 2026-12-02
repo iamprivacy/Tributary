@@ -12,6 +12,8 @@ import { useConfig } from '../hooks/useConfig';
 import SubscriptionsBackButton from './shared/SubscriptionsBackButton';
 import OpenInYouTubeLink from './shared/OpenInYouTubeLink';
 import { youtubeChannelUrl } from '../utils/youtubeUrls';
+import { PlatformIcon } from './shared/PlatformBadge'; // Tributary
+import CreatorChannels from './ChannelPage/CreatorChannels'; // Tributary
 import SubFolderChip from './Subscriptions/components/chips/SubFolderChip';
 import QualityChip from './Subscriptions/components/chips/QualityChip';
 import AutoDownloadTabToggles from './ChannelPage/components/AutoDownloadTabToggles';
@@ -49,6 +51,7 @@ function ChannelPage({ token }: ChannelPageProps) {
     auto_download_enabled_tabs: string | null;
     hidden_tabs?: string[];
     availableTabs?: string[];
+    creator_id?: number | null; // Tributary
   }) => {
     setChannel((prev) => {
       if (!prev) {
@@ -69,6 +72,9 @@ function ChannelPage({ token }: ChannelPageProps) {
         next.available_tabs = updated.availableTabs.length > 0
           ? updated.availableTabs.join(',')
           : null;
+      }
+      if (updated.creator_id !== undefined) {
+        next.creator_id = updated.creator_id; // Tributary
       }
       if (updated.hidden_tabs !== undefined) {
         next.hidden_tabs = updated.hidden_tabs.length > 0
@@ -452,7 +458,18 @@ function ChannelPage({ token }: ChannelPageProps) {
                   >
                     {channel ? channel.uploader : 'Loading...'}
                   </Typography>
-                  {channel && channel_id && <OpenInYouTubeLink href={youtubeChannelUrl(channel_id)} />}
+                  {/* Tributary: the header image is a full-size picture, so the platform icon sits by the open link */}
+                  {channel && (
+                    <Box className="flex items-center gap-3 shrink-0">
+                      <PlatformIcon platform={channel.platform} size={28} />
+                      {channel_id && (
+                        <OpenInYouTubeLink
+                          href={channel.platform && channel.platform !== 'youtube' ? channel.url : youtubeChannelUrl(channel_id)}
+                          platform={channel.platform}
+                        />
+                      )}
+                    </Box>
+                  )}
                 </Box>
                 {channel?.terminated_at && (
                   <TerminatedNotice terminatedAt={channel.terminated_at} isMobile={isMobile} />
@@ -461,6 +478,10 @@ function ChannelPage({ token }: ChannelPageProps) {
                   <Box className="flex flex-wrap gap-1 items-center">
                     {renderFilterIndicators({ includeRating: false })}
                   </Box>
+                )}
+                {/* Tributary: the channel's creator and their channels on other platforms */}
+                {channel?.creator_id && channel_id && (
+                  <CreatorChannels creatorId={channel.creator_id} channelId={channel_id} token={token} />
                 )}
               </Box>
               <Box className="flex flex-col flex-grow min-h-0 gap-0">
@@ -663,6 +684,7 @@ function ChannelPage({ token }: ChannelPageProps) {
         channelVideoQuality={channel?.video_quality || null}
         channelAudioFormat={channel?.audio_format || null}
         channelAvailableTabs={channel?.available_tabs ?? null}
+        channelPlatform={channel?.platform ?? null}
         onVideosLoaded={handleVideosLoaded}
       />
 
@@ -674,6 +696,7 @@ function ChannelPage({ token }: ChannelPageProps) {
           channelName={channel.uploader}
           token={token}
           onSettingsSaved={handleSettingsSaved}
+          platform={channel.platform} // Tributary
         />
       )}
     </>

@@ -26,7 +26,7 @@ function FailedVideoLine({ video }: FailedVideoLineProps) {
   const channel = normalize(video.channel);
   const idLink = (
     <a
-      href={youtubeVideoUrl(video.youtubeId)}
+      href={video.url ?? youtubeVideoUrl(video.youtubeId)} // Tributary: the server sets url for other platforms
       target="_blank"
       rel="noopener noreferrer"
       className="underline"

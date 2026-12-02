@@ -1,6 +1,7 @@
 import { VideoData } from '../../../types/VideoData';
 import { removalFromRow, removedState } from '../../../utils/videoRemoval';
 import { VideoModalData } from './types';
+import { platformOfUrl } from '../../../platforms'; // Tributary
 
 interface MapOptions {
   // Download History lists videos that never finished downloading, so there a
@@ -14,6 +15,9 @@ export function videoDataToModalData(video: VideoData, { requireFile = false }: 
   const presentStatus = isDownloaded ? 'downloaded' : 'never_downloaded';
   return {
     youtubeId: video.youtubeId,
+    // Tributary: another platform's video opens its own page
+    url: video.video_url ?? null,
+    platform: video.video_url ? platformOfUrl(video.video_url) : null,
     title: video.youTubeVideoName,
     channelName: video.youTubeChannelName,
     thumbnailUrl: `/images/videothumb-${video.youtubeId}.jpg`,
@@ -28,6 +32,7 @@ export function videoDataToModalData(video: VideoData, { requireFile = false }: 
     fileSize: video.fileSize ? Number(video.fileSize) : null,
     audioFilePath: video.audioFilePath || null,
     audioFileSize: video.audioFileSize ? Number(video.audioFileSize) : null,
+    videoResolution: video.video_resolution ?? null, // Tributary
     isProtected: video.protected || false,
     isIgnored: false,
     normalizedRating: video.normalized_rating || null,

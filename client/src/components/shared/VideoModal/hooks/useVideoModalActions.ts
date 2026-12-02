@@ -48,6 +48,7 @@ interface UseVideoModalActionsReturn {
   handleDownloadConfirm: (settings: DownloadSettings | null) => Promise<void>;
   handleRatingApply: (rating: string | null) => Promise<void>;
   handleSnackbarClose: () => void;
+  showSnackbar: (message: string, severity: 'success' | 'error') => void;
 }
 
 export function useVideoModalActions({
@@ -63,7 +64,8 @@ export function useVideoModalActions({
 }: UseVideoModalActionsParams): UseVideoModalActionsReturn {
   const [localVideo, setLocalVideo] = useState<VideoModalData>(video);
   const { snapshot } = useVideoActivity();
-  const statuses = useLocalVideoStatus([video.youtubeId], token);
+  // Tributary: the local status route validates YouTube ids, so another platform's video (url set) skips it
+  const statuses = useLocalVideoStatus(video.url ? [] : [video.youtubeId], token);
   const activity = snapshot.videos[video.youtubeId]?.state;
   useEffect(() => {
     const current = statuses[video.youtubeId];
@@ -290,5 +292,6 @@ export function useVideoModalActions({
     handleDownloadConfirm,
     handleRatingApply,
     handleSnackbarClose,
+    showSnackbar, // Tributary: the Convert dialog's messages
   };
 }

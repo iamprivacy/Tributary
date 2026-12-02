@@ -18,6 +18,8 @@ import VideoThumbnail from '../../shared/VideoThumbnail';
 import { DurationBadge, YoutubeRemovedBanner } from '../../shared/thumbnailOverlays';
 import { SHARED_COMPACT_CHIP_OVERRIDES } from '../../shared/chipStyles';
 import ChannelNameDisplay from '../../shared/ChannelNameDisplay';
+import { PlatformIcon } from '../../shared/PlatformBadge'; // Tributary
+import { platformOfUrl } from '../../../platforms'; // Tributary
 
 export interface VideosListMobileProps {
   videos: VideoData[];
@@ -94,6 +96,14 @@ function VideosListMobile({
                 }}
               />
               {video.youtube_removed && <YoutubeRemovedBanner compact />}
+              {/* Tributary: another platform's video shows its platform; YouTube rows unchanged */}
+              {video.video_url && (
+                <PlatformIcon
+                  platform={platformOfUrl(video.video_url)}
+                  size={18}
+                  style={{ position: 'absolute', top: 2, right: 2, zIndex: 3 }}
+                />
+              )}
               <DurationBadge duration={video.duration} compact />
               <Checkbox
                 checked={isSelected}

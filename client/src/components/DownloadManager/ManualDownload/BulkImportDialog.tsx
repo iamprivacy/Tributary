@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
+import { supportedSitesText } from '../../../platforms'; // Tributary
 import {
   Dialog,
   DialogTitle,
@@ -19,7 +20,7 @@ import {
   Upload as UploadFileIcon,
 } from '../../../lib/icons';
 import { VideoInfo } from './types';
-import { parseYoutubeUrls, BulkParseResult } from './urlParser';
+import { parseVideoUrls, BulkParseResult } from './urlParser';
 
 const MAX_BULK_IMPORT_URLS = 100;
 
@@ -49,7 +50,7 @@ const BulkImportDialog: React.FC<BulkImportDialogProps> = ({
         setParseResult(null);
         return;
       }
-      const result = parseYoutubeUrls(text, existingVideoIds);
+      const result = parseVideoUrls(text, existingVideoIds);
       setParseResult(result);
     },
     [existingVideoIds]
@@ -112,6 +113,7 @@ const BulkImportDialog: React.FC<BulkImportDialogProps> = ({
       publishedAt: 0,
       isAlreadyDownloaded: false,
       isMembersOnly: false,
+      thumbnailUrl: null, // Tributary: no platform thumbnail until downloaded
       isBulkImport: true,
     }));
 
@@ -159,7 +161,7 @@ const BulkImportDialog: React.FC<BulkImportDialogProps> = ({
 
       <DialogContent>
         <Typography variant="body2" color="text.secondary" className="mb-4">
-          Paste YouTube video URLs, one per line (max {MAX_BULK_IMPORT_URLS} per import):
+          Paste video links ({supportedSitesText()}, or any site yt-dlp reads), one per line (max {MAX_BULK_IMPORT_URLS} per import):
         </Typography>
 
         <TextField
@@ -169,7 +171,7 @@ const BulkImportDialog: React.FC<BulkImportDialogProps> = ({
           value={textValue}
           onChange={handleTextChange}
           placeholder={
-            'https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/jNQXAC9IVRw\nhttps://www.youtube.com/shorts/9bZkp7q19f0'
+            'https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/jNQXAC9IVRw\nhttps://www.youtube.com/shorts/9bZkp7q19f0\nhttps://rumble.com/v1abcde-example-video.html'
           }
           variant="outlined"
           inputProps={{ 'data-testid': 'bulk-import-textarea' }}
@@ -230,7 +232,7 @@ const BulkImportDialog: React.FC<BulkImportDialogProps> = ({
             {playlistCount > 0 && (
               <Alert severity="info" variant="outlined">
                 {playlistCount} playlist URL{playlistCount !== 1 ? 's' : ''} skipped
-                — paste individual video URLs instead
+               : paste individual video URLs instead
               </Alert>
             )}
 

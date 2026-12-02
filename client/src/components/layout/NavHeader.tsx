@@ -19,7 +19,7 @@ import { HeaderTrim } from './HeaderTrim';
 import { useHeaderTrim } from './HeaderTrim/useHeaderTrim';
 import { HEADER_HEIGHT_DESKTOP, NAV_DRAWER_SECTION_BUTTON_GUTTER } from './navLayoutConstants';
 import { NavItem } from './navigation';
-import youtarrWordmark from '../../Youtarr_text.png';
+import { useWordmarkSrc } from './wordmark'; // Tributary: wordmark that reads on dark themes
 import './layoutFallback.css';
 
 interface NavHeaderProps {
@@ -57,6 +57,7 @@ export const NavHeader: React.FC<NavHeaderProps> = ({
 }) => {
   const layoutCssVars = getThemeLayoutCssVars(layoutPolicy);
   const { themeMode, showHeaderLogo, showHeaderWordmark } = useThemeEngine();
+  const youtarrWordmark = useWordmarkSrc();
   const currentTheme = getThemeById(themeMode);
   const headerTrim = useHeaderTrim();
 
@@ -194,7 +195,7 @@ export const NavHeader: React.FC<NavHeaderProps> = ({
               {showHeaderLogo && (
                 <img
                   src="/logo192.png"
-                  alt="Youtarr logo"
+                  alt="Tributary logo"
                   style={{
                     width: showLandscapeNavItems ? 28 : 32,
                     height: showLandscapeNavItems ? 28 : 32,

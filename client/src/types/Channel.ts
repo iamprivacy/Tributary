@@ -1,4 +1,4 @@
-export type ChannelTabType = 'videos' | 'shorts' | 'streams';
+export type ChannelTabType = 'videos' | 'shorts' | 'streams' | 'clips'; // Tributary: clips on Twitch and Kick
 
 // Public-video download stats for one channel tab. total is YouTube's count
 // (null until looked up); percent is null without a usable total.
@@ -8,7 +8,7 @@ export interface TabDownloadStats {
   downloaded: number;
   ignored: number;
   percent: number | null;
-  // Channel page only: public videos loaded into Youtarr's listing.
+  // Channel page only: public videos loaded into Tributary's listing.
   loaded?: number;
 }
 
@@ -17,6 +17,8 @@ export type TabDownloadStatsByTab = Partial<Record<ChannelTabType, TabDownloadSt
 export interface Channel {
   database_id?: number;
   url: string;
+  // Tributary: the source platform; youtube when absent
+  platform?: string;
   uploader: string;
   channel_id?: string;
   description?: string;
@@ -36,6 +38,12 @@ export interface Channel {
   terminated_at?: string | null;
   auto_removal_protected?: boolean;
   auto_removal_keep_recent_count?: number | null;
+  // Tributary: live recording
+  record_live?: boolean;
+  live_vod?: 'skip' | 'keep';
+  // Tributary: Twitch and Kick channels list their clips on a Clips tab
+  include_clips?: boolean;
+  creator_id?: number | null; // Tributary: creators
   // Only on /getchannels entries.
   tab_download_stats?: TabDownloadStatsByTab;
 }

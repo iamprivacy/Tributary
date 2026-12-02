@@ -19,6 +19,17 @@ describe('OpenInYouTubeLink', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
+  test('names the platform for another platform\'s link', () => {
+    render(<OpenInYouTubeLink href="https://rumble.com/c/x" platform="rumble" />);
+    expect(screen.getByRole('link', { name: 'Open in Rumble' })).toHaveAttribute('href', 'https://rumble.com/c/x');
+    expect(screen.queryByRole('link', { name: 'Open in YouTube' })).not.toBeInTheDocument();
+  });
+
+  test('keeps the YouTube link when the platform is youtube', () => {
+    render(<OpenInYouTubeLink href="https://www.youtube.com/channel/UC123" platform="youtube" />);
+    expect(screen.getByRole('link', { name: 'Open in YouTube' })).toBeInTheDocument();
+  });
+
   test('uses a custom accessible name when one is given', () => {
     render(
       <OpenInYouTubeLink href="https://www.youtube.com/channel/UC123" ariaLabel="Open Alpha in YouTube" />

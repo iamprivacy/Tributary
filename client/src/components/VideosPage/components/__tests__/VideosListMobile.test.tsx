@@ -134,4 +134,15 @@ describe('VideosListMobile', () => {
     // stopPropagation must keep the click from bubbling to the row's select handler.
     expect(onToggleSelect).not.toHaveBeenCalled();
   });
+
+  test('another platform\'s row shows its platform icon', () => {
+    renderList({ videos: [{ ...sampleVideo, video_url: 'https://rumble.com/v5xyz-a-video.html' }] });
+    expect(screen.getByRole('img', { name: 'Rumble' })).toBeInTheDocument();
+  });
+
+  test('a YouTube row shows no platform icon', () => {
+    renderList();
+    expect(screen.queryByRole('img', { name: 'Rumble' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'YouTube' })).not.toBeInTheDocument();
+  });
 });

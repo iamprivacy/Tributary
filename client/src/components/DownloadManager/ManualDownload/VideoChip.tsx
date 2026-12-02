@@ -3,6 +3,7 @@ import { Chip, Tooltip, Box, Grow, Popover, Typography, IconButton } from '../..
 import { Close as CloseIcon, Lock, Link as LinkIcon, Loader2 } from '../../../lib/icons';
 import { History as HistoryIcon } from 'lucide-react';
 import { VideoInfo } from './types';
+import { VIDEO_ID_PATTERN } from './urlParser';
 import MembersAccessChip from '../../shared/MembersAccessChip';
 import { formatDuration } from '../../../utils';
 
@@ -39,15 +40,19 @@ const getMediaTypeInfo = (mediaType?: string) => {
 };
 
 interface VideoThumbnailProps {
-  youtubeId: string;
+  video: VideoInfo;
 }
 
-const VideoThumbnail: React.FC<VideoThumbnailProps> = ({ youtubeId }) => {
+// Tributary: the platform's own thumbnail; the ytimg guess only for a YouTube
+// id; no image otherwise
+const VideoThumbnail: React.FC<VideoThumbnailProps> = ({ video }) => {
   const [visible, setVisible] = useState(true);
-  if (!visible) return null;
+  const src = video.thumbnailUrl
+    || (VIDEO_ID_PATTERN.test(video.youtubeId) ? `https://i.ytimg.com/vi/${video.youtubeId}/mqdefault.jpg` : null);
+  if (!visible || !src) return null;
   return (
     <img
-      src={`https://i.ytimg.com/vi/${youtubeId}/mqdefault.jpg`}
+      src={src}
       alt=""
       aria-hidden="true"
       onError={() => setVisible(false)}
@@ -69,7 +74,7 @@ const VideoChip: React.FC<VideoChipProps> = ({ video, onDelete, isEnriching = fa
   if (video.isBulkImport) {
     const bulkLabel = (
       <Box className="flex items-center gap-2 w-full min-w-0">
-        <VideoThumbnail youtubeId={video.youtubeId} />
+        <VideoThumbnail video={video} />
         {isEnriching ? (
           <Loader2
             size={14}
@@ -157,7 +162,7 @@ const VideoChip: React.FC<VideoChipProps> = ({ video, onDelete, isEnriching = fa
 
   const chipLabel = (
     <div className="flex items-center gap-2 w-full min-w-0">
-      <VideoThumbnail youtubeId={video.youtubeId} />
+      <VideoThumbnail video={video} />
       <div className="min-w-0 flex-1 flex flex-col">
         <div className="flex items-center gap-1 text-[0.75rem] font-bold min-w-0">
           <span className="truncate">{video.channelName}</span>

@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { siteLabelForUrl, supportedSitesText } from '../../../platforms'; // Tributary
 import { Button, CircularProgress, Grid, TextField, Typography } from '../../ui';
 import { Add as AddIcon, Clear as ClearIcon, Upload as UploadIcon } from '../../../lib/icons';
 import { isExplicitChannelReference, normalizeChannelUrl } from '../../../utils/channelHelpers';
@@ -15,7 +16,7 @@ interface SubscriptionAddBarProps {
 }
 
 const MODE_COPY: Record<SubscriptionsFilterValue, { label: string; placeholder: string }> = {
-  channels: { label: 'Search or add a channel', placeholder: 'Paste a channel URL or @handle' },
+  channels: { label: 'Search or add a channel', placeholder: `Paste a channel link (${supportedSitesText()}) or @handle` }, // Tributary: other platforms' links
   playlists: { label: 'Add a new playlist', placeholder: 'Paste a playlist URL' },
 };
 
@@ -130,7 +131,7 @@ const SubscriptionAddBar: React.FC<SubscriptionAddBarProps> = ({
           <div role="status" className="flex items-center gap-2">
             <CircularProgress size={14} />
             <Typography variant="body2" color="text.secondary">
-              Looking up channel on YouTube... this can take a few seconds.
+              Looking up channel on {siteLabelForUrl(url)}... this can take a few seconds.
             </Typography>
           </div>
         </Grid>

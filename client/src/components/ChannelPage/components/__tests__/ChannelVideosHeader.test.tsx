@@ -94,6 +94,15 @@ describe('ChannelVideosHeader', () => {
 
       expect(screen.queryByText(/match|item/)).not.toBeInTheDocument();
     });
+
+    // Tributary: the server sends no tab stats for another platform's channel
+    test('shows no tab summary without tab stats, and keeps Load More', () => {
+      renderHeader({ tabStats: {} });
+
+      expect(screen.queryByTestId('tab-download-summary')).not.toBeInTheDocument();
+      expect(screen.getByText('3 items')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Load More' })).toBeInTheDocument();
+    });
   });
 
   describe('oldest video date', () => {

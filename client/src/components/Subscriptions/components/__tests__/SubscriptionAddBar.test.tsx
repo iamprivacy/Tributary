@@ -23,7 +23,7 @@ describe('SubscriptionAddBar', () => {
     test('shows the channel input, Channel button, and Import button', () => {
       renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url="x" />);
 
-      expect(screen.getByPlaceholderText('Paste a channel URL or @handle')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^channel$/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /import/i })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^playlist$/i })).not.toBeInTheDocument();
@@ -64,6 +64,13 @@ describe('SubscriptionAddBar', () => {
       expect(screen.getByRole('status')).toHaveTextContent(
         'Looking up channel on YouTube... this can take a few seconds.'
       );
+    });
+
+    test('names the site of the link being looked up', () => {
+      renderWithProviders(
+        <SubscriptionAddBar {...baseProps} mode="channels" url="https://rumble.com/c/x" isAddingChannel />
+      );
+      expect(screen.getByRole('status')).toHaveTextContent('Looking up channel on Rumble...');
     });
 
     test('shows no lookup status when idle', () => {
@@ -200,7 +207,7 @@ describe('SubscriptionAddBar', () => {
     const onUrlChange = jest.fn();
     renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" onUrlChange={onUrlChange} />);
 
-    await user.type(screen.getByPlaceholderText('Paste a channel URL or @handle'), 'a');
+    await user.type(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle'), 'a');
     expect(onUrlChange).toHaveBeenCalled();
   });
 });

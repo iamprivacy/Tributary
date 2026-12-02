@@ -63,4 +63,25 @@ describe('ChannelNameDisplay', () => {
     renderDisplay();
     expect(screen.queryByTestId('add-channel-icon')).not.toBeInTheDocument();
   });
+
+  test('another platform\'s channel id renders the plain name with no add affordance', () => {
+    renderDisplay({ videoChannelId: 'rumble-somechannel' });
+    expect(screen.getByText('Alpha Channel')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('add-channel-icon')).not.toBeInTheDocument();
+  });
+
+  test('a full YouTube channel id still offers the add affordance', () => {
+    const view = renderDisplay({ videoChannelId: 'UCabcdefghijklmnopqrstuv' });
+    fireEvent.click(screen.getByRole('button', { name: /alpha channel/i }));
+    expect(view.onAddChannel).toHaveBeenCalledWith(
+      'Alpha Channel',
+      'https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv'
+    );
+  });
+
+  test('a followed platform channel keeps its in-app link', () => {
+    renderDisplay({ enabledChannelId: 'rumble-somechannel', videoChannelId: 'rumble-somechannel' });
+    expect(screen.getByRole('link', { name: 'Alpha Channel' })).toHaveAttribute('href', '/channel/rumble-somechannel');
+  });
 });

@@ -24,12 +24,18 @@ import { useVideoModalActions } from './hooks/useVideoModalActions';
 import { VideoModalProps } from './types';
 import DeleteVideosDialog from '../DeleteVideosDialog';
 import ChangeRatingDialog from '../ChangeRatingDialog';
+import ConvertVideosDialog from '../ConvertVideosDialog'; // Tributary
+import { startedMessage, useConvertVideos } from '../../../hooks/useVideoConversion'; // Tributary
+import { useVideoActivity } from '../../../providers/VideoActivityProvider'; // Tributary
+import { parseResolution } from '../../../utils/videoResolution'; // Tributary
 import AddChannelDialog from '../AddChannelDialog';
 import DownloadSettingsDialog from '../../DownloadManager/ManualDownload/DownloadSettingsDialog';
 import { useConfig } from '../../../hooks/useConfig';
 import { uploadDateToIso } from '../../../utils/formatters';
 import { isRemovedStatus, isMembersOnlyBlocked } from '../../../utils/videoStatus';
 import { youtubeChannelUrl } from '../../../utils/youtubeUrls';
+import { isPlatformChannelId } from '../../../platforms'; // Tributary
+import { videoPageLink } from './videoPageLink'; // Tributary
 
 const SNACKBAR_AUTO_HIDE_MS = 4000;
 
@@ -68,6 +74,7 @@ function VideoModal({
     handleDownloadConfirm,
     handleRatingApply,
     handleSnackbarClose,
+    showSnackbar,
   } = useVideoModalActions({
     video,
     token,
@@ -87,7 +94,8 @@ function VideoModal({
   // already-downloaded members-only videos, the backend still serves cached
   // .info.json so we let the fetch proceed.
   const skipMetadataFetch = localVideo.status === 'members_only' && !localVideo.isDownloaded;
-  const shouldFetchMetadata = open && !skipMetadataFetch;
+  // Tributary: the metadata route asks YouTube, so another platform's video (url set) skips it
+  const shouldFetchMetadata = open && !skipMetadataFetch && !video.url;
   const { metadata, loading: metadataLoading } = useVideoMetadata(
     shouldFetchMetadata ? video.youtubeId : '',
     token
@@ -99,6 +107,21 @@ function VideoModal({
   );
 
   const { config } = useConfig(token);
+
+  // Tributary: converting this video
+  const [convertOpen, setConvertOpen] = useState(false);
+  const { convert, pending: convertPending } = useConvertVideos(token);
+  const { snapshot: activitySnapshot } = useVideoActivity();
+  const handleConvert = async (target: string, local: boolean) => {
+    if (localVideo.databaseId === null) return;
+    try {
+      const result = await convert([localVideo.databaseId], target, local);
+      setConvertOpen(false);
+      showSnackbar(startedMessage(result, target), result.queued.length > 0 ? 'success' : 'error');
+    } catch {
+      showSnackbar('Could not start converting', 'error');
+    }
+  };
 
   // Fetch channel-level download settings when modal opens
   interface ChannelSettings {
@@ -149,7 +172,8 @@ function VideoModal({
   // Members-only access, newest answer first: an explicit check from this
   // modal, then the metadata fetch (which is itself a check when it asked
   // YouTube), then what the opening page knew.
-  const accessCheck = useMembersAccessCheck(open ? video.youtubeId : '', token);
+  // Tributary: the members check asks YouTube; '' disables it for another platform's video
+  const accessCheck = useMembersAccessCheck(open && !video.url ? video.youtubeId : '', token);
   const membersAccess = accessCheck.data !== undefined
     ? accessCheck.data
     : metadata?.membersAccess !== undefined
@@ -240,7 +264,8 @@ function VideoModal({
   const defaultAudioFormat = channelSettings.audio_format || null;
   const defaultAudioFormatSource: 'channel' | 'global' = hasChannelAudioOverride ? 'channel' : 'global';
 
-  const canAddChannel = channelSubscription === 'unsubscribed' && Boolean(video.channelId);
+  // Tributary: another platform's channel (<platform>-<id>) has no YouTube page to add from
+  const canAddChannel = channelSubscription === 'unsubscribed' && Boolean(video.channelId) && !isPlatformChannelId(video.channelId);
 
   return (
     <>
@@ -326,6 +351,7 @@ function VideoModal({
               onDownloadClick={() => setDownloadDialogOpen(true)}
               onRatingClick={() => setRatingDialogOpen(true)}
               onMarkDeleted={() => { void handleMarkDeleted(); }}
+              onConvert={() => setConvertOpen(true)}
               protectionLoading={protectionLoading}
               markDeletedPending={markDeletedPending}
               isMobile={isMobile}
@@ -355,6 +381,7 @@ function VideoModal({
       />
 
       <DownloadSettingsDialog
+        siteLabels={[videoPageLink(displayVideo).otherPlatform?.label ?? 'YouTube']}
         open={downloadDialogOpen}
         onClose={() => setDownloadDialogOpen(false)}
         onConfirm={handleDownloadConfirm}
@@ -369,6 +396,24 @@ function VideoModal({
         defaultProtect={config.protectManualDownloads}
       />
 
+      {localVideo.databaseId !== null && (
+        <ConvertVideosDialog
+          open={convertOpen}
+          onClose={() => setConvertOpen(false)}
+          videos={[{
+            id: localVideo.databaseId,
+            height: parseResolution(localVideo.videoResolution)?.height ?? metadata?.height ?? null,
+            hasVideoFile: Boolean(localVideo.filePath),
+            removed: isRemovedStatus(localVideo.status),
+            busy: Boolean(activitySnapshot.videos[localVideo.youtubeId]?.state),
+            isMp4: /\.mp4$/i.test(localVideo.filePath || ''),
+          }]}
+          defaultResolution={config.convertDefaultResolution || '720'}
+          onConvert={handleConvert}
+          pending={convertPending}
+        />
+      )}
+
       <ChangeRatingDialog
         open={ratingDialogOpen}
         onClose={() => setRatingDialogOpen(false)}
@@ -376,7 +421,8 @@ function VideoModal({
         selectedCount={1}
       />
 
-      {video.channelId && (
+      {/* Tributary: no YouTube channel link for another platform's channel, as canAddChannel */}
+      {video.channelId && !isPlatformChannelId(video.channelId) && (
         <AddChannelDialog
           open={addChannelOpen}
           onClose={() => setAddChannelOpen(false)}

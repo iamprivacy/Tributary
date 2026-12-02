@@ -10,6 +10,7 @@ import { useVideoActivity } from '../../../providers/VideoActivityProvider';
 import { useTriggerDownloads } from '../../../hooks/useTriggerDownloads';
 import { useVideoDeletion } from '../../shared/useVideoDeletion';
 import { ChannelVideoSelection } from './useChannelVideoSelection';
+import { forgetDownloadHistory } from '../forgetDownloadHistory';
 
 const pluralS = (count: number): string => (count !== 1 ? 's' : '');
 
@@ -23,6 +24,7 @@ interface UseChannelVideoBulkActionsParams {
     'checkedBoxes' | 'selectedForDeletion' | 'clearChecked' | 'clearDeletion' | 'removeFromDeletion'
   >;
   setIgnored: (ignoredById: Record<string, boolean>) => void;
+  setForgotten: (youtubeIds: string[]) => void;
   refetchVideos: () => Promise<void>;
   refetchTabStats: () => Promise<void>;
   notify: (message: string, severity?: 'success' | 'error') => void;
@@ -39,6 +41,12 @@ interface UseChannelVideoBulkActionsResult {
   confirmDelete: () => Promise<void>;
   deleteLoading: boolean;
   ignoreSelected: () => Promise<void>;
+  // Tributary: the checked videos channel downloads skip although their file is gone.
+  forgettableSelected: string[];
+  forgetDialogOpen: boolean;
+  requestForget: () => void;
+  cancelForget: () => void;
+  confirmForget: () => Promise<void>;
 }
 
 // The actions on the selected videos: download, delete and ignore.
@@ -48,6 +56,7 @@ export function useChannelVideoBulkActions({
   videos,
   selection,
   setIgnored,
+  setForgotten,
   refetchVideos,
   refetchTabStats,
   notify,
@@ -55,6 +64,7 @@ export function useChannelVideoBulkActions({
   const { checkedBoxes, selectedForDeletion, clearChecked, clearDeletion, removeFromDeletion } = selection;
   const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [forgetDialogOpen, setForgetDialogOpen] = useState(false);
   const navigate = useNavigate();
   const { snapshot } = useVideoActivity();
   const { triggerDownloads } = useTriggerDownloads(token);
@@ -68,7 +78,8 @@ export function useChannelVideoBulkActions({
     setDownloadDialogOpen(false);
     const eligibleIds = checkedBoxes.filter((id) => !snapshot.videos[id]?.state);
     if (!eligibleIds.length) return;
-    const urls = eligibleIds.map(youtubeVideoUrl);
+    // Tributary: another platform's video sends its own link
+    const urls = eligibleIds.map((id) => videos.find((v) => v.youtube_id === id)?.video_url ?? youtubeVideoUrl(id));
     const result = await triggerDownloads({
       urls,
       overrideSettings: toDownloadOverrideSettings(settings),
@@ -139,6 +150,29 @@ export function useChannelVideoBulkActions({
     }
   };
 
+  const forgettableSelected = checkedBoxes.filter((id) => videos.find((v) => v.youtube_id === id)?.inArchive);
+
+  const requestForget = () => {
+    if (forgettableSelected.length === 0) {
+      notify('None of the selected videos are skipped as already downloaded', 'error');
+      return;
+    }
+    setForgetDialogOpen(true);
+  };
+
+  const confirmForget = async () => {
+    setForgetDialogOpen(false);
+    const result = await forgetDownloadHistory(token, forgettableSelected);
+    if (!result.ok) {
+      notify(result.message, 'error');
+      return;
+    }
+    setForgotten(forgettableSelected);
+    notify(`Forgot the download history of ${result.released} video${pluralS(result.released)}`);
+    clearChecked();
+    void refetchVideos();
+  };
+
   return {
     downloadDialogOpen,
     openDownloadDialog,
@@ -150,5 +184,10 @@ export function useChannelVideoBulkActions({
     confirmDelete,
     deleteLoading,
     ignoreSelected,
+    forgettableSelected,
+    forgetDialogOpen,
+    requestForget,
+    cancelForget: () => setForgetDialogOpen(false),
+    confirmForget,
   };
 }

@@ -173,6 +173,16 @@ describe('ChannelListRow', () => {
       expect(img).toHaveAttribute('src', '/images/channelthumb-default.jpg');
     });
 
+    test('marks the channel with its platform', () => {
+      const { unmount } = renderWithProviders(<ChannelListRow {...defaultProps} />);
+      expect(screen.getByRole('img', { name: 'YouTube' })).toBeInTheDocument();
+      unmount();
+      renderWithProviders(
+        <ChannelListRow {...defaultProps} channel={{ ...mockChannel, platform: 'rumble', url: 'https://rumble.com/c/x' }} />
+      );
+      expect(screen.getByRole('img', { name: 'Rumble' })).toBeInTheDocument();
+    });
+
     test('hides thumbnail when loading fails', async () => {
       renderWithProviders(<ChannelListRow {...defaultProps} />);
 

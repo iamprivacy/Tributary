@@ -1,6 +1,10 @@
+import { cleanSharedUrl } from './cleanSharedUrl'; // Tributary: strips share tags
+import { OTHER_SITE, platformOfUrl } from '../platforms'; // Tributary: other platforms' links
+
 export const normalizeChannelUrl = (input: string): string | null => {
   try {
-    let url = input.trim().replace(/\/+$/, '');
+    // Tributary: share tags are dropped first
+    let url = cleanSharedUrl(input).trim().replace(/\/+$/, '');
 
     if (!url) {
       return null;
@@ -22,9 +26,8 @@ export const normalizeChannelUrl = (input: string): string | null => {
     const hostname = urlObj.hostname.toLowerCase();
 
     const isYouTube = hostname.endsWith('youtube.com') || hostname === 'youtu.be';
-    if (!isYouTube) {
-      return null;
-    }
+    // Tributary: channels on the platforms the server supports pass through (not other sites)
+    if (!isYouTube) return [null, OTHER_SITE].includes(platformOfUrl(url)) ? null : url;
 
     const pathname = urlObj.pathname;
     const handleMatch = pathname.match(/^\/@([^/]+)(\/.*)?$/);

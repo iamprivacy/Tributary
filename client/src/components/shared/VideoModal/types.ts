@@ -4,6 +4,9 @@ import type { MembersAccessState } from '../../../types/ChannelVideo';
 
 export interface VideoModalData {
   youtubeId: string;
+  // Tributary: the video's page on its own platform, and that platform
+  url?: string | null;
+  platform?: string | null;
   title: string;
   channelName: string;
   thumbnailUrl: string;
@@ -24,6 +27,8 @@ export interface VideoModalData {
   fileSize: number | null;
   audioFilePath: string | null;
   audioFileSize: number | null;
+  // Tributary: the file's pixel dimensions ("1920x1080"), for the Convert dialog
+  videoResolution?: string | null;
   isProtected: boolean;
   isIgnored: boolean;
   normalizedRating: string | null;

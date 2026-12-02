@@ -18,6 +18,7 @@ jest.mock('../../../hooks/useConfig', () => ({
 // mock is passive for them; it's only exercised by the refresh-path test.
 jest.mock('axios', () => ({
   post: jest.fn(),
+  get: jest.fn(), // Tributary: the creator names list
   isAxiosError: jest.fn(() => false),
 }));
 
@@ -105,6 +106,8 @@ describe('ChannelSettingsDialog', () => {
     mockFetch = jest.fn();
     global.fetch = mockFetch;
     mockAxios.post.mockReset();
+    mockAxios.get.mockReset();
+    mockAxios.get.mockResolvedValue({ data: [] });
     mockAxios.isAxiosError.mockReturnValue(false);
     mockRefetchConfig.mockResolvedValue(undefined);
     // Reset mockUseConfig to default
@@ -1568,6 +1571,180 @@ describe('ChannelSettingsDialog', () => {
       expect(screen.getByTestId('tabs-editor-checkbox-videos')).toBeChecked();
       expect(screen.getByTestId('tabs-editor-checkbox-shorts')).not.toBeChecked();
       expect(screen.getByTestId('tabs-editor-checkbox-streams')).toBeChecked();
+    });
+
+    test('hides the tabs editor on another platform\'s channel; shows it without a platform', async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue(mockChannelSettings) });
+
+      const { unmount } = render(<ChannelSettingsDialog {...defaultProps} platform="rumble" />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      expect(screen.queryByTestId('tabs-editor-refresh')).not.toBeInTheDocument();
+      unmount();
+
+      render(<ChannelSettingsDialog {...defaultProps} />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      expect(screen.getByTestId('tabs-editor-refresh')).toBeInTheDocument();
+    });
+
+    test('live recording controls show for YouTube, Rumble, Twitch and Kick channels, not Odysee', async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannelSettings, record_live: true }) });
+
+      const { unmount } = render(<ChannelSettingsDialog {...defaultProps} platform="rumble" />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      expect(screen.getByLabelText('Record live streams')).toBeChecked();
+      expect(screen.getByText('When the platform posts the broadcast')).toBeInTheDocument();
+      unmount();
+
+      const view = render(<ChannelSettingsDialog {...defaultProps} platform="youtube" />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      expect(screen.getByLabelText('Record live streams')).toBeChecked();
+      view.unmount();
+
+      render(<ChannelSettingsDialog {...defaultProps} platform="odysee" />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      expect(screen.queryByLabelText('Record live streams')).not.toBeInTheDocument();
+    });
+
+    test('the broadcast select only shows while recording is on, and save sends both keys', async () => {
+      const user = userEvent.setup();
+      mockFetch
+        .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannelSettings, record_live: false, live_vod: 'skip' }) })
+        .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ settings: { ...mockChannelSettings, record_live: true, live_vod: 'skip' } }) });
+
+      render(<ChannelSettingsDialog {...defaultProps} platform="twitch" />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      expect(screen.queryByText('When the platform posts the broadcast')).not.toBeInTheDocument();
+      await user.click(screen.getByLabelText('Record live streams'));
+      expect(screen.getByText('When the platform posts the broadcast')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => {
+        expect(mockFetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true);
+      });
+      const put = mockFetch.mock.calls.find(([, init]) => init?.method === 'PUT')!;
+      const body = JSON.parse(put[1].body as string);
+      expect(body.record_live).toBe(true);
+      expect(body.live_vod).toBe('skip');
+    });
+
+    // Tributary: Twitch and Kick clips tab
+    test('include clips shows for Twitch and Kick only, saves the key, and the saved tabs bring the New Clips switch', async () => {
+      const user = userEvent.setup();
+      mockFetch
+        .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannelSettings, detected_tabs: ['videos'], include_clips: false }) })
+        .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ settings: { ...mockChannelSettings, include_clips: true, detected_tabs: ['videos', 'clips'], available_tabs: ['videos', 'clips'] } }) });
+
+      const { unmount } = render(<ChannelSettingsDialog {...defaultProps} platform="kick" />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      expect(screen.queryByLabelText('New Clips')).not.toBeInTheDocument();
+      await user.click(screen.getByLabelText('Include clips'));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('New Clips')).toBeInTheDocument();
+      });
+      const put = mockFetch.mock.calls.find(([, init]) => init?.method === 'PUT')!;
+      expect(JSON.parse(put[1].body as string).include_clips).toBe(true);
+      expect(screen.getByLabelText('Include clips')).toBeChecked();
+      unmount();
+
+      for (const platform of ['rumble', 'youtube']) {
+        mockFetch.mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannelSettings }) });
+        const view = render(<ChannelSettingsDialog {...defaultProps} platform={platform} />);
+        await waitFor(() => {
+          expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+        });
+        expect(screen.queryByLabelText('Include clips')).not.toBeInTheDocument();
+        view.unmount();
+      }
+    });
+
+    // Tributary: creators
+    test('the creator field shows the loaded name and its list holds the names from /api/creators', async () => {
+      mockAxios.get.mockResolvedValue({ data: [{ id: 1, name: 'Ada', channels: [] }, { id: 2, name: 'Bo', channels: [] }] });
+      mockFetch.mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannelSettings, creator: 'Ada' }) });
+
+      render(<ChannelSettingsDialog {...defaultProps} platform="rumble" />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+
+      const field = screen.getByLabelText('Creator name');
+      expect(field).toHaveValue('Ada');
+      expect(field).toHaveAttribute('list', 'tributary-creator-names');
+      await waitFor(() => {
+        const options = screen.getAllByRole('option', { hidden: true });
+        expect(options.map((option) => option.getAttribute('value'))).toEqual(['Ada', 'Bo']);
+      });
+      expect(mockAxios.get).toHaveBeenCalledWith('/api/creators', { headers: { 'x-access-token': 'test-token' } });
+    });
+
+    test('the creator field is there on YouTube too and works when the names request fails', async () => {
+      mockAxios.get.mockRejectedValue(new Error('down'));
+      mockFetch.mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannelSettings }) });
+
+      render(<ChannelSettingsDialog {...defaultProps} platform="youtube" />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      expect(screen.getByLabelText('Creator name')).toHaveValue('');
+      expect(screen.queryAllByRole('option', { hidden: true })).toHaveLength(0);
+    });
+
+    test('save sends the creator trimmed, or null when empty, and passes creator_id on', async () => {
+      const user = userEvent.setup();
+      mockFetch
+        .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannelSettings, creator: 'Ada' }) })
+        .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ settings: { ...mockChannelSettings, creator: 'Bo', creator_id: 7 } }) });
+
+      render(<ChannelSettingsDialog {...defaultProps} platform="twitch" />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      const field = screen.getByLabelText('Creator name');
+      await user.clear(field);
+      await user.type(field, '  Bo  ');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => {
+        expect(mockOnSettingsSaved).toHaveBeenCalled();
+      });
+      expect(JSON.parse(findChannelSettingsPutCall()![1]!.body as string).creator).toBe('Bo');
+      expect(mockOnSettingsSaved).toHaveBeenCalledWith(expect.objectContaining({ creator: 'Bo', creator_id: 7 }));
+    });
+
+    test('save sends null for an emptied creator', async () => {
+      const user = userEvent.setup();
+      mockFetch
+        .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannelSettings, creator: 'Ada' }) })
+        .mockResolvedValueOnce({ ok: true, json: jest.fn().mockResolvedValue({ settings: { ...mockChannelSettings, creator: null, creator_id: null } }) });
+
+      render(<ChannelSettingsDialog {...defaultProps} />);
+      await waitFor(() => {
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      });
+      await user.clear(screen.getByLabelText('Creator name'));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => {
+        expect(mockOnSettingsSaved).toHaveBeenCalled();
+      });
+      expect(JSON.parse(findChannelSettingsPutCall()![1]!.body as string).creator).toBeNull();
+      expect(mockOnSettingsSaved).toHaveBeenCalledWith(expect.objectContaining({ creator_id: null }));
     });
 
     test('save request includes hidden_tabs in the PUT body', async () => {

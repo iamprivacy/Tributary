@@ -63,4 +63,10 @@ describe('FailedVideoLine', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
+
+  test('links another platform\'s video to the url the server sent', () => {
+    render(<FailedVideoLine video={video({ youtubeId: 'v5xyz', url: 'https://rumble.com/v5xyz-a-video.html' })} />);
+
+    expect(screen.getByRole('link', { name: 'v5xyz' })).toHaveAttribute('href', 'https://rumble.com/v5xyz-a-video.html');
+  });
 });

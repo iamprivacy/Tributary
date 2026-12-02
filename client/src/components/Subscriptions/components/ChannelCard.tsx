@@ -4,6 +4,7 @@ import { Avatar, Card, CardActionArea, CardContent, Chip, Tooltip, Typography } 
 import { Delete as DeleteIcon, Edit as EditIcon, Image as ImageIcon, Folder as FolderIcon } from '../../../lib/icons';
 import { Channel } from '../../../types/Channel';
 import { isUsingDefaultSubfolder } from '../../../utils/channelHelpers';
+import { PlatformAvatarBadge } from '../../shared/PlatformBadge'; // Tributary
 import { QualityChip, AutoDownloadChips, DurationFilterChip, TitleFilterChip, DownloadFormatConfigIndicator, TerminatedChip, ProtectedChip } from './chips';
 
 const THUMBNAIL_ASPECT_PADDING = '56.25%';
@@ -90,13 +91,16 @@ const ChannelCard: React.FC<ChannelCardProps> = ({
                             justifyContent: 'center',
                         }}
                     >
-                        <Avatar
-                            src={thumbnailSrc}
-                            alt={`${channel.uploader || 'Channel'} thumbnail`}
-                            style={{ width: 190, height: 190, boxShadow: '0 4px 12px rgba(15, 23, 42, 0.2)' }}
-                        >
-                            <ImageIcon size={48} data-testid="ImageIcon" />
-                        </Avatar>
+                        {/* Tributary: the platform badge sits on the avatar */}
+                        <PlatformAvatarBadge platform={channel.platform} size={44}>
+                            <Avatar
+                                src={thumbnailSrc}
+                                alt={`${channel.uploader || 'Channel'} thumbnail`}
+                                style={{ width: 190, height: 190, boxShadow: '0 4px 12px rgba(15, 23, 42, 0.2)' }}
+                            >
+                                <ImageIcon size={48} data-testid="ImageIcon" />
+                            </Avatar>
+                        </PlatformAvatarBadge>
                     </div>
 
                     <div style={{ position: 'absolute', top: 8, left: 8 }}>
@@ -235,6 +239,7 @@ const CardDetails: React.FC<CardDetailsProps> = ({ channel, isMobile }) => {
                     autoDownloadTabs={channel.auto_download_enabled_tabs}
                     isMobile={isMobile}
                     tabStats={channel.tab_download_stats}
+                    platform={channel.platform}
                 />
                 <ProtectedChip
                     autoRemovalProtected={channel.auto_removal_protected}

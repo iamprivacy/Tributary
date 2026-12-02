@@ -239,8 +239,8 @@ describe('formatters date helpers', () => {
     test('formats ISO string with short date and 12-hour time', () => {
       const local = new Date(2026, 3, 20, 16, 20, 0);
       const result = formatAddedDate(local.toISOString());
-      // e.g. "Apr 20, 26 04:20 PM"
-      expect(result).toMatch(/^[A-Za-z]{3} \d{1,2}, \d{2} \d{2}:\d{2} (AM|PM)$/);
+      // e.g. "Apr 20, 26 04:20 PM"; newer ICU (Node 26) writes "Apr 20, ’26 04:20 PM"
+      expect(result).toMatch(/^[A-Za-z]{3} \d{1,2}, ’?\d{2} \d{2}:\d{2} (AM|PM)$/);
     });
   });
 });

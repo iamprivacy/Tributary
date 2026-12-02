@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link as RouterLink } from 'react-router-dom'; // Tributary
 import { Box, Button, Tooltip } from '../../../ui';
 import RatingBadge from '../../../shared/RatingBadge';
 import {
@@ -8,14 +9,15 @@ import {
   Eye as VisibilityIcon,
   Shield as ShieldIcon,
   ShieldCheck as ShieldOutlinedIcon,
+  Scissors as ClipIcon, // Tributary
 } from '../../../../lib/icons';
-import { FileX as MarkDeletedIcon, Youtube as YoutubeIcon } from 'lucide-react';
+import { FileX as MarkDeletedIcon, Shrink as ConvertIcon, Youtube as YoutubeIcon } from 'lucide-react';
 import { VideoModalData } from '../types';
 import { isRemovedStatus } from '../../../../utils/videoStatus';
 import { SHARED_THEMED_CHIP_STYLE } from '../../../shared/chipStyles';
 import MediaTypeChip from '../../../shared/MediaTypeChip';
 import VideoStatusChip from '../../../shared/VideoStatusChip';
-import { youtubeVideoUrl } from '../../../../utils/youtubeUrls';
+import { videoPageLink } from '../videoPageLink'; // Tributary
 
 interface VideoActionsProps {
   video: VideoModalData;
@@ -25,6 +27,8 @@ interface VideoActionsProps {
   onDownloadClick: () => void;
   onRatingClick: () => void;
   onMarkDeleted: () => void;
+  // Tributary: opens the Convert dialog; no button without it
+  onConvert?: () => void;
   protectionLoading: boolean;
   markDeletedPending: boolean;
   isMobile: boolean;
@@ -39,6 +43,7 @@ function VideoActions({
   onDownloadClick,
   onRatingClick,
   onMarkDeleted,
+  onConvert,
   protectionLoading,
   markDeletedPending,
   isMobile,
@@ -50,7 +55,15 @@ function VideoActions({
   const showIgnore = (!isDownloadedAndPresent || video.isIgnored) && allowIgnore;
   const showDelete = isDownloadedAndPresent;
   const showMarkDeleted = video.status === 'missing' && video.databaseId !== null;
-  const youtubeUrl = youtubeVideoUrl(video.youtubeId);
+  // Tributary: another platform's video opens its own page, named and marked as that platform
+  const { href: youtubeUrl, otherPlatform, label: openInLabel } = videoPageLink(video);
+  const openInIcon = otherPlatform
+    ? <otherPlatform.Icon size={18} color={otherPlatform.color} />
+    : <YoutubeIcon size={18} />;
+  // Tributary: a downloaded video can be cut into clips
+  const showClip = isDownloadedAndPresent && video.databaseId !== null;
+  // Tributary: a video file on disk can be made smaller or turned into audio
+  const showConvert = Boolean(onConvert) && isDownloadedAndPresent && video.databaseId !== null && Boolean(video.filePath);
   const useIconOnlyActions = isMobile;
   const compactChipStyle = {
     height: 'var(--video-modal-action-control-height, 28px)',
@@ -183,7 +196,7 @@ function VideoActions({
         </Tooltip>
       )}
 
-      <Tooltip title="Open in YouTube">
+      <Tooltip title={openInLabel}>
         <Button
           asChild
           size="small"
@@ -191,12 +204,40 @@ function VideoActions({
           color="inherit"
           style={actionButtonStyle}
         >
-          <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" aria-label="Open in YouTube">
-            {useIconOnlyActions ? <YoutubeIcon size={18} /> : 'Open in'}
-            {!useIconOnlyActions && <YoutubeIcon size={18} />}
+          <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" aria-label={openInLabel}>
+            {useIconOnlyActions ? openInIcon : 'Open in'}
+            {!useIconOnlyActions && openInIcon}
           </a>
         </Button>
       </Tooltip>
+
+      {/* Tributary: clip editor */}
+      {showClip && (
+        <Tooltip title="Cut a clip from this video">
+          <Button asChild size="small" variant="outlined" color="primary" style={actionButtonStyle}>
+            <RouterLink to={`/clip/${video.databaseId}`} aria-label="Clip" className="gap-1">
+              <ClipIcon size={16} />
+              {!useIconOnlyActions && 'Clip'}
+            </RouterLink>
+          </Button>
+        </Tooltip>
+      )}
+
+      {showConvert && (
+        <Tooltip title="Make this video smaller, or audio only">
+          <Button
+            size="small"
+            variant="outlined"
+            color="primary"
+            onClick={onConvert}
+            aria-label="Convert"
+            startIcon={useIconOnlyActions ? undefined : <ConvertIcon size={16} />}
+            style={actionButtonStyle}
+          >
+            {useIconOnlyActions ? <ConvertIcon size={16} /> : 'Convert'}
+          </Button>
+        </Tooltip>
+      )}
 
       <Box style={{ flex: 1, minWidth: isMobile ? 0 : 12 }} />
 

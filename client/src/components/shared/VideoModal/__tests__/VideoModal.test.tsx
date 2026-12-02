@@ -1,7 +1,10 @@
 // Local metadata refresh is covered by the hook tests; isolate action/search requests here.
-const mockLocalStatus: { statuses: Record<string, unknown> } = { statuses: {} };
+const mockLocalStatus: { statuses: Record<string, unknown>; askedIds: string[][] } = { statuses: {}, askedIds: [] };
 jest.mock('../../../../hooks/useLocalVideoStatus', () => ({
-  useLocalVideoStatus: () => mockLocalStatus.statuses,
+  useLocalVideoStatus: (ids: string[]) => {
+    mockLocalStatus.askedIds.push(ids);
+    return mockLocalStatus.statuses;
+  },
 }));
 
 import React from 'react';
@@ -25,8 +28,13 @@ const videoMetadataReturn = {
   loading: false,
   error: null as string | null,
 };
+// Tributary: a call log, so the id the modal asks metadata for is covered
+const videoMetadataCalls: unknown[][] = [];
 jest.mock('../hooks/useVideoMetadata', () => ({
-  useVideoMetadata: () => videoMetadataReturn,
+  useVideoMetadata: (...args: unknown[]) => {
+    videoMetadataCalls.push(args);
+    return videoMetadataReturn;
+  },
 }));
 
 // Mock useWatchStatus - it fires its own axios.get('/watch-status') call, which
@@ -263,6 +271,7 @@ describe('VideoModal', () => {
     watchStatusReturn.statuses = [];
     watchStatusReturn.loading = false;
     watchStatusCalls.length = 0;
+    videoMetadataCalls.length = 0;
     mockLocalStatus.statuses = {};
   });
 
@@ -527,6 +536,22 @@ describe('VideoModal', () => {
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
   });
 
+  test('Tributary: Clip links to the clip editor for a downloaded video with a database id', () => {
+    renderModal();
+    expect(screen.getByRole('link', { name: 'Clip' })).toHaveAttribute('href', '/clip/42');
+  });
+
+  test('Tributary: Clip is hidden when not downloaded, file missing, or no database id', () => {
+    const { unmount } = renderModal({ video: neverDownloadedVideo });
+    expect(screen.queryByRole('link', { name: 'Clip' })).not.toBeInTheDocument();
+    unmount();
+    const view = renderModal({ video: { ...baseVideo, status: 'missing' } });
+    expect(screen.queryByRole('link', { name: 'Clip' })).not.toBeInTheDocument();
+    view.unmount();
+    renderModal({ video: { ...baseVideo, databaseId: null } });
+    expect(screen.queryByRole('link', { name: 'Clip' })).not.toBeInTheDocument();
+  });
+
   test('hides delete button when the video is not downloaded', () => {
     renderModal({ video: neverDownloadedVideo });
     expect(screen.queryByRole('button', { name: /delete video/i })).not.toBeInTheDocument();
@@ -551,6 +576,14 @@ describe('VideoModal', () => {
   test('passes missingVideoCount 1 to the download dialog for a deleted video', () => {
     renderModal({
       video: { ...baseVideo, status: 'deleted' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /download video/i }));
+    expect(screen.getByTestId('download-dialog-missing-count')).toHaveTextContent('1');
+  });
+
+  test('passes missingVideoCount 1 for a deleted video of another platform', () => {
+    renderModal({
+      video: { ...baseVideo, status: 'deleted', url: 'https://rumble.com/v7ab4m0-title.html' },
     });
     fireEvent.click(screen.getByRole('button', { name: /download video/i }));
     expect(screen.getByTestId('download-dialog-missing-count')).toHaveTextContent('1');
@@ -1008,6 +1041,77 @@ describe('VideoModal', () => {
       );
 
       await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(2));
+      expect(screen.queryByTestId('add-channel-affordance')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('another platform\'s video', () => {
+    const rumbleVideo: VideoModalData = {
+      ...neverDownloadedVideo,
+      youtubeId: 'v5xyz',
+      url: 'https://rumble.com/v5xyz-a-video.html',
+      platform: 'rumble',
+      channelId: 'rumble-somechannel',
+    };
+
+    test('opens its own page, named for its platform', () => {
+      renderModal({ video: rumbleVideo });
+      expect(screen.getByRole('link', { name: 'Open in Rumble' })).toHaveAttribute(
+        'href',
+        'https://rumble.com/v5xyz-a-video.html'
+      );
+    });
+
+    test('does not ask the YouTube-only local status route about it', () => {
+      mockLocalStatus.askedIds = [];
+      renderModal({ video: rumbleVideo });
+      expect(mockLocalStatus.askedIds.length).toBeGreaterThan(0);
+      expect(mockLocalStatus.askedIds.every((ids) => ids.length === 0)).toBe(true);
+    });
+
+    test('a YouTube video still asks the local status route', () => {
+      mockLocalStatus.askedIds = [];
+      renderModal();
+      expect(mockLocalStatus.askedIds.every((ids) => ids.length === 1 && ids[0] === 'test123')).toBe(true);
+    });
+
+    test('a YouTube video still opens on YouTube', () => {
+      renderModal();
+      expect(screen.getByRole('link', { name: 'Open in YouTube' })).toHaveAttribute(
+        'href',
+        'https://www.youtube.com/watch?v=test123'
+      );
+    });
+
+    test('skips the YouTube metadata and members lookups', async () => {
+      axios.get.mockResolvedValue({ data: {} });
+      renderModal({ video: { ...rumbleVideo, status: 'members_only' } });
+      expect(videoMetadataCalls.length).toBeGreaterThan(0);
+      expect(videoMetadataCalls.every(([id]) => id === '')).toBe(true);
+
+      await act(async () => { mockVideoPlayerProps.current?.membersAccessCheck?.onCheck(); });
+      expect(axios.post).not.toHaveBeenCalled();
+    });
+
+    test('a YouTube video still asks for its metadata and members access', async () => {
+      axios.get.mockResolvedValue({ data: {} });
+      axios.post.mockResolvedValueOnce({ data: { membersAccess: 'confirmed' } });
+      // Downloaded, so the members-only skip does not apply to the metadata fetch
+      renderModal({ video: { ...baseVideo, status: 'members_only', membersAccess: 'denied' } });
+      expect(videoMetadataCalls.some(([id]) => id === 'test123')).toBe(true);
+
+      await act(async () => { mockVideoPlayerProps.current?.membersAccessCheck?.onCheck(); });
+      expect(axios.post).toHaveBeenCalledWith(
+        '/api/videos/test123/members-access/check',
+        {},
+        expect.anything()
+      );
+    });
+
+    test('an unfollowed platform channel offers no add-channel affordance', async () => {
+      axios.get.mockRejectedValue({ response: { status: 404 } });
+      renderModal({ video: rumbleVideo });
+      await waitFor(() => expect(axios.get).toHaveBeenCalled());
       expect(screen.queryByTestId('add-channel-affordance')).not.toBeInTheDocument();
     });
   });

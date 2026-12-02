@@ -12,6 +12,7 @@ import { Delete as DeleteIcon, Edit as EditIcon } from '../../../lib/icons';
 import { Channel } from '../../../types/Channel';
 import { SubFolderChip, QualityChip, AutoDownloadChips, DurationFilterChip, TitleFilterChip, DownloadFormatConfigIndicator, TerminatedChip, ProtectedChip } from './chips';
 import RatingBadge from '../../shared/RatingBadge';
+import { PlatformAvatarBadge } from '../../shared/PlatformBadge'; // Tributary
 
 interface ChannelListRowProps {
   channel: Channel;
@@ -63,14 +64,17 @@ const ChannelListRow: React.FC<ChannelListRowProps> = ({
     };
     const content = (
       <>
-        {thumbnailVisible && (
+        {/* Tributary: without an avatar image the initial shows, so the platform badge always has a place */}
+        <PlatformAvatarBadge platform={channel.platform} size={22}>
           <Avatar
-            src={thumbnailSrc}
+            src={thumbnailVisible ? thumbnailSrc : undefined}
             alt={`${channel.uploader} thumbnail`}
             style={{ width: 56, height: 56, flexShrink: 0 }}
             imgProps={{ onError: () => setThumbnailVisible(false) }}
-          />
-        )}
+          >
+            {(channel.uploader || '?').charAt(0).toUpperCase()}
+          </Avatar>
+        </PlatformAvatarBadge>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
@@ -151,6 +155,7 @@ const ChannelListRow: React.FC<ChannelListRowProps> = ({
             autoDownloadTabs={channel.auto_download_enabled_tabs}
             isMobile={isMobile}
             tabStats={channel.tab_download_stats}
+            platform={channel.platform}
           />
           {hasFilters && (
             <Divider
@@ -237,6 +242,7 @@ const ChannelListRow: React.FC<ChannelListRowProps> = ({
             autoDownloadTabs={channel.auto_download_enabled_tabs}
             isMobile={isMobile}
             tabStats={channel.tab_download_stats}
+            platform={channel.platform}
           />
         </div>
 

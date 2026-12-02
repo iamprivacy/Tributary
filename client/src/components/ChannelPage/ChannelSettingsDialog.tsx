@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import axios from 'axios'; // Tributary: creator names
 import {
   Dialog,
   DialogTitle,
@@ -63,6 +64,13 @@ interface ChannelSettings {
   m3u_sort_order: M3uSortOrder;
   auto_removal_protected: boolean;
   auto_removal_keep_recent_count: number | null;
+  // Tributary: live recording (Rumble, Twitch, Kick)
+  record_live: boolean;
+  live_vod: 'skip' | 'keep';
+  // Tributary: a Clips tab on Twitch and Kick channels
+  include_clips: boolean;
+  // Tributary: creators (the name, empty for none)
+  creator: string;
 }
 
 const EMPTY_SETTINGS: ChannelSettings = {
@@ -81,6 +89,10 @@ const EMPTY_SETTINGS: ChannelSettings = {
   m3u_sort_order: 'oldest_first',
   auto_removal_protected: false,
   auto_removal_keep_recent_count: null,
+  record_live: false,
+  live_vod: 'skip',
+  include_clips: false,
+  creator: '',
 };
 const SETTING_KEYS = Object.keys(EMPTY_SETTINGS) as Array<keyof ChannelSettings>;
 
@@ -108,7 +120,9 @@ interface ChannelSettingsDialogProps {
   channelId: string;
   channelName: string;
   token: string | null;
-  onSettingsSaved?: (settings: ChannelSettings & ChannelTabsState) => void;
+  onSettingsSaved?: (settings: ChannelSettings & ChannelTabsState & { creator_id?: number | null }) => void; // Tributary: creator_id
+  // Tributary: the channel's platform; tab detection is YouTube only
+  platform?: string | null;
 }
 
 const regexExamples = [
@@ -134,8 +148,11 @@ function ChannelSettingsDialog({
   onClose,
   channelId,
   token,
-  onSettingsSaved
+  onSettingsSaved,
+  platform,
 }: ChannelSettingsDialogProps) {
+  // Tributary: other platforms have the one Videos tab, so no tabs editor
+  const showTabsEditor = !platform || platform === 'youtube';
   const isMobile = useMediaQuery('(max-width: 767px)');
   const [activeSection, setActiveSection] = useState('general');
 
@@ -184,6 +201,24 @@ function ChannelSettingsDialog({
       refetchConfig().catch((err) => console.error('Failed to refresh config for channel settings dialog:', err));
     }
   }, [open, refetchConfig]);
+
+  // Tributary: creator names for the Creator field's list; the field works without them
+  const [creatorNames, setCreatorNames] = useState<string[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    axios
+      .get('/api/creators', { headers: { 'x-access-token': token || '' } })
+      .then((response) => {
+        if (!cancelled && Array.isArray(response.data)) {
+          setCreatorNames(response.data.map((creator: { name: string }) => creator.name));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, token]);
 
   useEffect(() => {
     if (!open) {
@@ -236,6 +271,10 @@ function ChannelSettingsDialog({
             typeof settingsData.auto_removal_keep_recent_count === 'number'
               ? settingsData.auto_removal_keep_recent_count
               : null,
+          record_live: settingsData.record_live === true,
+          live_vod: settingsData.live_vod === 'keep' ? 'keep' : 'skip',
+          include_clips: settingsData.include_clips === true,
+          creator: typeof settingsData.creator === 'string' ? settingsData.creator : '',
         };
         setSettings(loadedSettings);
         setOriginalSettings(loadedSettings);
@@ -270,7 +309,8 @@ function ChannelSettingsDialog({
 
     // Typed as the settings, so a new setting cannot be left out or given
     // another setting's value.
-    const body: ChannelSettings = {
+    // Tributary: creator goes out as a name or null
+    const body: Omit<ChannelSettings, 'creator'> & { creator: string | null } = {
       sub_folder: settings.sub_folder || null,
       video_quality: settings.video_quality || null,
       min_duration: settings.min_duration,
@@ -285,7 +325,11 @@ function ChannelSettingsDialog({
       m3u_enabled: settings.m3u_enabled,
       m3u_sort_order: settings.m3u_sort_order,
       auto_removal_protected: settings.auto_removal_protected,
-      auto_removal_keep_recent_count: settings.auto_removal_keep_recent_count
+      auto_removal_keep_recent_count: settings.auto_removal_keep_recent_count,
+      record_live: settings.record_live,
+      live_vod: settings.live_vod,
+      include_clips: settings.include_clips,
+      creator: settings.creator.trim() || null,
     };
 
     try {
@@ -348,6 +392,10 @@ function ChannelSettingsDialog({
         auto_removal_keep_recent_count: result?.settings && Object.prototype.hasOwnProperty.call(result.settings, 'auto_removal_keep_recent_count')
           ? result.settings.auto_removal_keep_recent_count
           : settings.auto_removal_keep_recent_count,
+        record_live: result?.settings?.record_live ?? settings.record_live,
+        live_vod: result?.settings?.live_vod === 'keep' ? 'keep' : result?.settings?.live_vod === 'skip' ? 'skip' : settings.live_vod,
+        include_clips: result?.settings?.include_clips ?? settings.include_clips,
+        creator: result?.settings?.creator ?? settings.creator.trim(),
       };
 
       setSettings(updatedSettings);
@@ -358,6 +406,7 @@ function ChannelSettingsDialog({
       if (onSettingsSaved) {
         onSettingsSaved({
           ...updatedSettings,
+          creator_id: result?.settings?.creator_id ?? null, // Tributary
           detectedTabs: resultDetectedTabs,
           availableTabs: resultAvailableTabs,
         });
@@ -538,17 +587,21 @@ function ChannelSettingsDialog({
       case 'general':
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 16 : 24 }}>
-            <TabsEditor
-              channelId={channelId}
-              token={token}
-              detectedTabs={detectedTabs}
-              hiddenTabs={settings.hidden_tabs}
-              onHiddenTabsChange={handleHiddenTabsChange}
-              onRefresh={handleTabsRefresh}
-              disabled={saving}
-            />
+            {showTabsEditor && (
+              <>
+                <TabsEditor
+                  channelId={channelId}
+                  token={token}
+                  detectedTabs={detectedTabs}
+                  hiddenTabs={settings.hidden_tabs}
+                  onHiddenTabsChange={handleHiddenTabsChange}
+                  onRefresh={handleTabsRefresh}
+                  disabled={saving}
+                />
 
-            <Divider />
+                <Divider />
+              </>
+            )}
 
             <div>
               <Typography variant="subtitle2" gutterBottom style={{ fontWeight: 600 }}>
@@ -599,7 +652,8 @@ function ChannelSettingsDialog({
               <Typography variant="caption" color="text.secondary" style={{ marginTop: 8, display: 'block' }}>
                 Effective channel quality: {effectiveQualityDisplay}.
               </Typography>
-              {(settings.video_quality === '1440' || settings.video_quality === '2160') && (
+              {/* Tributary: YouTube's H.264 limit, so YouTube channels only */}
+              {showTabsEditor && (settings.video_quality === '1440' || settings.video_quality === '2160') && (
                 <Typography variant="caption" color="warning.main" style={{ marginTop: 4, display: 'block' }}>
                   YouTube only serves H.264 MP4 up to 1080p. {settings.video_quality === '2160' ? '4K' : '1440p'} uses VP9/AV1 (remuxed into MP4); older Plex clients without native VP9/AV1 decode may transcode.
                 </Typography>
@@ -678,6 +732,77 @@ function ChannelSettingsDialog({
                 </FormControl>
               )}
             </div>
+
+            {/* Tributary: creators, on every platform */}
+            <div className="mt-2">
+              <TextField
+                label="Creator name"
+                value={settings.creator}
+                onChange={(e) => setSettings({ ...settings, creator: e.target.value })}
+                helperText="The person behind this channel. Give their channels on other platforms the same creator to see them together; leave empty for none. Grouping moves no files: each channel keeps its own folder."
+                fullWidth
+                size="small"
+                inputProps={{ list: 'tributary-creator-names', maxLength: 255, autoComplete: 'off' }}
+              />
+              <datalist id="tributary-creator-names">
+                {creatorNames.map((name) => (
+                  <option key={name} value={name} />
+                ))}
+              </datalist>
+            </div>
+
+            {/* Tributary: the recorder handles YouTube, Rumble, Twitch and Kick */}
+            {(!platform || ['youtube', 'rumble', 'twitch', 'kick'].includes(platform)) && (
+              <div className="mt-2">
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={settings.record_live}
+                      onChange={(e) => setSettings({ ...settings, record_live: e.target.checked })}
+                    />
+                  }
+                  label="Record live streams"
+                />
+                <Typography variant="caption" color="text.secondary" className="mt-1 block">
+                  Records this channel&apos;s streams while they are live and saves each one as an episode.
+                </Typography>
+                {settings.record_live && (
+                  <FormControl fullWidth className="mt-2">
+                    <InputLabel id="live-vod-label">When the platform posts the broadcast</InputLabel>
+                    <Select
+                      labelId="live-vod-label"
+                      value={settings.live_vod}
+                      onChange={(e: SelectChangeEvent<string>) => setSettings({
+                        ...settings,
+                        live_vod: e.target.value === 'keep' ? 'keep' : 'skip'
+                      })}
+                      label="When the platform posts the broadcast"
+                    >
+                      <MenuItem value="skip">Skip it, the recording is the episode</MenuItem>
+                      <MenuItem value="keep">Download it as well</MenuItem>
+                    </Select>
+                  </FormControl>
+                )}
+              </div>
+            )}
+
+            {/* Tributary: Twitch and Kick list clips */}
+            {(platform === 'twitch' || platform === 'kick') && (
+              <div className="mt-2">
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={settings.include_clips}
+                      onChange={(e) => setSettings({ ...settings, include_clips: e.target.checked })}
+                    />
+                  }
+                  label="Include clips"
+                />
+                <Typography variant="caption" color="text.secondary" className="mt-1 block">
+                  Lists the channel&apos;s most viewed clips of the week on a Clips tab, where they can be downloaded like videos
+                </Typography>
+              </div>
+            )}
 
             <Alert severity="info" style={{ marginBottom: 16 }}>
               <Typography variant="body2" style={{ fontWeight: 'bold', marginBottom: 8 }}>

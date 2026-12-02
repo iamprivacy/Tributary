@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { supportedSitesText } from '../../../platforms'; // Tributary
 import {
   TextField,
   CircularProgress,
@@ -7,6 +8,14 @@ import {
 } from '../../ui';
 import { Add as AddIcon, Clear as ClearIcon } from '../../../lib/icons';
 import { ClipboardPaste as PasteIcon } from 'lucide-react';
+import { cleanSharedUrl } from '../../../utils/cleanSharedUrl';
+
+// Tributary: a single pasted link from any site, cleaned of tracking tags
+// before it is shown or looked up (Youtarr only took YouTube links here)
+const pastedLink = (text: string): string | null => {
+  const trimmed = text.trim();
+  return /^\S+\.\S+$/.test(trimmed) ? cleanSharedUrl(trimmed) : null;
+};
 
 interface UrlInputProps {
   onValidate: (url: string) => Promise<boolean | void> | boolean | void;
@@ -30,8 +39,8 @@ const UrlInput: React.FC<UrlInputProps> = ({ onValidate, isValidating, disabled 
   }, [onValidate]);
 
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLDivElement>) => {
-    const pastedText = e.clipboardData.getData('text');
-    if (pastedText && (pastedText.includes('youtube.com') || pastedText.includes('youtu.be'))) {
+    const pastedText = pastedLink(e.clipboardData.getData('text'));
+    if (pastedText) {
       e.preventDefault(); // Prevent default paste behavior to avoid duplication
       setInputValue(pastedText);
 
@@ -107,7 +116,7 @@ const UrlInput: React.FC<UrlInputProps> = ({ onValidate, isValidating, disabled 
       <TextField
       fullWidth
       variant="outlined"
-      placeholder="Paste YouTube video URL here..."
+      placeholder={`Paste a video link (${supportedSitesText()}, or any site yt-dlp reads)`}
       value={inputValue}
       onChange={(e) => setInputValue(e.target.value)}
       onPaste={handlePaste}

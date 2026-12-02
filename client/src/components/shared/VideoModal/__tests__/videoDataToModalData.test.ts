@@ -41,4 +41,12 @@ describe('videoDataToModalData', () => {
 
     expect(videoDataToModalData(missing)).toMatchObject({ status: 'missing', isDownloaded: false });
   });
+
+  test('another platform\'s row carries its own link and platform; a YouTube row has none', () => {
+    expect(videoDataToModalData(video({ video_url: 'https://www.twitch.tv/videos/123' }))).toMatchObject({
+      url: 'https://www.twitch.tv/videos/123',
+      platform: 'twitch',
+    });
+    expect(videoDataToModalData(video())).toMatchObject({ url: null, platform: null });
+  });
 });
