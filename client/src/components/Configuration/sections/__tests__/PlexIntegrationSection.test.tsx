@@ -1027,4 +1027,25 @@ describe('PlexIntegrationSection Component', () => {
       expect(link).toHaveAttribute('target', '_blank');
     });
   });
+
+  // Tributary: what a followed playlist becomes in Plex.
+  describe('Playlists in Plex', () => {
+    test('renders the current value', () => {
+      renderWithProviders(<PlexIntegrationSection {...createSectionProps({ config: createConfig({ plexPlaylistOutput: 'collection' }) })} />);
+      expect(screen.getByRole('button', { name: 'Playlists in Plex' })).toHaveTextContent("Collection in the playlist's order");
+    });
+
+    test('the default is the smart collection', () => {
+      renderWithProviders(<PlexIntegrationSection {...createSectionProps()} />);
+      expect(screen.getByRole('button', { name: 'Playlists in Plex' })).toHaveTextContent('Smart collection, newest first (recommended)');
+    });
+
+    test("choosing Youtarr's playlist saves the setting", async () => {
+      const onConfigChange = jest.fn();
+      renderWithProviders(<PlexIntegrationSection {...createSectionProps({ onConfigChange })} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Playlists in Plex' }));
+      await userEvent.click(await screen.findByRole('option', { name: "Plex playlist (Youtarr's own)" }));
+      expect(onConfigChange).toHaveBeenCalledWith({ plexPlaylistOutput: 'playlist' });
+    });
+  });
 });

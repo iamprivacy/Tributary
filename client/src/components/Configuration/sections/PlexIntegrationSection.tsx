@@ -10,7 +10,11 @@ import {
   Alert,
   AlertTitle,
   Typography,
+  MenuItem,
+  Select,
+  SelectChangeEvent,
 } from '../../ui';
+import { SettingRow, settingDescriptionId } from '../common/SettingRow';
 import { ConfigurationAccordion } from '../common/ConfigurationAccordion';
 import { InfoTooltip } from '../../shared/InfoTooltip';
 import { ConfigState, PlatformManagedState, PlexConnectionStatus } from '../types';
@@ -18,6 +22,13 @@ import { PlexSubfolderMappings } from './PlexSubfolderMappings';
 import { PlexLibrary } from '../../../utils/plexLibraries';
 import { DefaultPlexLibraryDisplay } from './components/DefaultPlexLibraryDisplay';
 import { PlexPlaylistScopeControl } from './components/PlexPlaylistScopeControl';
+
+// Tributary: what a followed playlist becomes in Plex (design 5.8).
+const PLAYLIST_OUTPUTS: Array<[string, string]> = [
+  ['smartCollection', 'Smart collection, newest first (recommended)'],
+  ['collection', "Collection in the playlist's order (Plex cannot sort a smart collection that way, so Tributary keeps a regular collection in order)"],
+  ['playlist', "Plex playlist (Youtarr's own)"],
+];
 
 interface PlexIntegrationSectionProps {
   config: ConfigState;
@@ -119,7 +130,7 @@ export const PlexIntegrationSection: React.FC<PlexIntegrationSectionProps> = ({
         <Typography variant="body2">
           • Automatic library refresh after downloads
           <br />• Direct library selection from Plex server
-          <br />• Required for Youtarr-managed YouTube playlists to appear as native playlists in Plex
+          <br />• Required for Tributary-managed YouTube playlists to appear as native playlists in Plex
           <br />
           If you don't use Plex, your videos will still download to your specified directory.
           <br />
@@ -312,6 +323,18 @@ export const PlexIntegrationSection: React.FC<PlexIntegrationSectionProps> = ({
             plexConnectionStatus={plexConnectionStatus}
             plexLibraries={plexLibraries}
           />
+        </Grid>
+
+        <Grid item xs={12}>
+          <SettingRow controlId="plexPlaylistOutput" label="Playlists in Plex" controlSize="select" stackControlOnPhone
+            description="What Tributary makes in Plex for each followed playlist."
+            control={
+              <Select id="plexPlaylistOutput" size="small" inputProps={{ 'aria-describedby': settingDescriptionId('plexPlaylistOutput') }}
+                value={config.plexPlaylistOutput}
+                onChange={(event: SelectChangeEvent<string>) => onConfigChange({ plexPlaylistOutput: event.target.value })}>
+                {PLAYLIST_OUTPUTS.map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+              </Select>
+            } />
         </Grid>
 
         <Grid item xs={12}>

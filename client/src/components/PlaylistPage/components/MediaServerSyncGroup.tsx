@@ -70,13 +70,13 @@ const MediaServerSyncGroup: React.FC<MediaServerSyncGroupProps> = ({
               Settings can be toggled.
             </p>
             <p className="mb-2">
-              Youtarr re-syncs after each download and when you Refresh from YouTube. After
+              Tributary re-syncs after each download and when you Refresh from YouTube. After
               changing these settings, use Sync now to apply them right away.
             </p>
             <p>
               The playlist&apos;s Download Type setting decides how it syncs: MP3 Only
               playlists sync as music playlists (the server needs a music-type library that
-              includes your Youtarr output folder; a video library and a music library can
+              includes your Tributary output folder; a video library and a music library can
               point at the same folder), everything else syncs as a video playlist. Items
               downloaded without a file of that type are left out.
             </p>
@@ -91,6 +91,12 @@ const MediaServerSyncGroup: React.FC<MediaServerSyncGroupProps> = ({
           onToggle={onToggleSync}
           disabled={togglePending}
         />
+        {/* Tributary: the playlist-order fallback is a regular collection (design 5.8) */}
+        {syncStatus?.servers.plex?.plex_output === 'collection' && (
+          <Typography variant="body2" color="text.secondary" className="mt-2">
+            Plex gets a regular collection kept in the playlist&apos;s order; smart collections cannot sort that way.
+          </Typography>
+        )}
       </div>
 
       <PlaylistSyncStatus playlist={playlist} serverStatus={serverStatus} syncStatus={syncStatus} />

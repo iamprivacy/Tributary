@@ -62,16 +62,19 @@ class PlexModule {
    * @param {Array<string|null>} subfolders - Array of resolved subfolder names
    * @returns {Promise<void>}
    */
-  async refreshLibrariesForSubfolders(subfolders) {
+  // Tributary: options.force, passed on to refreshLibrary.
+  async refreshLibrariesForSubfolders(subfolders, options = {}) {
     const libraryIds = new Set(subfolders.map((sf) => this.getLibraryIdForSubfolder(sf)));
     await Promise.allSettled(
       [...libraryIds].map((libraryId) =>
-        this.refreshLibrary(libraryId)
+        this.refreshLibrary(libraryId, options)
       )
     );
   }
 
-  async refreshLibrary(libraryId) {
+  // Tributary: options.force asks Plex to rescan folders it thinks are unchanged. A plain refresh never
+  // listed a clip added to a show's Other folder (found with a real Plex), a forced one does.
+  async refreshLibrary(libraryId, options = {}) {
     const config = configModule.getConfig();
     const resolvedLibraryId = libraryId || config.plexYoutubeLibraryId;
     try {
@@ -89,7 +92,7 @@ class PlexModule {
 
       logger.info({ libraryId: resolvedLibraryId }, 'Refreshing Plex library');
       const response = await axios.get(
-        `${baseUrl}/library/sections/${encodeURIComponent(resolvedLibraryId)}/refresh?X-Plex-Token=${config.plexApiKey}`,
+        `${baseUrl}/library/sections/${encodeURIComponent(resolvedLibraryId)}/refresh?X-Plex-Token=${config.plexApiKey}${options.force ? '&force=1' : ''}`,
         { timeout: PLEX_REQUEST_TIMEOUT_MS }
       );
       logger.info({ libraryId: resolvedLibraryId }, 'Plex library refresh initiated successfully');

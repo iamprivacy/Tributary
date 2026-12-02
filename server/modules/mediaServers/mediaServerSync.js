@@ -5,9 +5,10 @@ const messageEmitter = require('../messageEmitter');
 const { MediaServerUnavailableError, describeHttpError, extractBasename } = require('./adapters/baseAdapter');
 const { Playlist, PlaylistVideo, PlaylistSyncState, Video } = require('../../models');
 const { REMOVAL_STATES, removalState } = require('../videoRemovalState');
+const plexCollections = require('./adapters/plexCollections'); // Tributary
 
 // Backoff retry for resolving items after library scan. Tuned for typical Plex/Jellyfin
-// scan completion times — short initial delays, then longer as more time passes.
+// scan completion times: short initial delays, then longer as more time passes.
 const POLL_BACKOFFS_MS = [2000, 5000, 10000, 20000, 30000];
 
 const ADAPTER_TYPE_TAG = {
@@ -38,7 +39,7 @@ function describeDeferral({ playlist, mediaType, serverName, hasEntries, mismatc
     if (mismatched === 0) return 'No downloaded items to sync yet.';
     return `None of the downloaded items has ${isAudio ? 'an MP3' : 'a video'} file. ${syncsAs}`;
   }
-  const notFound = `Downloaded ${isAudio ? 'MP3' : 'video'} files were not found on ${serverName}. If they were just downloaded, the server may still be scanning; otherwise check that the files still exist and that the server has a ${isAudio ? 'music' : 'video'}-type library that includes your Youtarr output folder.`;
+  const notFound = `Downloaded ${isAudio ? 'MP3' : 'video'} files were not found on ${serverName}. If they were just downloaded, the server may still be scanning; otherwise check that the files still exist and that the server has a ${isAudio ? 'music' : 'video'}-type library that includes your Tributary output folder.`;
   // Video + MP3 is the one type whose sync type surprises: its mp3s may sit
   // in a music library while the sync looks for the videos.
   return playlist.audio_format === 'video_mp3' ? `${notFound} ${syncsAs}` : notFound;
@@ -116,6 +117,9 @@ class MediaServerSync {
     for (const row of rows) {
       servers[row.server_type] = { last_synced_at: row.last_synced_at, last_error: row.last_error };
     }
+    // Tributary: which kind of Plex object the playlist page describes.
+    const plexOutput = configModule.getConfig().plexPlaylistOutput;
+    if (servers.plex && plexOutput) servers.plex.plex_output = plexOutput;
     return { syncing, servers };
   }
 
@@ -185,7 +189,7 @@ class MediaServerSync {
     }
 
     // The media type tells Plex whether music sections need a scan; audio
-    // files have no other scan trigger anywhere in Youtarr. Jellyfin/Emby
+    // files have no other scan trigger anywhere in Tributary. Jellyfin/Emby
     // ignore the hint (their refresh already covers every library).
     await adapter.triggerLibraryScan(null, { mediaType });
 
@@ -196,10 +200,12 @@ class MediaServerSync {
     const serverName = SERVER_DISPLAY_NAME[serverType] || serverType;
     const itemType = mediaType === 'audio' ? 'Audio' : 'Video';
     const itemIds = [];
+    const collectionItems = []; // Tributary: the same items with their upload day
     for (const entry of entries) {
       const id = resolvedByPath.get(entry.filePath);
       if (id) {
         itemIds.push(id);
+        collectionItems.push({ ratingKey: id, day: byYoutubeId.get(entry.youtube_id).originalDate || null });
         continue;
       }
       const fileName = extractBasename(entry.filePath);
@@ -237,11 +243,29 @@ class MediaServerSync {
       return;
     }
 
+    // Tributary: Plex gets a collection unless Youtarr's playlist is chosen
+    // (design 5.8). Music playlists keep Youtarr's path: a collection lives
+    // in the configured video library.
+    const plexOutput = configModule.getConfig().plexPlaylistOutput;
+    if (serverType === 'plex' && mediaType === 'video' && (plexOutput === 'smartCollection' || plexOutput === 'collection')) {
+      const collection = await plexCollections.sync(adapter, {
+        title: name,
+        label: plexCollections.labelFor(playlist.playlist_id),
+        storedKey: state?.server_playlist_id || null,
+        items: collectionItems,
+        order: plexOutput === 'smartCollection' ? 'newest' : 'playlist',
+      });
+      const synced = { server_playlist_id: collection.id, last_synced_at: new Date(), last_error: null };
+      if (!state) await PlaylistSyncState.create({ playlist_id: playlist.id, server_type: serverType, ...synced });
+      else if (state.update) await state.update(synced);
+      return;
+    }
+
     if (state?.server_playlist_id) {
       // Pass name+public so adapters that implement replace as delete+recreate
       // (Jellyfin, Emby) can construct the new playlist. Plex replaces in place
       // and ignores opts. Capture the returned id in case the adapter recreated
-      // — the sync-state row must track the new id.
+      //: the sync-state row must track the new id.
       const replaced = await adapter.replacePlaylistItems(state.server_playlist_id, itemIds, {
         name, public: !!playlist.public_on_servers, mediaType,
       });
@@ -257,7 +281,7 @@ class MediaServerSync {
       const created = await adapter.createPlaylist(name, itemIds, { public: !!playlist.public_on_servers, mediaType });
       if (state) {
         // State row exists from a prior failure (last_error set, server_playlist_id null).
-        // Update it in place rather than creating a duplicate — the unique constraint
+        // Update it in place rather than creating a duplicate: the unique constraint
         // (playlist_id, server_type) would reject a second create.
         if (state.update) await state.update({
           server_playlist_id: created.id,

@@ -67,7 +67,7 @@ class PlexAdapter extends BaseAdapter {
   }
 
   // Distinct, ordered lists of library section ids to search, discovered from
-  // the Plex server itself (not from Youtarr config, which may not map every
+  // the Plex server itself (not from Tributary config, which may not map every
   // library). video: 'movie' covers "Other Videos"/Personal Media libraries,
   // 'show' covers TV-type ones. music: 'artist' covers Music libraries, which
   // hold audio-only downloads. The configured YouTube library is placed first
@@ -145,7 +145,7 @@ class PlexAdapter extends BaseAdapter {
     // Video sections are already scanned by the post-download refresh (see
     // downloadCompletionEffects), so the subfolder delegation below stays a
     // deliberate no-op when no subfolder is given. Music sections have no
-    // scan trigger anywhere else in Youtarr, so an audio sync must request
+    // scan trigger anywhere else in Tributary, so an audio sync must request
     // one here or the mp3s stay unindexed until the user's own library
     // settings happen to scan them.
     if (opts.mediaType === 'audio') {
@@ -169,7 +169,7 @@ class PlexAdapter extends BaseAdapter {
   // polls this while a library scan is in flight and each round must observe
   // freshly indexed items.
   //
-  // Matching is by basename (mount views differ between Youtarr and Plex;
+  // Matching is by basename (mount views differ between Tributary and Plex;
   // YouTube ids in filenames are globally unique). The same basename can match
   // in two sections when a stale item lingers after a file moved between
   // libraries, so every section is scanned and the best-scoring candidate wins;
@@ -187,7 +187,8 @@ class PlexAdapter extends BaseAdapter {
     // for an 'artist' section returns artists, which carry no file paths.
     const hasAudio = targets.some((p) => /\.mp3$/i.test(p));
     const sources = [
-      ...sections.video.map((id) => ({ id, params: {} })),
+      // Tributary: a show section lists episodes (with file parts) only with type=4, as in fetchWatchStates.
+      ...sections.video.map((id) => ({ id, params: sections.shows.includes(id) ? { type: PLEX_TYPE_EPISODE } : {} })),
       ...(hasAudio ? sections.music.map((id) => ({ id, params: { type: 10 } })) : []),
     ];
     for (const { id: libraryId, params } of sources) {

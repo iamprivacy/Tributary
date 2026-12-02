@@ -36,7 +36,7 @@ export interface Playlist {
 }
 
 export interface PlaylistVideo {
-  activity?: 'queued' | 'downloading';
+  activity?: 'queued' | 'downloading' | 'converting';
   id: number;
   playlist_id: string;
   youtube_id: string;
@@ -88,7 +88,7 @@ export interface MediaServerStatus {
   emby: boolean;
 }
 
-/** A playlist Youtarr has saved before, as reported by the add-playlist preview. */
+/** A playlist Tributary has saved before, as reported by the add-playlist preview. */
 export interface PlaylistExistingSubscription {
   /** True when the playlist is subscribed now; false when it was removed and can be restored. */
   enabled: boolean;
@@ -134,6 +134,8 @@ export interface PlaylistServerSyncState {
   last_synced_at: string | null;
   // Why the last sync changed nothing on the server; null after a successful sync.
   last_error: string | null;
+  // Tributary: what the playlist becomes in Plex (Plex only, when set)
+  plex_output?: 'smartCollection' | 'collection' | 'playlist';
 }
 
 /** Media server sync state of a playlist. A server that never synced has no entry. */

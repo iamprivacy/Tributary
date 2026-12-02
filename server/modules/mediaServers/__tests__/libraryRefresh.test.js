@@ -3,11 +3,13 @@ jest.mock('../../../logger', () => ({
 }));
 jest.mock('../../configModule', () => ({ getConfig: jest.fn() }));
 jest.mock('../serverRegistry', () => ({ getEnabledAdapters: jest.fn() }));
+jest.mock('../../plexModule', () => ({ refreshLibrariesForSubfolders: jest.fn().mockResolvedValue() }));
 
 const logger = require('../../../logger');
 const configModule = require('../../configModule');
 const serverRegistry = require('../serverRegistry');
-const { refreshAfterDownload } = require('../libraryRefresh');
+const plexModule = require('../../plexModule');
+const { refreshAfterDownload, refreshAfterFile } = require('../libraryRefresh');
 
 const makeAdapter = (serverType) => ({
   serverType,
@@ -61,5 +63,47 @@ describe('libraryRefresh.refreshAfterDownload', () => {
 
     await expect(refreshAfterDownload()).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('libraryRefresh.refreshAfterFile', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    configModule.directoryPath = '/data';
+    configModule.getConfig.mockReturnValue({});
+    serverRegistry.getEnabledAdapters.mockReturnValue([]);
+  });
+
+  test('refreshes Plex for the root library of a file in a channel folder, then the other servers', async () => {
+    const jellyfin = makeAdapter('jellyfin');
+    serverRegistry.getEnabledAdapters.mockReturnValue([jellyfin]);
+
+    await refreshAfterFile('/data/Chan/Other/clip [clip-1].mp4');
+
+    expect(plexModule.refreshLibrariesForSubfolders).toHaveBeenCalledWith([null], {});
+    expect(jellyfin.refreshAfterDownload).toHaveBeenCalledTimes(1);
+  });
+
+  test('passes the force option on to Plex', async () => {
+    await refreshAfterFile('/data/Chan/Other/clip [clip-1].mp4', { force: true });
+
+    expect(plexModule.refreshLibrariesForSubfolders).toHaveBeenCalledWith([null], { force: true });
+  });
+
+  test('uses the subfolder of a file saved under one', async () => {
+    await refreshAfterFile('/data/__music/Chan/Season 2026/ep.mp4');
+
+    expect(plexModule.refreshLibrariesForSubfolders).toHaveBeenCalledWith(['music'], {});
+  });
+
+  test('a Plex failure only logs and the other servers are still asked', async () => {
+    const emby = makeAdapter('emby');
+    serverRegistry.getEnabledAdapters.mockReturnValue([emby]);
+    plexModule.refreshLibrariesForSubfolders.mockRejectedValueOnce(new Error('down'));
+
+    await expect(refreshAfterFile('/data/Chan/ep.mp4')).resolves.toBeUndefined();
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ err: expect.any(Error) }), 'Could not refresh Plex after a saved file');
+    expect(emby.refreshAfterDownload).toHaveBeenCalledTimes(1);
   });
 });

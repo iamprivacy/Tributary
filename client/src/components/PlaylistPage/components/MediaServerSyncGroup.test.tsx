@@ -130,4 +130,15 @@ describe('MediaServerSyncGroup', () => {
     });
     expect(screen.queryByText(/won't appear/i)).not.toBeInTheDocument();
   });
+
+  // Tributary: the playlist-order fallback in Plex is a regular collection.
+  test('says so when Plex gets a regular collection in the playlist order', () => {
+    renderGroup({ syncStatus: { syncing: false, servers: { plex: { last_synced_at: null, last_error: null, plex_output: 'collection' } } } });
+    expect(screen.getByText("Plex gets a regular collection kept in the playlist's order; smart collections cannot sort that way.")).toBeInTheDocument();
+  });
+
+  test('says nothing about collections for a smart collection', () => {
+    renderGroup({ syncStatus: { syncing: false, servers: { plex: { last_synced_at: null, last_error: null, plex_output: 'smartCollection' } } } });
+    expect(screen.queryByText(/regular collection/)).not.toBeInTheDocument();
+  });
 });

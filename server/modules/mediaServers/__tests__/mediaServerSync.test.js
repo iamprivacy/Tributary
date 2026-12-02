@@ -3,6 +3,7 @@ describe('mediaServerSync', () => {
   let Playlist, PlaylistVideo, PlaylistSyncState, Video;
   let serverRegistry;
   let messageEmitter;
+  let configModule, plexCollections; // Tributary
 
   beforeEach(() => {
     jest.resetModules();
@@ -14,7 +15,12 @@ describe('mediaServerSync', () => {
       PlaylistSyncState: { findOne: jest.fn(), findAll: jest.fn(), create: jest.fn() },
       Video: { findAll: jest.fn() },
     }));
-    jest.doMock('../../configModule', () => ({ getConfig: () => ({}) }));
+    // Tributary: getConfig is a mock so a test can pick plexPlaylistOutput; {} is Youtarr's path.
+    jest.doMock('../../configModule', () => ({ getConfig: jest.fn(() => ({})) }));
+    jest.doMock('../adapters/plexCollections', () => ({
+      ...jest.requireActual('../adapters/plexCollections'),
+      sync: jest.fn(),
+    }));
     jest.doMock('../../../logger', () => ({
       info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(),
     }));
@@ -29,6 +35,8 @@ describe('mediaServerSync', () => {
     Video = models.Video;
     Video.findAll.mockResolvedValue([]);
     serverRegistry = require('../serverRegistry');
+    configModule = require('../../configModule');
+    plexCollections = require('../adapters/plexCollections');
   });
 
   function makeAdapter(name, impl = {}) {
@@ -911,7 +919,7 @@ describe('mediaServerSync', () => {
       expect(PlaylistSyncState.create).toHaveBeenCalledWith({
         playlist_id: 1,
         server_type: 'jellyfin',
-        last_error: 'Downloaded video files were not found on Jellyfin. If they were just downloaded, the server may still be scanning; otherwise check that the files still exist and that the server has a video-type library that includes your Youtarr output folder. This playlist syncs as a video playlist because its Download Type is Video + MP3.',
+        last_error: 'Downloaded video files were not found on Jellyfin. If they were just downloaded, the server may still be scanning; otherwise check that the files still exist and that the server has a video-type library that includes your Tributary output folder. This playlist syncs as a video playlist because its Download Type is Video + MP3.',
       });
     });
 
@@ -930,7 +938,7 @@ describe('mediaServerSync', () => {
       expect(PlaylistSyncState.create).toHaveBeenCalledWith({
         playlist_id: 1,
         server_type: 'jellyfin',
-        last_error: 'Downloaded video files were not found on Jellyfin. If they were just downloaded, the server may still be scanning; otherwise check that the files still exist and that the server has a video-type library that includes your Youtarr output folder.',
+        last_error: 'Downloaded video files were not found on Jellyfin. If they were just downloaded, the server may still be scanning; otherwise check that the files still exist and that the server has a video-type library that includes your Tributary output folder.',
       });
     });
 
@@ -951,7 +959,7 @@ describe('mediaServerSync', () => {
       expect(PlaylistSyncState.create).toHaveBeenCalledWith({
         playlist_id: 1,
         server_type: 'jellyfin',
-        last_error: 'Downloaded MP3 files were not found on Jellyfin. If they were just downloaded, the server may still be scanning; otherwise check that the files still exist and that the server has a music-type library that includes your Youtarr output folder.',
+        last_error: 'Downloaded MP3 files were not found on Jellyfin. If they were just downloaded, the server may still be scanning; otherwise check that the files still exist and that the server has a music-type library that includes your Tributary output folder.',
       });
     });
 
@@ -1089,6 +1097,117 @@ describe('mediaServerSync', () => {
       expect(during.syncing).toBe(true);
       expect(otherPlaylist.syncing).toBe(false);
       expect(after.syncing).toBe(false);
+    });
+  });
+
+  // Tributary: playlists become Plex collections (design 5.8).
+  describe('Plex collections', () => {
+    const playlist = {
+      id: 1, playlist_id: 'PLmix', title: 'Mix',
+      sync_to_plex: true, sync_to_jellyfin: true, sync_to_emby: false, public_on_servers: false,
+    };
+
+    function arrange(output) {
+      if (output) configModule.getConfig.mockReturnValue({ plexPlaylistOutput: output });
+      Playlist.findByPk.mockResolvedValue(playlist);
+      PlaylistVideo.findAll.mockResolvedValue([
+        { youtube_id: 'v2', position: 1, ignored: false },
+        { youtube_id: 'v1', position: 2, ignored: false },
+      ]);
+      Video.findAll.mockResolvedValue([
+        { youtubeId: 'v1', filePath: '/out/Ch/Season 2025/v1.mp4', originalDate: '20251231' },
+        { youtubeId: 'v2', filePath: '/out/Ch/Season 2026/v2.mp4', originalDate: null },
+      ]);
+      const ids = { '/out/Ch/Season 2025/v1.mp4': 'rk1', '/out/Ch/Season 2026/v2.mp4': 'rk2' };
+      const plex = makeAdapter('PlexAdapter', {
+        resolveItemIdByFilepath: jest.fn(async (p) => ids[p]),
+        createPlaylist: jest.fn().mockResolvedValue({ id: 'pl' }),
+      });
+      const jellyfin = makeAdapter('JellyfinAdapter', {
+        resolveItemIdByFilepath: jest.fn(async (p) => ids[p]),
+        createPlaylist: jest.fn().mockResolvedValue({ id: 'jf' }),
+      });
+      serverRegistry.getEnabledAdapters.mockReturnValue([plex, jellyfin]);
+      return { plex, jellyfin };
+    }
+
+    test('the default makes a smart collection of the ordered items with their days and records its key', async () => {
+      const { plex, jellyfin } = arrange('smartCollection');
+      PlaylistSyncState.findOne.mockResolvedValue(null);
+      plexCollections.sync.mockResolvedValue({ id: 'c900', smart: true });
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plexCollections.sync).toHaveBeenCalledTimes(1);
+      expect(plexCollections.sync).toHaveBeenCalledWith(plex, {
+        title: 'YT: Mix', label: 'tributary-playlist-plmix', storedKey: null, order: 'newest',
+        items: [{ ratingKey: 'rk2', day: null }, { ratingKey: 'rk1', day: '20251231' }],
+      });
+      expect(plex.createPlaylist).not.toHaveBeenCalled();
+      expect(PlaylistSyncState.create).toHaveBeenCalledWith(expect.objectContaining({
+        playlist_id: 1, server_type: 'plex', server_playlist_id: 'c900', last_error: null,
+      }));
+      // Jellyfin keeps Youtarr's playlist.
+      expect(jellyfin.createPlaylist).toHaveBeenCalledWith('YT: Mix', ['rk2', 'rk1'], { public: false, mediaType: 'video' });
+    });
+
+    test('\'collection\' asks for the playlist\'s order and updates the stored key', async () => {
+      const { plex } = arrange('collection');
+      const state = { server_playlist_id: 'c900', update: jest.fn() };
+      PlaylistSyncState.findOne.mockImplementation(async ({ where }) => (where.server_type === 'plex' ? state : null));
+      plexCollections.sync.mockResolvedValue({ id: 'c901', smart: false });
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plexCollections.sync).toHaveBeenCalledWith(plex, expect.objectContaining({ storedKey: 'c900', order: 'playlist' }));
+      expect(plex.replacePlaylistItems).not.toHaveBeenCalled();
+      expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: 'c901', last_error: null }));
+    });
+
+    test('\'playlist\' keeps Youtarr\'s Plex playlist', async () => {
+      const { plex } = arrange('playlist');
+      const state = { server_playlist_id: 'p1', update: jest.fn() };
+      PlaylistSyncState.findOne.mockImplementation(async ({ where }) => (where.server_type === 'plex' ? state : null));
+      plex.replacePlaylistItems.mockResolvedValue({ id: 'p1' });
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plexCollections.sync).not.toHaveBeenCalled();
+      expect(plex.replacePlaylistItems).toHaveBeenCalledWith('p1', ['rk2', 'rk1'], { name: 'YT: Mix', public: false, mediaType: 'video' });
+    });
+
+    test('an absent setting keeps Youtarr\'s Plex playlist', async () => {
+      const { plex } = arrange(null);
+      PlaylistSyncState.findOne.mockResolvedValue(null);
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plexCollections.sync).not.toHaveBeenCalled();
+      expect(plex.createPlaylist).toHaveBeenCalledWith('YT: Mix', ['rk2', 'rk1'], { public: false, mediaType: 'video' });
+    });
+
+    test('Jellyfin alone never makes a collection', async () => {
+      const { jellyfin } = arrange('smartCollection');
+      serverRegistry.getEnabledAdapters.mockReturnValue([jellyfin]);
+      PlaylistSyncState.findOne.mockResolvedValue(null);
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plexCollections.sync).not.toHaveBeenCalled();
+      expect(jellyfin.createPlaylist).toHaveBeenCalled();
+    });
+
+    test('the sync status names the Plex output when it is set', async () => {
+      configModule.getConfig.mockReturnValue({ plexPlaylistOutput: 'collection' });
+      PlaylistSyncState.findAll.mockResolvedValue([
+        { server_type: 'plex', last_synced_at: null, last_error: null },
+        { server_type: 'jellyfin', last_synced_at: null, last_error: null },
+      ]);
+
+      const status = await mediaServerSync.getSyncStatus({ id: 7 });
+
+      expect(status.servers.plex).toEqual({ last_synced_at: null, last_error: null, plex_output: 'collection' });
+      expect(status.servers.jellyfin).toEqual({ last_synced_at: null, last_error: null });
     });
   });
 

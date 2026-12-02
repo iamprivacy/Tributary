@@ -167,6 +167,17 @@ describe('plexModule', () => {
       );
     });
 
+    test('asks Plex to rescan unchanged folders with the force option', async () => {
+      axios.get.mockResolvedValue({ status: 200 });
+
+      await plexModule.refreshLibrary('5', { force: true });
+
+      expect(axios.get).toHaveBeenCalledWith(
+        'http://127.0.0.1:32400/library/sections/5/refresh?X-Plex-Token=existing-token&force=1',
+        { timeout: 10000 }
+      );
+    });
+
     test('uses explicit libraryId argument when provided', async () => {
       axios.get.mockResolvedValue({ status: 200 });
 

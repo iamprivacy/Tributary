@@ -49,7 +49,7 @@ describe('PlexAdapter', () => {
   });
 
   test('resolveItemIdByFilepath matches by basename across different mount prefixes', async () => {
-    // Youtarr sees /usr/src/app/data/...; Plex sees /mnt/media/youtube/...
+    // Tributary sees /usr/src/app/data/...; Plex sees /mnt/media/youtube/...
     // Same file, same basename. Must still resolve.
     mockSections(ONE_SECTION);
     axios.get.mockResolvedValueOnce({
@@ -69,7 +69,7 @@ describe('PlexAdapter', () => {
   });
 
   test('resolveItemIdByFilepath matches Windows-style paths from Plex running on Windows', async () => {
-    // Plex on Windows reports file with backslashes; Youtarr in a Linux container sees forward slashes.
+    // Plex on Windows reports file with backslashes; Tributary in a Linux container sees forward slashes.
     mockSections(ONE_SECTION);
     axios.get.mockResolvedValueOnce({
       data: {
@@ -87,7 +87,7 @@ describe('PlexAdapter', () => {
     expect(id).toBe('77');
   });
 
-  test('resolveItemIdByFilepath works symmetrically — Linux Plex with Windows Youtarr path', async () => {
+  test('resolveItemIdByFilepath works symmetrically: Linux Plex with Windows Tributary path', async () => {
     mockSections(ONE_SECTION);
     axios.get.mockResolvedValueOnce({
       data: {
@@ -108,7 +108,7 @@ describe('PlexAdapter', () => {
   describe('cross-library resolution', () => {
     // A playlist's videos can be scattered across multiple Plex libraries. The
     // adapter discovers the video sections from the server (/library/sections),
-    // not from Youtarr config, then searches each one.
+    // not from Tributary config, then searches each one.
     const THREE_SECTIONS = [
       { key: '37', type: 'movie', title: 'GlobalDefault' },
       { key: '38', type: 'movie', title: 'Library1' },
@@ -191,6 +191,25 @@ describe('PlexAdapter', () => {
       const queried = axios.get.mock.calls.slice(1).map((c) => c[0]);
       expect(queried.some((u) => u.includes('/library/sections/40/all'))).toBe(false);
       expect(queried.some((u) => u.includes('/library/sections/41/all'))).toBe(false);
+    });
+
+    // Tributary: show libraries resolve episodes (the Plex show layout lives in a TV library).
+    test('lists a show section with type 4 so its episodes resolve; a movie section without type', async () => {
+      mockSections([
+        { key: '2', type: 'movie', title: 'YouTube' },
+        { key: '5', type: 'show', title: 'TV' },
+      ]);
+      axios.get.mockResolvedValueOnce({ data: { MediaContainer: { Metadata: [] } } });
+      axios.get.mockResolvedValueOnce({
+        data: { MediaContainer: { Metadata: [{ ratingKey: '501', type: 'episode', Media: [{ Part: [{ file: '/tv/Ch/Season 2026/Ch - S2026E100501 - T [abc].mp4' }] }] }] } },
+      });
+      const adapter = new PlexAdapter(cfg);
+      const id = await adapter.resolveItemIdByFilepath('/data/Ch/Season 2026/Ch - S2026E100501 - T [abc].mp4');
+      expect(id).toBe('501');
+      expect(axios.get.mock.calls[1][0]).toBe('http://plex:32400/library/sections/2/all');
+      expect(axios.get.mock.calls[1][1].params).not.toHaveProperty('type');
+      expect(axios.get.mock.calls[2][0]).toBe('http://plex:32400/library/sections/5/all');
+      expect(axios.get.mock.calls[2][1].params.type).toBe(4);
     });
 
     test('falls back to the configured library when section enumeration fails', async () => {
@@ -332,7 +351,7 @@ describe('PlexAdapter', () => {
     });
 
     test('createPlaylist respects the override token', async () => {
-      // _getMachineId still uses plexApiKey (admin) — first GET returns identity
+      // _getMachineId still uses plexApiKey (admin): first GET returns identity
       axios.get.mockResolvedValueOnce({ data: { MediaContainer: { machineIdentifier: 'MID' } } });
       axios.post.mockResolvedValueOnce({ data: { MediaContainer: { Metadata: [{ ratingKey: '1' }] } } });
       const adapter = new PlexAdapter({ ...cfg, plexPlaylistToken: 'USER-TOKEN' });
@@ -427,7 +446,7 @@ describe('PlexAdapter', () => {
     axios.get.mockResolvedValueOnce({
       data: { MediaContainer: { Metadata: [{ ratingKey: 'stale-id' }] } },
     });
-    // DELETE returns 404 — stale id
+    // DELETE returns 404: stale id
     axios.delete.mockRejectedValueOnce({ response: { status: 404 } });
     // Fresh create path: identity + POST
     axios.get.mockResolvedValueOnce({ data: { MediaContainer: { machineIdentifier: 'MID' } } });
