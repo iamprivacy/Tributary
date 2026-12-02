@@ -43,7 +43,7 @@ function resolveRunToShow({ finalSummary, error, warning }) {
     return { finalSummary, ...ending };
   }
   // A job that failed or was stopped did not finish looking, so it can't say
-  // when Youtarr last checked.
+  // when Tributary last checked.
   if (error || warning || !lastResultSummary) return { finalSummary, ...ending };
   return {
     finalSummary: { ...lastResultSummary, lastCheckedAt: finalSummary.completedAt },
@@ -92,6 +92,9 @@ module.exports = {
       }
     }
 
+    // Tributary: nobody to tell before the WebSocket server starts (startup work,
+    // such as resuming jobs after a restart, runs earlier)
+    if (!global.wss) return;
     global.wss.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) {
         if (destination === 'broadcast') {

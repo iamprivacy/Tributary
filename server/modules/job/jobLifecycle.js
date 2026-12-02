@@ -7,6 +7,7 @@ const MessageEmitter = require('../messageEmitter.js');
 const videoActivity = require('../download/videoActivity');
 const { isDownloadJob, isSpecificUrlDownloadJob } = require('../download/jobTypes');
 const { FINAL_JOB_STATUSES } = require('../constants/jobStatuses');
+const { serializeAuxData } = require('../jobAuxData');
 const logger = require('../../logger');
 const jobRegistry = require('./jobRegistry');
 const jobPersistence = require('./jobPersistence');
@@ -100,6 +101,8 @@ class JobLifecycle {
         output: job.output || '',
         timeInitiated: job.timeInitiated,
         timeCreated: job.timeCreated,
+        // Tributary: the request itself (links, settings), so a restart can resume the job
+        aux_data: serializeAuxData(job.data),
       });
       this.emitJobsUpdated(jobId, job.status);
       return jobId;

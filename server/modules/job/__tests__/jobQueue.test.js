@@ -96,6 +96,16 @@ describe('jobQueue', () => {
       expect(mockAction).toHaveBeenCalledWith(expect.objectContaining({ id: 'job-3' }), true);
     });
 
+    test('a job loaded after a restart runs the code its kind resolves to', async () => {
+      const resumed = jest.fn();
+      jobRegistry.setActionResolver((job) => (job.jobType === 'Manually Added Urls' ? resumed : null));
+      jobRegistry.replaceAll({ 'job-2': { status: 'Pending', jobType: 'Manually Added Urls', data: { urls: ['u'] } } });
+
+      await jobQueue.startNextJob();
+
+      expect(resumed).toHaveBeenCalledWith(expect.objectContaining({ id: 'job-2', data: { urls: ['u'] } }), true);
+    });
+
     test('overlapping calls start a pending job only once', async () => {
       const mockAction = jest.fn();
       jobRegistry.replaceAll({ 'job-1': { status: 'Pending', action: mockAction } });

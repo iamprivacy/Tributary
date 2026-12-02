@@ -1,5 +1,7 @@
 // Restart recovery: jobs a restart interrupted are marked Terminated, after
-// the videos they had already finished are linked back to them.
+// the videos they had already finished are linked back to them. Tributary: what
+// they had not finished is queued again, first in line, and queued jobs stay
+// queued (jobRegistry.resolveAction finds their code when they start).
 
 const fs = require('fs');
 const fsPromises = fs.promises;
@@ -13,6 +15,16 @@ const { presentColumns } = require('../videoRemovalState');
 const logger = require('../../logger');
 const jobRegistry = require('./jobRegistry');
 const jobPersistence = require('./jobPersistence');
+const jobLifecycle = require('./jobLifecycle');
+const videoActivity = require('../download/videoActivity');
+const { normalizeUrlToVideoId } = require('../youtubeUrlParser');
+const {
+  CHANNEL_DOWNLOAD_LABEL, EXTERNAL_REQUEST_JOB_LABEL, isArrBridgeJob, isSpecificUrlDownloadJob,
+} = require('../download/jobTypes');
+
+const videoIdOf = (url) => {
+  try { return normalizeUrlToVideoId(url).id; } catch { return null; }
+};
 
 class JobRecovery {
   /**
@@ -205,6 +217,14 @@ class JobRecovery {
           logger.error({ err: loadErr, jobId }, 'Error loading videos into memory for job');
         }
 
+        try {
+          if (await this.requeueInterrupted(jobRegistry.jobs[jobId])) {
+            outputMessage += '; the rest was queued again';
+          }
+        } catch (err) {
+          logger.error({ err, jobId }, 'Could not queue the rest of an interrupted job again');
+        }
+
         jobRegistry.jobs[jobId].status = 'Terminated';
         jobRegistry.jobs[jobId].output = outputMessage;
 
@@ -223,29 +243,46 @@ class JobRecovery {
       }
     }
 
-    // Terminate all Pending jobs (they can't be safely resumed after restart)
-    for (let jobId in jobRegistry.jobs) {
-      if (jobRegistry.jobs[jobId].status === 'Pending') {
-        logger.warn({ jobId, jobType: jobRegistry.jobs[jobId].jobType },
-          'Terminating pending job - jobs cannot be resumed after server restart');
-
-        jobRegistry.jobs[jobId].status = 'Terminated';
-        jobRegistry.jobs[jobId].output = 'Job terminated during server restart';
-
-        try {
-          await Job.update(
-            {
-              status: 'Terminated',
-              output: 'Job terminated during server restart'
-            },
-            { where: { id: jobId } }
-          );
-          logger.info({ jobId }, 'Pending job marked as Terminated');
-        } catch (err) {
-          logger.error({ err, jobId }, 'Failed to update pending job in database');
-        }
+    // Queued jobs wait again, and their videos show as queued
+    for (const job of Object.values(jobRegistry.jobs)) {
+      if (job.status === 'Pending' && isSpecificUrlDownloadJob(job.jobType) && Array.isArray(job.data?.urls)) {
+        videoActivity.restore(job.id, job.data.urls);
       }
     }
+  }
+
+  /**
+   * Queue again, first in line, what a restart interrupted: the links a URL-list
+   * job had not finished, or the channel sweep. Downloads owned by the
+   * Sonarr/Radarr bridge or the External API are left to their own retries,
+   * which already follow a job a restart ended.
+   * @param {Object} job - the interrupted job, its finished videos in data.videos
+   * @returns {Promise<string|null>} the new job's id, or null when nothing was queued
+   */
+  async requeueInterrupted(job) {
+    const type = job.jobType || '';
+    const { videos = [], runId, id, ...data } = job.data || {}; // eslint-disable-line no-unused-vars
+    if (isArrBridgeJob(type) || type === EXTERNAL_REQUEST_JOB_LABEL || data.externalRequest === true) return null;
+    let jobType = type;
+    if (isSpecificUrlDownloadJob(type)) {
+      const done = new Set(videos.map((video) => video.youtubeId));
+      data.urls = (data.urls || []).filter((url) => !done.has(videoIdOf(url)));
+      if (data.urls.length === 0) return null;
+    } else if (type.includes(CHANNEL_DOWNLOAD_LABEL)) {
+      // A channel sweep runs whole again; it skips what it already has
+      const queued = Object.values(jobRegistry.jobs)
+        .some((other) => other.status === 'Pending' && (other.jobType || '').includes(CHANNEL_DOWNLOAD_LABEL));
+      if (queued) return null;
+      jobType = CHANNEL_DOWNLOAD_LABEL;
+    } else {
+      return null;
+    }
+    const newId = await jobLifecycle.addJob({ jobType, status: 'Pending', output: '', data });
+    if (newId) {
+      jobRegistry.moveToFront(newId);
+      logger.info({ jobId: job.id, newJobId: newId }, 'Queued the rest of a job a restart interrupted');
+    }
+    return newId;
   }
 }
 

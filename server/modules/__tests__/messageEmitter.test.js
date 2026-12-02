@@ -28,6 +28,11 @@ describe('messageEmitter', () => {
     delete global.wss;
   });
 
+  test('sends nothing, and does not throw, before the WebSocket server starts', () => {
+    delete global.wss;
+    expect(() => MessageEmitter.emitMessage('broadcast', null, 'download', 'jobsUpdated', {})).not.toThrow();
+  });
+
   test('broadcasts final summary updates and stores them for retrieval', () => {
     const payload = { finalSummary: { downloaded: 3, failed: 0 } };
 

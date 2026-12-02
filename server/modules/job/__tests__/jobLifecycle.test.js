@@ -129,8 +129,14 @@ describe('jobLifecycle', () => {
         status: undefined,
         output: '',
         timeInitiated: expect.any(Number),
-        timeCreated: expect.any(Number)
+        timeCreated: expect.any(Number),
+        aux_data: null,
       });
+    });
+
+    test('saves the request with the new job, so a restart can resume it', async () => {
+      await jobLifecycle.addJob({ jobType: 'download', status: 'Pending', data: { urls: ['https://example.com/v'], overrideSettings: { resolution: '480' } } });
+      expect(JSON.parse(Job.create.mock.calls[0][0].aux_data)).toEqual({ urls: ['https://example.com/v'], overrideSettings: { resolution: '480' } });
     });
 
     test('should handle save errors', async () => {

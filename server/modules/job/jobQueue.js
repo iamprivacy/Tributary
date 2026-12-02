@@ -56,8 +56,10 @@ class JobQueue {
     for (let id in jobs) {
       if (jobs[id].status !== 'Pending') continue;
       jobs[id].id = id;
+      // Tributary: a job loaded from the database after a restart resumes
+      if (!jobs[id].action) jobs[id].action = jobRegistry.resolveAction(jobs[id]);
       if (!jobs[id].action) {
-        // Job is missing its action function (likely loaded from DB after restart)
+        // No code runs this kind of job any more
         logger.warn({ jobId: id, jobType: jobs[id].jobType },
           'Cannot start pending job - missing action function, marking as Terminated');
 

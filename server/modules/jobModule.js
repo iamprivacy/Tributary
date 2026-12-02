@@ -19,9 +19,11 @@ class JobModule {
       fs.mkdirSync(jobsDir, { recursive: true });
     }
 
-    // Recovery and the first queue scan run side by side, as they always have.
-    const loadAndStart = () => jobPersistence.loadJobsFromDB().then(() => {
-      jobRecovery.terminateInProgressJobs().catch((err) => {
+    // Tributary: recovery first, then the queue, since queued jobs now resume:
+    // the job a restart interrupted must be Terminated (and its rest queued
+    // first) before the queue starts anything.
+    const loadAndStart = () => jobPersistence.loadJobsFromDB().then(async () => {
+      await jobRecovery.terminateInProgressJobs().catch((err) => {
         logger.error({ err }, 'Failed to recover jobs after restart');
       });
       jobQueue.startNextJob().catch((err) => {
@@ -29,7 +31,8 @@ class JobModule {
       });
     });
     const migration = jobMigration.migrateLegacyJobsFile();
-    (migration ? migration.then(loadAndStart) : loadAndStart()).catch((err) => {
+    // Settles once jobs are loaded and recovered (see whenReady)
+    this.ready = (migration ? migration.then(loadAndStart) : loadAndStart()).catch((err) => {
       logger.error({ err }, 'Failed to load jobs at startup');
     });
 
@@ -47,6 +50,16 @@ class JobModule {
         });
       }, 0);
     }
+  }
+
+  /** Tributary: resolves once the jobs saved before a restart are loaded and recovered. */
+  whenReady() {
+    return this.ready;
+  }
+
+  /** Tributary: how a job loaded from the database finds its code again; see jobRegistry.resolveAction. */
+  setActionResolver(resolver) {
+    jobRegistry.setActionResolver(resolver);
   }
 
   get jobs() {

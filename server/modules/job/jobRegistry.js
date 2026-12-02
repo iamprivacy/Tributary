@@ -13,6 +13,25 @@ const MAX_HISTORY_JOBS = 720;
 class JobRegistry {
   constructor() {
     this.jobs = {};
+    // Tributary: finds the code a job runs, for jobs loaded from the database
+    // after a restart (an action function cannot be saved). Set by downloadModule.
+    this.actionResolver = null;
+  }
+
+  setActionResolver(resolver) {
+    this.actionResolver = resolver;
+  }
+
+  /** The action for a job loaded without one, or null when no code runs that kind of job. */
+  resolveAction(job) {
+    return this.actionResolver ? this.actionResolver(job) || null : null;
+  }
+
+  /** Put a job first in the map, so the queue (which starts the first Pending job) runs it next. */
+  moveToFront(jobId) {
+    if (!this.jobs[jobId]) return;
+    const { [jobId]: job, ...rest } = this.jobs;
+    this.jobs = { [jobId]: job, ...rest };
   }
 
   getJob(jobId) {

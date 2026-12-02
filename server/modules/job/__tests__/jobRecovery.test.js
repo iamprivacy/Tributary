@@ -131,8 +131,8 @@ describe('jobRecovery', () => {
 
       expect(jobRegistry.jobs['job-1'].status).toBe('Terminated');
       expect(jobRegistry.jobs['job-1'].output).toContain('1 video completed');
-      // Pending jobs are now also terminated on startup
-      expect(jobRegistry.jobs['job-2'].status).toBe('Terminated');
+      // Tributary: queued jobs stay queued and resume
+      expect(jobRegistry.jobs['job-2'].status).toBe('Pending');
       expect(jobRegistry.jobs['job-3'].status).toBe('Terminated');
       expect(jobRegistry.jobs['job-4'].status).toBe('Complete');
       expect(Job.update).toHaveBeenCalledWith(
@@ -206,68 +206,88 @@ describe('jobRecovery', () => {
 
     });
 
-    test('should terminate all Pending jobs on startup', async () => {
+    // Tributary: queued jobs resume, and the rest of an interrupted job is queued again
+    const url = (id) => `https://www.youtube.com/watch?v=${id}`;
 
-      JobVideoDownload.findAll.mockResolvedValue([]);
-      JobVideoDownload.destroy.mockResolvedValue(0);
-
+    test('keeps Pending jobs queued, their videos shown as queued again', async () => {
       jobRegistry = require('../jobRegistry');
       jobRecovery = require('../jobRecovery');
+      const videoActivity = require('../../download/videoActivity');
 
       jobRegistry.replaceAll({
-        'job-1': { status: 'In Progress', id: 'job-1', jobType: 'Channel Downloads' },
-        'job-2': { status: 'Pending', id: 'job-2', jobType: 'Manually Added Urls' },
-        'job-3': { status: 'Pending', id: 'job-3', jobType: 'Channel Downloads' },
-        'job-4': { status: 'Complete', id: 'job-4', jobType: 'Channel Downloads' }
+        'job-2': { status: 'Pending', id: 'job-2', jobType: 'Manually Added Urls', data: { urls: [url('aaaaaaaaaaa')] } },
+        'job-3': { status: 'Pending', id: 'job-3', jobType: 'Channel Downloads', data: {} },
       });
 
       await jobRecovery.terminateInProgressJobs();
 
-      // In Progress jobs should be terminated
-      expect(jobRegistry.jobs['job-1'].status).toBe('Terminated');
-      // Pending jobs should also be terminated
-      expect(jobRegistry.jobs['job-2'].status).toBe('Terminated');
-      expect(jobRegistry.jobs['job-2'].output).toBe('Job terminated during server restart');
-      expect(jobRegistry.jobs['job-3'].status).toBe('Terminated');
-      expect(jobRegistry.jobs['job-3'].output).toBe('Job terminated during server restart');
-      // Complete jobs should remain unchanged
-      expect(jobRegistry.jobs['job-4'].status).toBe('Complete');
-
-      // Verify DB updates were called for both Pending jobs
-      expect(Job.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 'Terminated',
-          output: 'Job terminated during server restart'
-        }),
-        expect.objectContaining({ where: { id: 'job-2' } })
-      );
-      expect(Job.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: 'Terminated',
-          output: 'Job terminated during server restart'
-        }),
-        expect.objectContaining({ where: { id: 'job-3' } })
-      );
+      expect(jobRegistry.jobs['job-2'].status).toBe('Pending');
+      expect(jobRegistry.jobs['job-3'].status).toBe('Pending');
+      expect(Job.update).not.toHaveBeenCalled();
+      expect(videoActivity.snapshot().videos.aaaaaaaaaaa).toEqual({ jobId: 'job-2', state: 'queued' });
     });
 
-    test('should handle DB update errors for Pending jobs gracefully', async () => {
-
-      JobVideoDownload.findAll.mockResolvedValue([]);
-      Job.update.mockRejectedValue(new Error('DB Update Error'));
-
+    test('queues the links an interrupted job had not finished again, first in line', async () => {
       jobRegistry = require('../jobRegistry');
       jobRecovery = require('../jobRecovery');
+      const jobPersistence = require('../jobPersistence');
+      jest.spyOn(jobPersistence, 'loadJobVideos').mockResolvedValue([{ youtubeId: 'aaaaaaaaaaa' }]);
 
       jobRegistry.replaceAll({
-        'job-1': { status: 'Pending', id: 'job-1', jobType: 'Channel Downloads' }
+        'job-0': { status: 'Pending', id: 'job-0', jobType: 'Manually Added Urls', data: { urls: [url('ccccccccccc')] } },
+        'job-1': {
+          status: 'In Progress', id: 'job-1', jobType: 'Manually Added Urls',
+          data: { urls: [url('aaaaaaaaaaa'), url('bbbbbbbbbbb'), 'https://kick.com/x/videos/k1'], overrideSettings: { resolution: '480' }, runId: 'run-1' },
+        },
       });
 
       await jobRecovery.terminateInProgressJobs();
 
-      // Job should still be terminated in memory
+      const [firstId, ...others] = Object.keys(jobRegistry.jobs);
+      expect(others).toEqual(['job-0', 'job-1']);
+      expect(jobRegistry.jobs[firstId]).toMatchObject({
+        status: 'Pending', jobType: 'Manually Added Urls',
+        data: { urls: [url('bbbbbbbbbbb'), 'https://kick.com/x/videos/k1'], overrideSettings: { resolution: '480' } },
+      });
+      expect(jobRegistry.jobs[firstId].data.runId).toBeUndefined();
       expect(jobRegistry.jobs['job-1'].status).toBe('Terminated');
-      // Error should be logged
-      expect(logger.error).toHaveBeenCalled();
+      expect(jobRegistry.jobs['job-1'].output).toMatch(/server restart; the rest was queued again$/);
+      expect(Job.create).toHaveBeenCalledWith(expect.objectContaining({ id: firstId, status: 'Pending' }));
+    });
+
+    test('an interrupted channel sweep runs again, unless one is already queued', async () => {
+      jobRegistry = require('../jobRegistry');
+      jobRecovery = require('../jobRecovery');
+
+      jobRegistry.replaceAll({
+        'job-1': { status: 'In Progress', id: 'job-1', jobType: 'Channel Downloads - Group 1/2', data: { runId: 'run-1' } },
+      });
+      await jobRecovery.terminateInProgressJobs();
+      expect(Object.values(jobRegistry.jobs).filter((job) => job.status === 'Pending'))
+        .toEqual([expect.objectContaining({ jobType: 'Channel Downloads' })]);
+
+      Job.create.mockClear();
+      jobRegistry.replaceAll({
+        'job-1': { status: 'In Progress', id: 'job-1', jobType: 'Channel Downloads', data: {} },
+        'job-2': { status: 'Pending', id: 'job-2', jobType: 'Channel Downloads', data: {} },
+      });
+      await jobRecovery.terminateInProgressJobs();
+      expect(Job.create).not.toHaveBeenCalled();
+    });
+
+    test('a download the Sonarr/Radarr bridge or the External API owns is left to their own retries', async () => {
+      jobRegistry = require('../jobRegistry');
+      jobRecovery = require('../jobRecovery');
+
+      jobRegistry.replaceAll({
+        'job-1': { status: 'In Progress', id: 'job-1', jobType: 'Manually Added Urls (Sonarr/Radarr grab)', data: { urls: [url('aaaaaaaaaaa')] } },
+        'job-2': { status: 'In Progress', id: 'job-2', jobType: 'Manually Added Urls (external request)', data: { urls: [url('bbbbbbbbbbb')] } },
+      });
+      await jobRecovery.terminateInProgressJobs();
+
+      expect(Job.create).not.toHaveBeenCalled();
+      // Their retries look for this wording
+      expect(jobRegistry.jobs['job-1'].output).toMatch(/server restart$/);
     });
   });
 
@@ -587,7 +607,7 @@ describe('jobRecovery', () => {
 
       expect(jobRegistry.jobs['job-1'].status).toBe('Terminated');
       expect(Job.update).toHaveBeenCalledWith(
-        { status: 'Terminated', output: 'Job terminated due to server restart' },
+        { status: 'Terminated', output: 'Job terminated due to server restart; the rest was queued again' },
         { where: { id: 'job-1' } }
       );
     });
