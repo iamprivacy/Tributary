@@ -11,6 +11,8 @@ Tributary started as a fork of [rumble-downloader](https://github.com/nullEFFORT
 - Queued downloads and conversions pick up where they left off after a restart. A download a restart cut off queues the videos it had not finished first in line.
 
 ### Fixed
+- Kick past broadcasts download again: yt-dlp's own Kick support is tried first, since Kick stopped listing some broadcasts where Tributary looked for them.
+- The download progress bar shows real progress for Rumble, Twitch, Kick, Odysee and BitChute videos, instead of only animating.
 - Tributary runs as root, with a warning in its log, when its account cannot write to its folders (seen on Synology), instead of stopping with "permission denied".
 - The database keeps its files in a Docker volume in every compose file, since a shared folder on Synology refuses MariaDB's account. It also starts with Youtarr's InnoDB options.
 - Messages name the site a channel, video or link is on, instead of saying YouTube for every platform.

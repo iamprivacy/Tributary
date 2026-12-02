@@ -7,7 +7,8 @@ import pytest
 import yt_dlp.extractor.kick as kick_extractors
 from yt_dlp import YoutubeDL
 from yt_dlp.extractor.common import plugin_ies_overrides
-from yt_dlp.extractor.kick import KickClipIE
+from yt_dlp.extractor.kick import KickClipIE, KickVODIE
+from yt_dlp.utils import ExtractorError
 
 PLUGIN = Path(__file__).resolve().parents[1] / 'ytdlp_plugins/tributary/yt_dlp_plugins/extractor/tributary_kick.py'
 UUID = 'f8c1bd14-b371-46a2-91a0-88f0065ccc6d'
@@ -46,7 +47,13 @@ def plugin():
 
 def extract(plugin, answers):
     ie = plugin.TributaryKickVODIE(YoutubeDL({'quiet': True}))
-    ie._download_json = lambda url, *args, **kwargs: answers[url]
+
+    def answer(url, *args, **kwargs):
+        if url not in answers:
+            # What Kick says to yt-dlp's own kick:vod when it refuses it
+            raise ExtractorError('HTTP Error 405: Method Not Allowed', expected=True)
+        return answers[url]
+    ie._download_json = answer
     ie._extract_m3u8_formats = lambda url, *args, **kwargs: [{'format_id': '360p', 'url': url, 'height': 360}]
     return ie, ie.extract(URL)
 
@@ -84,3 +91,12 @@ def test_clips_stay_with_yt_dlps_own_extractor(plugin):
     assert not plugin.TributaryKickVODIE.suitable(clip)
     assert KickClipIE.suitable(clip)
     assert plugin.TributaryKickVODIE.suitable(URL)
+
+
+def test_yt_dlps_own_kick_vod_is_used_when_kick_answers_it(plugin, monkeypatch):
+    own = {'id': UUID, 'title': 'own', 'channel_id': '668', 'formats': [],
+           'thumbnails': [{'url': 'https://images.kick.com/video_thumbnails/x/720.jpeg'}]}
+    monkeypatch.setattr(KickVODIE, '_real_extract', lambda self, url: own)
+    ie, info = extract(plugin, {})
+    assert (info['id'], info['title'], info['channel_id']) == (UUID, 'own', '668')
+    assert info['thumbnails'] == [{'url': 'https://images.kick.com/video_thumbnails/x/720.jpeg', 'ext': 'jpg'}]

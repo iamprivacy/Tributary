@@ -354,6 +354,20 @@ describe('DownloadProgressMonitor', () => {
         expect(monitor.determineState('[download] Destination: file.f140.m4a')).toBe('downloading_audio');
       });
 
+      it('should identify a single-file download with no format id in its name', () => {
+        expect(monitor.determineState('[download] Destination: /tmp/Chan - Title [v7gtkl6].mp4')).toBe('downloading_video');
+        expect(monitor.determineState('[download] Destination: /tmp/Chan - Song [v7gtkl6].m4a')).toBe('downloading_audio');
+        expect(monitor.determineState('[download] Destination: /tmp/Chan - Title [v7gtkl6].jpg')).toBeNull();
+      });
+
+      it('moves to downloading when a single-file download starts after metadata is written', () => {
+        monitor.processProgress('[info] Writing video metadata as JSON to: x.info.json', '[info] Writing video metadata as JSON to: x.info.json', {});
+        expect(monitor.currentState).toBe('processing_metadata');
+        const dest = '[download] Destination: /tmp/Chan - Title [v7gtkl6].mp4';
+        monitor.processProgress(dest, dest, {});
+        expect(monitor.currentState).toBe('downloading_video');
+      });
+
       it('should identify a webm video stream', () => {
         expect(monitor.determineState('[download] Destination: file.f315.webm')).toBe('downloading_video');
       });

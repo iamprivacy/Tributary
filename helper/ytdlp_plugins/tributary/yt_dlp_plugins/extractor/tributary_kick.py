@@ -7,6 +7,10 @@ same UUID, and Kick's newer web API (web.kick.com, the one its own player
 uses) gives the broadcast's HLS playlist under another id; the two are
 matched by start time. The extractor keeps kick:vod's key, so the video's
 id, file name and archive line (`kickvod <uuid>`) stay the same.
+
+yt-dlp's own kick:vod is tried first: newer yt-dlp versions reach Kick
+again, and Kick has since stopped listing some broadcasts in the channel's
+video list this fallback reads.
 """
 
 from yt_dlp.extractor.kick import KickVODIE
@@ -35,8 +39,21 @@ def recording_url(entry, web_videos, read_video):
         traverse_obj(read_video(match['id']), ('data', 'recording_url')))
 
 
+def jpg_thumbnails(thumbnails):
+    """Thumbnails named .jpg when Kick serves .jpeg: yt-dlp keeps the .jpeg name and Youtarr looks for <video>.jpg (same format)."""
+    return [{**t, **({'ext': 'jpg'} if determine_ext(t.get('url')) == 'jpeg' else {})} for t in thumbnails or [] if t.get('url')] or None
+
+
 class TributaryKickVODIE(KickVODIE, plugin_name='tributary'):
     def _real_extract(self, url):
+        try:
+            info = super()._real_extract(url)
+        except ExtractorError as err:
+            self.write_debug(f'kick:vod failed ({err}); trying the web API')
+            return self._extract_from_web_api(url)
+        return {**info, 'thumbnails': jpg_thumbnails(info.get('thumbnails'))}
+
+    def _extract_from_web_api(self, url):
         video_id = self._match_id(url)
         slug = self._search_regex(r'kick\.com/([\w-]+)/videos/', url, 'channel')
         entry = next((e for e in self._call_api(f'v2/channels/{slug}/videos', video_id) or []
@@ -67,8 +84,7 @@ class TributaryKickVODIE(KickVODIE, plugin_name='tributary'):
                 'age_limit': ('is_mature', {bool}, {lambda x: 18 if x else 0}),
                 'is_live': ('is_live', {bool}),
             }),
-            # yt-dlp keeps a .jpeg name and Youtarr looks for <video>.jpg (same format)
-            'thumbnails': [{'url': thumbnail, **({'ext': 'jpg'} if determine_ext(thumbnail) == 'jpeg' else {})}] if thumbnail else None,
+            'thumbnails': jpg_thumbnails([{'url': thumbnail}] if thumbnail else None),
             'channel_id': str_or_none(channel_id),
             **traverse_obj(channel, {
                 'channel': ('slug', {str}),

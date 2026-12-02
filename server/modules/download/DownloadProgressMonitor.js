@@ -348,6 +348,12 @@ class DownloadProgressMonitor {
         if (streamState) return streamState;
       }
       if (path.includes('poster') || path.includes('thumbnail')) return 'downloading_thumbnail';
+      // Tributary: a single-file format (Rumble, Twitch, Kick) has no .f<id> in its name
+      const extMatch = path.match(/\.(\w+)$/);
+      if (extMatch && !streamMatch) {
+        const singleState = this.streamStateFor('', extMatch[1]);
+        if (singleState) return singleState;
+      }
     }
 
     // Detect thumbnail and metadata operations
