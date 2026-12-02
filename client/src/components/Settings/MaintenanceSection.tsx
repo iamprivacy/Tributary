@@ -8,6 +8,7 @@ import { useRescanStatus } from '../../hooks/useRescanStatus';
 import { REMOVED_VIDEOS_ANCHOR } from '../../utils/videoRemoval';
 import RemovedVideosCard from './components/RemovedVideosCard';
 import RescanStatusLine from './components/RescanStatusLine';
+import PlatformHealthCards from './components/PlatformHealthCards';
 
 interface MaintenanceSectionProps {
   token: string | null;
@@ -34,9 +35,9 @@ export function MaintenanceSection({ token, config }: MaintenanceSectionProps) {
     <ConfigurationCard title="Rescan files on disk">
       <div className="flex flex-col gap-4">
         <Typography variant="body2" color="text.secondary">
-          Use this if you have moved or converted downloaded files outside of Youtarr - for
-          example, converting mp4 to mkv. The rescan walks your Youtarr downloads folder
-          and updates Youtarr&apos;s view of which files exist and where.
+          Use this if you have moved or converted downloaded files outside of Tributary - for
+          example, converting mp4 to mkv. The rescan walks your Tributary downloads folder
+          and updates Tributary&apos;s view of which files exist and where.
         </Typography>
 
         <ScheduleSummary scheduleKey="videoRescanFrequency" value={config.videoRescanFrequency} />
@@ -73,6 +74,9 @@ export function MaintenanceSection({ token, config }: MaintenanceSectionProps) {
         rescanHeldBack={lastRunHeldBack}
       />
     </section>
+
+    {/* Tributary: platform health and tool versions */}
+    <PlatformHealthCards token={token} />
     </div>
   );
 }

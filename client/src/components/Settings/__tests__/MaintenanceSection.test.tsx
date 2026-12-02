@@ -11,6 +11,8 @@ jest.mock('../../../hooks/useRescanStatus', () => ({
   useRescanStatus: jest.fn()
 }));
 
+jest.mock('../components/PlatformHealthCards', () => ({ __esModule: true, default: () => null }));
+
 jest.mock('../hooks/useRemovedVideos', () => ({
   useRemovedVideos: jest.fn()
 }));

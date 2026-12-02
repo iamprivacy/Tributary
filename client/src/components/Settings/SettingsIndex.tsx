@@ -16,10 +16,10 @@ export interface SettingsPage {
 }
 
 export const SETTINGS_GROUPS: Array<{ key: SettingsGroupKey; title: string; description: string; Icon: LucideIcon }> = [
-  { key: 'downloads', title: 'Downloads & library', description: 'What Youtarr downloads and where the files go.', Icon: Download },
+  { key: 'downloads', title: 'Downloads & library', description: 'What Tributary downloads and where the files go.', Icon: Download },
   { key: 'servers', title: 'Media servers', description: 'Connections for library refreshes, playlists and watch status.', Icon: Server },
   { key: 'automation', title: 'Automation & storage', description: 'Schedules, cleanup and disk space.', Icon: RefreshCw },
-  { key: 'integrations', title: 'Integrations', description: 'Other apps and services that work with Youtarr.', Icon: IntegrationsIcon },
+  { key: 'integrations', title: 'Integrations', description: 'Other apps and services that work with Tributary.', Icon: IntegrationsIcon },
   { key: 'system', title: 'System', description: 'Appearance, access and troubleshooting.', Icon: SettingsIcon },
 ];
 
@@ -37,19 +37,19 @@ export const SETTINGS_PAGES: SettingsPage[] = [
   { key: 'plex', title: 'Plex', group: 'servers', description: 'Plex integration and library configuration.' },
   { key: 'jellyfin', title: 'Jellyfin', group: 'servers', description: 'Jellyfin connection for library refreshes, native playlists and watch status.' },
   { key: 'emby', title: 'Emby', group: 'servers', description: 'Emby connection for library refreshes, native playlists and watch status.' },
-  { key: 'watch-status', title: 'Watch Status', group: 'servers', description: 'Sync watched state from your media servers into Youtarr.' },
+  { key: 'watch-status', title: 'Watch Status', group: 'servers', description: 'Sync watched state from your media servers into Tributary.' },
   { key: 'scheduling', title: 'Scheduling', group: 'automation', description: 'Choose when automatic downloads and maintenance tasks run.' },
   { key: 'autoremove', title: 'Auto Removal', group: 'automation', description: 'Automated cleanup and retention policies.' },
   { key: 'storage-limits', title: 'Storage Limits', group: 'automation', description: 'Pause downloads when storage is full or over a size limit.' },
-  { key: 'maintenance', title: 'Maintenance & Rescan', group: 'automation', description: 'Rescan files on disk and other maintenance actions.' },
-  { key: 'api-keys', title: 'API Keys & Bookmarklet', group: 'integrations', description: 'One-click "Send to Youtarr" bookmarklet, phone shortcuts, and keys for dashboards and external apps.' },
+  { key: 'maintenance', title: 'Maintenance & Rescan', group: 'automation', description: 'Rescan files on disk, platform health and tool versions.' },
+  { key: 'api-keys', title: 'API Keys & Bookmarklet', group: 'integrations', description: 'One-click "Send to Tributary" bookmarklet, phone shortcuts, and keys for dashboards and external apps.' },
   { key: 'notifications', title: 'Notifications', group: 'integrations', description: 'Toast notifications and alert behavior.' },
   { key: 'rss-feeds', title: 'RSS Feeds', group: 'integrations', description: 'A private RSS feed of your downloaded videos.' },
-  { key: 'sonarr-radarr', title: 'Sonarr / Radarr', group: 'integrations', description: 'Let Sonarr and Radarr search and grab YouTube videos through Youtarr.' },
+  { key: 'sonarr-radarr', title: 'Sonarr / Radarr', group: 'integrations', description: 'Let Sonarr and Radarr search and grab YouTube videos through Tributary.' },
   { key: 'appearance', title: 'Appearance', group: 'system', description: 'Theme, animations, and visual preferences.' },
   { key: 'logging', title: 'Logging', group: 'system', description: 'Log level and log files for troubleshooting.' },
   { key: 'security', title: 'Account Security', group: 'system', description: 'Authentication and password management.' },
-  { key: 'about', title: 'About', group: 'system', description: 'Version, project background, and ways to support Youtarr.' },
+  { key: 'about', title: 'About', group: 'system', description: 'Version, project background, and ways to support Tributary.' },
 ];
 
 const TWO_COLUMN_MIN_WIDTH = 720;
