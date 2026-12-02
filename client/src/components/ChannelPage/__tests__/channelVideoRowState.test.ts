@@ -24,6 +24,7 @@ describe('channelVideoRowState', () => {
     ['an ignored video', { ignored: true }, true],
     ['a video whose file is gone', { added: true, removed: true }, true],
     ['a video with its file', { added: true, removed: false }, false],
+    ['a deleted Rumble video', { added: true, removed: true, video_url: 'https://rumble.com/v7ab4m0-title.html' }, true],
     ['a video YouTube removed', { youtube_removed: true }, false],
     ['a live stream that has not ended', { live_status: 'is_live' }, false],
     ['a stream that has not started', { live_status: 'is_upcoming' }, false],

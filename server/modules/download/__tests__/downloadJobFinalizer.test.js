@@ -1396,6 +1396,14 @@ describe('downloadJobFinalizer', () => {
       expect(stderrHasOnlyBenignWarnings(stderr)).toBe(true);
     });
 
+    // Tributary: a Kick clip is a clean download; the same text from YouTube is still flagged
+    it('treats the Kick HLS subtitle-track warning as benign, and only on Kick', () => {
+      const text = 'Ignoring subtitle tracks found in the HLS manifest; if any subtitle tracks are missing, please report this issue';
+
+      expect(stderrHasOnlyBenignWarnings(`WARNING: [kick:clips] ${text}`)).toBe(true);
+      expect(stderrHasOnlyBenignWarnings(`WARNING: [youtube] abc: ${text}`)).toBe(false);
+    });
+
     it('still flags a failed subtitle download', () => {
       const stderr = [
         'WARNING: --paths is ignored since an absolute path is given in output template',

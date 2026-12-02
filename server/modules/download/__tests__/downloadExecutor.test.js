@@ -273,7 +273,7 @@ describe('DownloadExecutor', () => {
     it('should throw on timeout for unresponsive filesystem', async () => {
       jest.useFakeTimers();
 
-      // Simulate a hung NFS mount — writeFile never resolves
+      // Simulate a hung NFS mount: writeFile never resolves
       mockFsPromises.writeFile.mockReturnValue(new Promise(() => {}));
 
       const healthPromise = executor.checkOutputDirectoryHealth('/mock/output', 5000);
@@ -738,6 +738,17 @@ describe('DownloadExecutor', () => {
       });
     });
 
+    it('hands the chosen resolution to the post-processor only when the shrink option is on', async () => {
+      const capped = ['-f', 'best[height<=360][ext=mp4]/best[height<=360]/best', 'https://kick.com/xqc/clips/clip_1'];
+      for (const [on, expected] of [[true, '360'], [false, undefined]]) {
+        mockSpawn.mockClear();
+        configModule.getConfig.mockReturnValue({ enableStallDetection: false, shrinkLargeDownloads: on });
+        setTimeout(() => endProcess(0, null), 10);
+        await executor.doDownload(capped, mockJobId, mockJobType);
+        expect(mockSpawn.mock.calls[0][2].env.YOUTARR_HEIGHT_CAP).toBe(expected);
+      }
+    });
+
     it('should clean temp directory before starting', async () => {
       setTimeout(() => {
         endProcess(0, null);
@@ -981,7 +992,7 @@ describe('DownloadExecutor', () => {
       const enqueueAutoRetry = jest.fn().mockResolvedValue();
       const retryExecutor = new DownloadExecutor({ enqueueAutoRetry });
 
-      // Model a Youtarr installation that has cookies configured globally.
+      // Model a Tributary installation that has cookies configured globally.
       configModule.getCookiesPath.mockReturnValue('/cookies/file.txt');
 
       setTimeout(() => {
@@ -2610,7 +2621,7 @@ describe('DownloadExecutor', () => {
 
       await executor.doDownload(mockArgs, mockJobId, mockJobType);
 
-      // Should NOT remove from archive — the video was not explicitly failed,
+      // Should NOT remove from archive: the video was not explicitly failed,
       // only missing file size (e.g. NFS stat timeout). Removing would cause spurious re-downloads.
       expect(archiveModule.removeVideoFromArchive).not.toHaveBeenCalledWith('statfail1');
       expect(archiveModule.removeVideoFromArchive).not.toHaveBeenCalledWith('success1');
