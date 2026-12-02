@@ -13,7 +13,7 @@ for arg in "$@"; do
   fi
 done
 
-yt_banner "Youtarr Startup"
+yt_banner "Tributary Startup"
 
 if [ "$DEV_MODE" == "true" ]; then
   export YOUTARR_IMAGE=youtarr-dev:latest
@@ -28,14 +28,14 @@ if [ "$DEV_MODE" == "true" ]; then
     yt_success "Development image verified."
   fi
 elif [ "$USE_DEV_IMAGE" == "true" ]; then
-  export YOUTARR_IMAGE=dialmaster/youtarr:dev-latest
+  export YOUTARR_IMAGE=ghcr.io/iamprivacy/tributary:edge
   export LOG_LEVEL="${LOG_LEVEL:-info}"
   yt_warn "⚠️  Using bleeding-edge dev image. This contains unreleased features and may be unstable."
   yt_detail "Docker image : $YOUTARR_IMAGE"
   yt_detail "For stable releases, run without --dev flag."
 else
   # Use .env value if set, otherwise default to latest stable
-  export YOUTARR_IMAGE="${YOUTARR_IMAGE:-dialmaster/youtarr:latest}"
+  export YOUTARR_IMAGE="${YOUTARR_IMAGE:-ghcr.io/iamprivacy/tributary:latest}"
   export LOG_LEVEL="${LOG_LEVEL:-info}"
   yt_info "Running in production mode."
   yt_detail "Docker image : $YOUTARR_IMAGE"
@@ -50,7 +50,7 @@ source "$SCRIPT_DIR/_shared_start_tasks.sh" "$@"
 $COMPOSE_CMD $COMPOSE_FILES up -d
 
 yt_section "Environment"
-yt_info "Youtarr services are starting."
+yt_info "Tributary services are starting."
 yt_detail "Follow logs : $COMPOSE_CMD logs -f"
 yt_detail "Stop stack  : $COMPOSE_CMD down"
 

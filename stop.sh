@@ -11,7 +11,7 @@ get_compose_command() {
     fi
 }
 
-echo "Stopping Youtarr..."
+echo "Stopping Tributary..."
 
 # First, try to stop and remove the old single-container version if it exists
 # (Legacy for users who were running a single container before Docker Compose was introduced)
@@ -29,9 +29,9 @@ if [ -n "$COMPOSE_CMD" ]; then
 
     # Check if docker-compose containers are running
     if $COMPOSE_CMD ps --services 2>/dev/null | grep -q 'youtarr'; then
-        echo "Stopping Youtarr docker-compose containers..."
+        echo "Stopping Tributary docker-compose containers..."
         $COMPOSE_CMD down
-        echo "Youtarr has been stopped."
+        echo "Tributary has been stopped."
     else
         # Even if no services are listed, try to bring down any orphaned containers
         $COMPOSE_CMD down 2>/dev/null
@@ -39,7 +39,7 @@ if [ -n "$COMPOSE_CMD" ]; then
 else
     # Docker Compose is not available, but we already handled the single container above
     if ! docker ps -a --format '{{.Names}}' | grep -q '^youtarr$'; then
-        echo "Docker Compose not found and no Youtarr containers are running."
+        echo "Docker Compose not found and no Tributary containers are running."
     fi
 fi
 

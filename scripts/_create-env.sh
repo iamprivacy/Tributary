@@ -424,7 +424,7 @@ if [ "$AUTH_ENABLED" = true ]; then
     else
       yt_info "Authentication is enabled. Existing config.json will retain existing login credentials."
       yt_detail "If you wish to change credentials, you can do so via the web UI after logging in."
-      yt_detail "If you have forgotten your login credentials, stop Youtarr, remove 'passwordHash' and 'username' from config.json, then restart Youtarr to reset."
+      yt_detail "If you have forgotten your login credentials, stop Tributary, remove 'passwordHash' and 'username' from config.json, then restart Tributary to reset."
     fi
   fi
 fi

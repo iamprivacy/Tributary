@@ -19,7 +19,7 @@ print_usage() {
   cat <<EOF
 Usage: $(basename "$0") [--force] [--help]
 
-Migrates Youtarr's bundled MariaDB from the legacy bind mount
+Migrates Tributary's bundled MariaDB from the legacy bind mount
 (./database:/var/lib/mysql) to the safer named-volume override
 (docker-compose.arm.yml).
 
@@ -150,7 +150,7 @@ print_db_auth_failure_hint() {
   yt_detail "The bundled compose seeds MYSQL_ROOT_PASSWORD from DB_ROOT_PASSWORD on the very first DB"
   yt_detail "init only; subsequent edits to DB_ROOT_PASSWORD do not change an existing DB. The app connects with DB_USER"
   yt_detail "and DB_PASSWORD, so DB_PASSWORD in .env must match the password that was actually seeded."
-  yt_detail "Verify which password Youtarr currently uses to connect, set DB_PASSWORD in .env to that value,"
+  yt_detail "Verify which password Tributary currently uses to connect, set DB_PASSWORD in .env to that value,"
   yt_detail "then re-run this script."
 }
 
@@ -180,7 +180,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-yt_banner "Youtarr DB Migration: bind mount to named volume"
+yt_banner "Tributary DB Migration: bind mount to named volume"
 
 if [[ ! -f "$PROJECT_DIR/docker-compose.yml" || ! -f "$PROJECT_DIR/docker-compose.arm.yml" ]]; then
   yt_error "docker-compose.yml and docker-compose.arm.yml must both exist."
@@ -316,7 +316,7 @@ if [[ "$FORCE" != "true" ]]; then
   fi
 fi
 
-yt_section "Stopping Youtarr"
+yt_section "Stopping Tributary"
 if [[ -x "$PROJECT_DIR/stop.sh" ]]; then
   (cd "$PROJECT_DIR" && ./stop.sh) || yt_warn "stop.sh returned non-zero; continuing."
 else
@@ -576,14 +576,14 @@ yt_success "Pinned docker-compose.arm.yml named-volume override in .env."
 
 yt_section "Starting Full Stack"
 if (cd "$PROJECT_DIR" && $COMPOSE_CMD -f docker-compose.yml -f docker-compose.arm.yml up -d); then
-  yt_success "Youtarr is now running on the named-volume database."
+  yt_success "Tributary is now running on the named-volume database."
 else
-  yt_warn "Could not auto-start the full Youtarr stack."
+  yt_warn "Could not auto-start the full Tributary stack."
   yt_detail "Bring it up manually with: ./start.sh"
 fi
 
 yt_section "Migration Complete"
-yt_success "Youtarr is now using the named-volume database override."
+yt_success "Tributary is now using the named-volume database override."
 yt_detail ""
 yt_detail "Going forward, any of these will start the stack against the named volume:"
 yt_detail "  Recommended:           ./start.sh"

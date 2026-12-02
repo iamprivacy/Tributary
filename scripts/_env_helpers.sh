@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# Shared helpers for managing Youtarr's .env file and Docker Compose project state.
+# Shared helpers for managing Tributary's .env file and Docker Compose project state.
 # Pure functions only; safe to source from any script without triggering side effects.
 
 # Read a key from an env file without sourcing it. This intentionally supports
-# the simple KEY=value format used by Youtarr's .env files.
+# the simple KEY=value format used by Tributary's .env files.
 youtarr_get_env_file_value() {
   local env_file="$1"
   local key="$2"
@@ -54,7 +54,7 @@ youtarr_expected_db_volume_name() {
 
 # Returns 0 if THIS install's named MariaDB volume exists, 1 otherwise.
 # Scoped to the current Compose project; does not match volumes from other
-# Youtarr checkouts on the same host.
+# Tributary checkouts on the same host.
 youtarr_named_volume_exists() {
   local project_dir="$1"
   local volume_name
@@ -250,7 +250,7 @@ youtarr_pin_named_volume_in_env() {
   fi
 
   {
-    printf '# Use named-volume database storage (managed by Youtarr)\n'
+    printf '# Use named-volume database storage (managed by Tributary)\n'
     printf 'COMPOSE_PATH_SEPARATOR=:\n'
     printf 'COMPOSE_FILE=%s\n' "$compose_file_value"
   } >> "$tmp_file"

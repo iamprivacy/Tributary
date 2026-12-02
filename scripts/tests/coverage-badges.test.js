@@ -6,7 +6,7 @@ const path = require('node:path');
 const { badgeUrl, readLinePct, updateReadme } = require('../coverage-badges');
 
 const README = [
-  '# Youtarr',
+  '# Tributary',
   '',
   '![Backend Coverage](https://img.shields.io/badge/Backend_Coverage-92%25-brightgreen)',
   '![Frontend Coverage](https://img.shields.io/badge/Frontend_Coverage-93%25-brightgreen)',

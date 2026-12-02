@@ -94,12 +94,12 @@ print_initial_setup_guidance() {
   else
     yt_info "Retrieve the token with:"
     yt_detail "$COMPOSE_CMD $COMPOSE_FILES logs youtarr | grep -A5 'initial setup required'"
-    yt_detail "Or read config/setup-token in your Youtarr data volume."
+    yt_detail "Or read config/setup-token in your Tributary data volume."
   fi
 
   yt_info "Open the setup page in any browser and paste the token:"
   yt_detail "http://localhost:${host_port}/setup     (or http://<your-LAN-IP>:${host_port}/setup)"
-  yt_detail "The token is also written to config/setup-token in your Youtarr data volume."
+  yt_detail "The token is also written to config/setup-token in your Tributary data volume."
   yt_warn "Only use plain HTTP setup on localhost, your trusted LAN, VPN, or SSH tunnel."
 }
 
@@ -168,7 +168,7 @@ print_setup_guidance_if_needed() {
   done
 
   yt_section "Startup Next Steps"
-  yt_info "Youtarr is still starting or the setup-status endpoint is not reachable yet."
+  yt_info "Tributary is still starting or the setup-status endpoint is not reachable yet."
   yt_info "Open http://localhost:${host_port} after the container finishes starting."
   yt_detail "If this is a first-time install, the setup page will ask for the one-time token."
   if setup_token=$(read_initial_setup_token "$logs"); then
@@ -189,9 +189,9 @@ Usage: $START_SCRIPT_NAME [--no-auth] [--debug] [--headless-auth] [--pull-latest
   --debug            Set container log level to debug
   --headless-auth    Prompt for auth credentials to write into .env for headless setups
                      This will disable web UI credential management (credentials set here persist)
-                     To update credentials later, edit .env directly and restart Youtarr
+                     To update credentials later, edit .env directly and restart Tributary
   --pull-latest      Pull latest git commits and Docker images before starting
-  --dev              Use the bleeding-edge dev image (dialmaster/youtarr:dev-latest)
+  --dev              Use the bleeding-edge dev image (ghcr.io/iamprivacy/tributary:edge)
                      Warning: Dev builds contain unreleased features and may be unstable
   --arm              Force ARM compose file selection (useful for Apple Silicon / Raspberry Pi)
   --external-db      Use external database compose file (docker-compose.external-db.yml)
@@ -313,7 +313,7 @@ fi
 if [ "$NO_AUTH" = true ]; then
   export AUTH_ENABLED=false
   yt_warn "Authentication disabled via --no-auth flag."
-  yt_detail "Do not expose Youtarr directly to the internet without your own auth proxy."
+  yt_detail "Do not expose Tributary directly to the internet without your own auth proxy."
   yt_detail "This override does not persist; set AUTH_ENABLED=false in .env to make it permanent."
 fi
 
@@ -340,7 +340,7 @@ if [ "$PULL_LATEST" = true ]; then
 else
   yt_section "Updates"
   yt_warn "Starting with current version (no updates pulled)."
-  yt_info "To update Youtarr to the latest version, use:"
+  yt_info "To update Tributary to the latest version, use:"
   yt_detail "$START_SCRIPT_NAME --pull-latest"
   yt_detail "This pulls the latest code and Docker images before starting."
 fi
@@ -381,7 +381,7 @@ if [[ -f ./database/ibdata1 || -d ./database/mysql ]]; then
 fi
 
 # Detect a pre-existing MariaDB named volume for THIS install only. We scope by
-# Compose project name so a sibling Youtarr checkout's volume on the same host
+# Compose project name so a sibling Tributary checkout's volume on the same host
 # does not falsely trigger named-volume mode here.
 NAMED_VOLUME_EXISTS=false
 if youtarr_named_volume_exists "$(pwd)"; then
@@ -392,7 +392,7 @@ prepare_named_volume_compose_selection() {
   if [[ -n "${COMPOSE_FILE:-}" ]] && [[ "$COMPOSE_FILE" != *"docker-compose.arm.yml"* ]]; then
     yt_error "COMPOSE_FILE is set in your shell environment but does not include docker-compose.arm.yml."
     yt_detail "This run needs named-volume database storage, but shell COMPOSE_FILE overrides .env."
-    yt_detail "Unset COMPOSE_FILE or include docker-compose.arm.yml before starting Youtarr."
+    yt_detail "Unset COMPOSE_FILE or include docker-compose.arm.yml before starting Tributary."
     exit 1
   fi
 

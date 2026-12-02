@@ -1,6 +1,6 @@
 """Generate server/modules/download/ytdlpOptionSpecs.js from yt-dlp's parser.
 
-Run inside the Youtarr container so the specs match the yt-dlp it runs:
+Run inside the Tributary container so the specs match the yt-dlp it runs:
 
   docker exec -i youtarr-dev python3 - /opt/yt-dlp/yt-dlp \
     < scripts/generate-ytdlp-option-specs.py \

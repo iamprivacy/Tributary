@@ -83,8 +83,8 @@ class Console:
     @classmethod
     def paused(cls, error):
         stream = sys.stderr
-        subject = 'Youtarr is still running' if error.application else 'a container has write access to your data'
-        print('\n' + cls.paint(error.operation.capitalize() + ' paused — ' + subject, '1;33', stream),
+        subject = 'Tributary is still running' if error.application else 'a container has write access to your data'
+        print('\n' + cls.paint(error.operation.capitalize() + ' paused: ' + subject, '1;33', stream),
               file=stream, flush=True)
         name = shlex.quote(error.container)
         if not error.application:
@@ -151,7 +151,7 @@ class Console:
 class ScriptArgumentParser(argparse.ArgumentParser):
     def error(self, message):
         if message in ('the following arguments are required: archive', 'the following arguments are required: BACKUP_FILE'):
-            Console.banner('Youtarr Restore', stream=sys.stderr)
+            Console.banner('Tributary Restore', stream=sys.stderr)
             print('\n' + Console.paint('Choose a backup archive to restore:', '1;33', sys.stderr), file=sys.stderr)
             Console.prose('\n  ./scripts/restore.sh /path/to/backup.tar.gz\n\nSee all options:\n'
                           '  ./scripts/restore.sh --help\n', stream=sys.stderr)
@@ -795,7 +795,7 @@ class Operation:
                 command_name = shlex.quote(name)
                 instructions = (
                     'Application/writer container is running: ' + json.dumps(name) + '.\n' +
-                    ('Youtarr must remain stopped so the database and local files do not change during backup.'
+                    ('Tributary must remain stopped so the database and local files do not change during backup.'
                      if self.args.operation == 'backup' else
                      'Writers must remain stopped throughout database and local-file recovery.') +
                     '\nStop this container with:\n  docker stop ' + command_name +
@@ -1083,7 +1083,7 @@ class Operation:
         for _, destination in replacements:
             Console.field('Local path', destination)
         Console.info('The destination .env will be preserved.')
-        Console.warn('Existing data will be replaced. Keep Youtarr stopped until restore and any recovery steps are complete.')
+        Console.warn('Existing data will be replaced. Keep Tributary stopped until restore and any recovery steps are complete.')
         if not self.args.force:
             if input(Console.paint("\nType RESTORE to confirm, or press Enter to cancel: ", '1;33')) != 'RESTORE':
                 raise RestoreCancelled('Restore cancelled. Existing data was not replaced.')
@@ -1155,7 +1155,7 @@ class Operation:
                                             stdout=errors, stderr=errors, check=False)
                 require(result.returncode == 0, 'Could not finish restoring the database.\n'
                         'Database replacement has started and the database may be incomplete. '
-                        'Local files have not been replaced. Keep Youtarr stopped. '
+                        'Local files have not been replaced. Keep Tributary stopped. '
                         'Follow "If restore fails" in docs/BACKUP_RESTORE.md using the recovery folder below.')
                 Console.info('Validating the restored database...')
                 actual = self.inventory()
@@ -1163,7 +1163,7 @@ class Operation:
                     require(comparable_inventory(actual, self.lower_case_table_names) ==
                             comparable_inventory(manifest['database']['inventory'], self.lower_case_table_names), 'The restored database does not match the backup.\n'
                             'The database has already been replaced; local files have not been replaced. '
-                            'Keep Youtarr stopped. Previous data, when present, was saved in the recovery folder below. '
+                            'Keep Tributary stopped. Previous data, when present, was saved in the recovery folder below. '
                             'Follow "If restore fails" in docs/BACKUP_RESTORE.md.')
                 journal['state'] = 'database imported and validated'
                 write_json(self.recovery / 'recovery.json', journal)
@@ -1297,8 +1297,8 @@ class Operation:
 
 
 def parser():
-    result = ScriptArgumentParser(prog='Youtarr backup / restore',
-                                  description='Back up or restore Youtarr. Video files are excluded.')
+    result = ScriptArgumentParser(prog='Tributary backup / restore',
+                                  description='Back up or restore Tributary. Video files are excluded.')
     sub = result.add_subparsers(dest='operation', required=True)
     for name in ('backup', 'restore'):
         command = sub.add_parser(
@@ -1352,7 +1352,7 @@ def main():
         raise OperationError('Interrupted; keep the app stopped and inspect retained recovery data.')
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, interrupted)
-    Console.banner('Youtarr ' + args.operation.capitalize())
+    Console.banner('Tributary ' + args.operation.capitalize())
     operation = Operation(args)
     success = False
     try:
@@ -1370,7 +1370,7 @@ def main():
     Console.section(args.operation.capitalize() + ' complete')
     Console.success(message)
     if args.operation == 'restore':
-        Console.prose('Before starting Youtarr, check that its version is appropriate for this backup. '
+        Console.prose('Before starting Tributary, check that its version is appropriate for this backup. '
                       'See "Returning to an earlier version" in docs/BACKUP_RESTORE.md if you are undoing an update.')
     Console.warn('Video files are excluded; back up/restore the output directory separately.')
 

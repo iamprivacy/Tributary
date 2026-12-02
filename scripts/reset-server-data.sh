@@ -7,7 +7,7 @@ cat <<'WARN'
 # ⚠️  DANGER ZONE: THIS WILL ERASE LOCAL YOUTARR SERVER DATA PERMANENTLY #
 ##########################################################################
 
-This script will permanently remove all Youtarr server state, including:
+This script will permanently remove all Tributary server state, including:
   • MariaDB data (bind mount ./database/ AND Docker named volumes)
   • Download archive list (config/complete.list)
   • Job metadata caches (jobs/info/*)
@@ -17,7 +17,7 @@ Docker named volumes removed if present:
   - youtarr_youtarr-db-data-dev  (used by docker-compose.dev.yml)
   - youtarr_youtarr-db-data      (used by docker-compose.arm.yml)
 
-Works whether Youtarr is running or stopped. Any running Youtarr
+Works whether Tributary is running or stopped. Any running Tributary
 containers will be force-stopped so their volumes can be removed.
 
 Actual media files in your Plex/YouTube output directory are NOT touched.
@@ -34,9 +34,9 @@ if [[ "${confirmation}" != "RESET" ]]; then
   exit 1
 fi
 
-echo "Resetting Youtarr server data..."
+echo "Resetting Tributary server data..."
 
-# Known Youtarr container and volume names across compose flows
+# Known Tributary container and volume names across compose flows
 # (production, dev, and ARM). We operate on names directly instead of via
 # `docker compose down` so the script works even when required env vars
 # (e.g. YOUTUBE_OUTPUT_DIR) or compose files are missing.
@@ -45,7 +45,7 @@ YOUTARR_VOLUMES=(youtarr_youtarr-db-data-dev youtarr_youtarr-db-data)
 
 if command -v docker &>/dev/null && docker info &>/dev/null; then
   # Named volumes can't be removed while a container is using them, so
-  # force-remove any known Youtarr containers first. `docker rm -f` works
+  # force-remove any known Tributary containers first. `docker rm -f` works
   # on both running and stopped containers.
   for container in "${YOUTARR_CONTAINERS[@]}"; do
     if docker ps -a --format '{{.Names}}' | grep -qx "$container"; then

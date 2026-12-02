@@ -4,7 +4,7 @@
 # And ensure that the DB is reachable from your host machine
 
 # This is for use with the scripts/start-dev-external-db.sh and start-with-external-db.sh scripts
-# which start Youtarr with an external DB rather than the internal one
+# which start Tributary with an external DB rather than the internal one
 # This is not really needed for most users, but is useful for testing and development
 
 # WINDOWS WSL2 USERS:
