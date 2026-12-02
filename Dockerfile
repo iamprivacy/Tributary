@@ -31,14 +31,23 @@ RUN pip install --no-cache-dir --target=/opt/apprise apprise
 # self-updated yt-dlp still loads it.
 RUN pip install --no-cache-dir --target=/opt/curl_cffi "curl-cffi>=0.10,<0.16"
 
+# Tributary: the platform helper needs yt-dlp as a Python package and curl_cffi 0.16;
+# kept apart from the YouTube yt-dlp binary's PYTHONPATH so YouTube is unchanged.
+FROM python:3.11-slim AS helperdeps
+COPY helper/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --target=/opt/helper-py -r /tmp/requirements.txt
+
 # ---- Release ----
 FROM node:22-bookworm-slim AS release
 WORKDIR /app
 
 # Lets tools like Renovate resolve the source repo (and CHANGELOG) for this image
-LABEL org.opencontainers.image.source="https://github.com/DialmasterOrg/Youtarr"
+# Tributary: the image is published from Tributary's repository
+LABEL org.opencontainers.image.source="https://github.com/iamprivacy/tributary"
 
-# Install runtime dependencies
+# Install runtime dependencies. Tributary: on x86, the VA-API drivers for
+# hardware encoding on Intel graphics (Quick Sync): intel-media for Broadwell
+# and newer chips, i965 for older ones, both from Debian main
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     atomicparsley \
@@ -46,6 +55,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     unzip \
     python3 \
     ca-certificates \
+    && if [ "$(dpkg --print-architecture)" = "amd64" ]; then \
+        apt-get install -y --no-install-recommends intel-media-va-driver i965-va-driver; \
+    fi \
     && rm -rf /var/lib/apt/lists/*
 
 # Download the latest yt-dlp release to a dedicated writable directory
@@ -62,6 +74,9 @@ RUN curl -fsSL https://deno.land/install.sh | sh
 # Copy Apprise and curl_cffi from the Python deps stage
 COPY --from=apprise /opt/apprise /opt/apprise
 COPY --from=apprise /opt/curl_cffi /opt/curl_cffi
+# Tributary: platform helper and its own Python packages (see runHelper)
+COPY --from=helperdeps /opt/helper-py /opt/helper-py
+ENV TRIBUTARY_HELPER_PYTHONPATH="/opt/helper-py"
 ENV PYTHONPATH="/opt/apprise:/opt/curl_cffi"
 
 # Create apprise wrapper (the pip-installed script has wrong shebang for this image)
@@ -75,7 +90,10 @@ COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=build /app/server ./server
 COPY --from=build /app/client/build ./client/build
 COPY --from=build /app/migrations ./migrations
+COPY helper/ ./helper/
 COPY --from=build /app/package.json ./package.json
+# Tributary: the Changelog page serves this file
+COPY CHANGELOG.md ./CHANGELOG.md
 
 # Copy config.example.json to server directory (guaranteed to exist and accessible)
 COPY config/config.example.json /app/server/config.example.json
@@ -83,6 +101,12 @@ COPY config/config.example.json /app/server/config.example.json
 # Copy the new simplified entrypoint script
 COPY scripts/docker-entrypoint-simple.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# Tributary: a first step that switches to the videos folder's owner, then
+# hands over to the script above (docker-entrypoint-simple.sh is its name there)
+COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint-tributary.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint-tributary.sh && \
+    ln -s docker-entrypoint.sh /usr/local/bin/docker-entrypoint-simple.sh
 
 # Expose port for the application
 EXPOSE 3011
@@ -92,4 +116,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD curl --fail --silent --show-error --output /dev/null http://localhost:3011/api/health || exit 1
 
 # Use the entrypoint script
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+# Tributary: start with the user switch
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint-tributary.sh"]
