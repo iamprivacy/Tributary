@@ -238,7 +238,8 @@ describe('ChannelDownloadGrouper', () => {
           'max_duration',
           'title_filter_regex',
           'audio_format',
-          'skip_video_folder'
+          'skip_video_folder',
+          'platform'
         ]
       });
       expect(result).toEqual(mockChannels);

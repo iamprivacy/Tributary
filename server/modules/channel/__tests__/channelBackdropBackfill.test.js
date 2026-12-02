@@ -159,6 +159,14 @@ describe('channelBackdropBackfill', () => {
       expect(Channel.findAll).toHaveBeenCalledTimes(1);
     });
 
+    test('never asks YouTube about another platform\'s channel (Tributary)', async () => {
+      Channel.findAll.mockResolvedValue([{ channel_id: 'rumble-Some', platform: 'rumble', url: 'https://rumble.com/c/Some' }]);
+
+      await channelBackdropBackfill.runSweep();
+
+      expect(channelMetadataFetcher.fetchChannelMetadata).not.toHaveBeenCalled();
+    });
+
     test('skips channels without a channel_id', async () => {
       Channel.findAll.mockResolvedValue([{ channel_id: null, url: 'https://www.youtube.com/@x' }]);
 

@@ -18,6 +18,8 @@ const { AUDIO_EXTENSIONS, MEDIA_EXTENSIONS, ARR_STAGING_DIR_NAME } = require('./
 const { probeVideoDimensions } = require('./resolutionTier');
 const createLimiter = require('./subscriptionImport/concurrencyLimiter');
 const { isRescanCandidate, resolveRescanUpdate } = require('./rescanRowUpdate');
+// Tributary: live recordings without a saved file (see live/liveRecorder)
+const UNFINISHED_LIVE_STATES = ['recording', 'saving', 'failed'];
 const { unchangedSinceRead, GUARDED_COLUMNS } = require('./videoRowGuard');
 const youtubeExistenceCheck = require('./youtubeExistenceCheck');
 const {
@@ -26,6 +28,7 @@ const {
 const { loadMissingGate } = require('./rescanMissingGate');
 const storageGuard = require('./storageGuard');
 const { REMOVAL_STATES, stateWhere, notStateWhere } = require('./videoRemovalState');
+const creatorsModule = require('./creators/creatorsModule'); // Tributary: creators
 
 const { EXISTENCE } = youtubeExistenceCheck;
 
@@ -73,6 +76,7 @@ class VideosModule {
       watchedFilter = 'off',
       maxRating = null,
       youtubeId = null,
+      creatorId = null,
     } = options;
 
     try {
@@ -94,6 +98,11 @@ class VideosModule {
         where.youTubeChannelName = channelFilter;
       }
 
+      // Tributary: creator filter; 0 (a name no creator has) gives IN () and matches nothing
+      if (/^\d+$/.test(String(creatorId ?? ''))) {
+        where.channel_id = { [Sequelize.Op.in]: await creatorsModule.channelIdsOf(Number(creatorId)) };
+      }
+
       if (youtubeId) {
         where.youtubeId = youtubeId;
       }
@@ -113,7 +122,7 @@ class VideosModule {
         where.protected = false;
       }
 
-      // Missing (file not found) and deleted (removed by Youtarr, or before
+      // Missing (file not found) and deleted (removed by Tributary, or before
       // the reason was recorded) are both `removed` rows; see videoRemovalState.
       const stateFilter = (mode, state) => {
         if (mode !== 'only' && mode !== 'exclude') return null;
@@ -242,7 +251,8 @@ class VideosModule {
           return null;
         }
 
-        if (video.youtubeId) {
+        // Tributary: YouTube is asked about YouTube videos only (others keep their video_url)
+        if (video.youtubeId && !video.video_url) {
           const existence = await youtubeExistenceCheck.check(video.youtubeId);
           if (existence === EXISTENCE.UNKNOWN) {
             return null;
@@ -828,7 +838,7 @@ class VideosModule {
         // Fetch a chunk of videos. Every guarded column is read so the write
         // can require the row to be unchanged since this read.
         const videos = await Video.findAll({
-          attributes: ['id', 'youtubeId', 'removed', ...GUARDED_COLUMNS],
+          attributes: ['id', 'youtubeId', 'removed', 'live_state', ...GUARDED_COLUMNS], // Tributary: live_state
           limit: VIDEO_CHUNK_SIZE,
           offset: offset,
           raw: true
@@ -870,6 +880,8 @@ class VideosModule {
           // fresh stat at write time (see rescanRowUpdate).
           const candidates = [];
           for (const video of slice) {
+            // Tributary: a live recording has no file until it is saved; never mark it missing
+            if (UNFINISHED_LIVE_STATES.includes(video.live_state)) continue;
             const fileInfo = fileMap.get(video.youtubeId);
             const probedResolution = probeResults.get(video.youtubeId) ?? null;
             if (isRescanCandidate(video, fileInfo, probedResolution)) {

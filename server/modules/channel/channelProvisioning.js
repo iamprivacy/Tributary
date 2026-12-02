@@ -9,6 +9,10 @@ const channelThumbnails = require('./channelThumbnails');
 const tabManager = require('./tabManager');
 const tabVideoCounts = require('./tabVideoCounts');
 const { toYoutubeUrl } = require('../youtubeUrlParser');
+// Tributary: channels on other platforms
+const platforms = require('../platforms');
+const { addPlatformChannel } = require('../platforms/channelAdd');
+const { chooseFolderName } = require('../platforms/folderNames');
 
 // What YouTube uses in channel ids and handles. The id is later built into
 // file paths and URLs, so nothing else is stored.
@@ -129,6 +133,17 @@ class ChannelProvisioning {
       return { ...channelMappers.mapChannelToResponse(foundChannel), existing: true };
     }
 
+    // Tributary: another platform's channel is read by the helper, not yt-dlp
+    const platform = platforms.platformForUrl(requestedUrl);
+    if (platform === platforms.GENERIC) {
+      const error = new Error('Channels can be followed on YouTube, Rumble, Twitch, Kick, Odysee and BitChute. From other sites, download single videos.');
+      error.code = 'INVALID_CHANNEL_URL';
+      throw error;
+    }
+    if (platform) {
+      return addPlatformChannel(this, requestedUrl, platform, enableChannel, initialSettings, emitMessage);
+    }
+
     // yt-dlp fetches whatever URL it is given, so only YouTube reaches it, and
     // in the parsed form: yt-dlp reads some raw URLs as another host.
     const channelUrl = toYoutubeUrl(requestedUrl);
@@ -178,7 +193,8 @@ class ChannelProvisioning {
 
     // Use the sanitized folder name from the metadata (already fetched in the same yt-dlp call)
     // Fall back to uploader if folder_name wasn't available
-    const folderName = channelData.folder_name || channelData.uploader;
+    // Tributary: " (YouTube)" only when another platform's channel already has the name
+    const folderName = await chooseFolderName(channelData.folder_name || channelData.uploader, 'youtube', properChannelId);
 
     // First, upsert the channel so it exists in the database
     // We'll update auto_download_enabled_tabs after detecting available tabs

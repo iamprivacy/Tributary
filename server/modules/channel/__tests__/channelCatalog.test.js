@@ -89,6 +89,8 @@ describe('channelCatalog', () => {
           terminated_at: null,
           auto_removal_protected: false,
           auto_removal_keep_recent_count: null,
+          platform: 'youtube',
+          creator_id: null,
         },
         {
           url: 'https://youtube.com/@channel2',
@@ -105,6 +107,8 @@ describe('channelCatalog', () => {
           terminated_at: null,
           auto_removal_protected: false,
           auto_removal_keep_recent_count: null,
+          platform: 'youtube',
+          creator_id: null,
         }
       ]);
     });
@@ -194,6 +198,8 @@ describe('channelCatalog', () => {
             terminated_at: null,
             auto_removal_protected: false,
             auto_removal_keep_recent_count: null,
+            platform: 'youtube',
+            creator_id: null,
           }
         ],
         total: 25,
@@ -233,6 +239,23 @@ describe('channelCatalog', () => {
           sub_folder: '_Kids'
         })
       }));
+    });
+
+    // Tributary: creator filter
+    test('applies a creator filter, 0 included', async () => {
+      await channelCatalog.getChannelsPaginated({ creatorId: '3' });
+      expect(Channel.findAndCountAll.mock.calls[0][0].where).toEqual({ enabled: true, creator_id: 3 });
+
+      await channelCatalog.getChannelsPaginated({ creatorId: '0' });
+      expect(Channel.findAndCountAll.mock.calls[1][0].where).toEqual({ enabled: true, creator_id: 0 });
+    });
+
+    test('ignores an absent, blank or non-numeric creator filter', async () => {
+      for (const creatorId of [undefined, null, '', 'abc', '3abc', '-1']) {
+        Channel.findAndCountAll.mockClear();
+        await channelCatalog.getChannelsPaginated({ creatorId });
+        expect(Channel.findAndCountAll.mock.calls[0][0].where).toEqual({ enabled: true });
+      }
     });
 
     test('adds tab download stats to each channel', async () => {

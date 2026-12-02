@@ -131,6 +131,41 @@ Video.init(
       defaultValue: null,
       comment: 'Actual downloaded pixel dimensions, e.g. "1920x1080"; "0x0" = probe failed',
     },
+    // Tributary: the video's real link (other platforms; YouTube leaves it empty)
+    video_url: {
+      type: DataTypes.STRING(512),
+      allowNull: true,
+      defaultValue: null,
+    },
+    // Tributary: the Plex TV show episode (S2026E100501), kept on re-download
+    plex_episode: {
+      type: DataTypes.STRING(16),
+      allowNull: true,
+      defaultValue: null,
+    },
+    // Tributary: a recorded live stream has origin 'live' (null = downloaded),
+    // its stream id, its VOD id once known and live_state recording, saving,
+    // completed or failed
+    origin: {
+      type: DataTypes.STRING(16),
+      allowNull: true,
+      defaultValue: null,
+    },
+    stream_id: {
+      type: DataTypes.STRING(64),
+      allowNull: true,
+      defaultValue: null,
+    },
+    vod_id: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+      defaultValue: null,
+    },
+    live_state: {
+      type: DataTypes.STRING(16),
+      allowNull: true,
+      defaultValue: null,
+    },
   },
   {
     sequelize,

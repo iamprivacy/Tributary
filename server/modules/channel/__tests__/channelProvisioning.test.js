@@ -59,6 +59,7 @@ describe('channelProvisioning', () => {
 
     Channel = require('../../../models/channel');
     Channel.findOne.mockResolvedValue(null);
+    Channel.findAll.mockResolvedValue([]); // Tributary: no other channel holds the folder name
 
     youtubeApi = require('../../youtubeApi');
     youtubeApi.isAvailable.mockReturnValue(false);
@@ -613,6 +614,88 @@ describe('channelProvisioning', () => {
 
       await expect(channelProvisioning.getChannelInfo(url, false))
         .rejects.toMatchObject({ code: 'INVALID_CHANNEL_URL' });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    // Tributary: other sites give single videos; their channels are not followed
+    test('refuses a channel on another site without asking the helper or yt-dlp', async () => {
+      const channelIdentity = require('../channelIdentity');
+      const channelMetadataFetcher = require('../channelMetadataFetcher');
+      const url = 'https://vimeo.com/someone';
+      jest.spyOn(channelIdentity, 'findChannelByUrlOrId').mockResolvedValue({ foundChannel: null, channelUrl: url });
+      const fetchSpy = jest.spyOn(channelMetadataFetcher, 'fetchChannelMetadata');
+
+      await expect(channelProvisioning.getChannelInfo(url, false))
+        .rejects.toMatchObject({ code: 'INVALID_CHANNEL_URL', message: expect.stringContaining('single videos') });
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(childProcess.execFile).not.toHaveBeenCalled();
+    });
+
+    // Tributary: YouTube's add path and answer stay Youtarr's
+    test('a YouTube link never reaches the platform helper and answers as before', async () => {
+      arrangeNewChannel();
+
+      const info = await channelProvisioning.getChannelInfo(NEW_CHANNEL_URL, false, true);
+
+      expect(childProcess.execFile).not.toHaveBeenCalled();
+      expect(info).toStrictEqual({
+        id: 'UC999',
+        uploader: 'New Channel',
+        uploader_id: 'UC999',
+        title: 'New Channel',
+        description: 'desc',
+        url: NEW_CHANNEL_URL,
+        enabled: true,
+        auto_download_enabled_tabs: 'video',
+        available_tabs: 'videos',
+        sub_folder: '##USE_GLOBAL_DEFAULT##',
+        video_quality: null,
+      });
+      const created = Channel.create.mock.calls[0][0];
+      expect(created).not.toHaveProperty('platform');
+      expect(created).not.toHaveProperty('platform_channel_id');
+      expect(created.folder_name).toBe('New Channel');
+    });
+
+    // Tributary: folder name clash with another platform's channel
+    test('a YouTube channel sharing its name only with YouTube channels keeps the plain folder', async () => {
+      arrangeNewChannel();
+      Channel.findAll.mockResolvedValue([
+        { channel_id: 'UC111', folder_name: 'New Channel', uploader: 'New Channel', platform: 'youtube', creator_id: null },
+      ]);
+
+      await channelProvisioning.getChannelInfo(NEW_CHANNEL_URL, false, true);
+
+      expect(Channel.create.mock.calls[0][0].folder_name).toBe('New Channel');
+    });
+
+    test('a YouTube channel added after another platform\'s channel of the same name gets " (YouTube)"', async () => {
+      arrangeNewChannel();
+      Channel.findAll.mockResolvedValue([
+        { channel_id: 'kick-1', folder_name: 'new channel', uploader: 'new channel', platform: 'kick', creator_id: null },
+      ]);
+
+      await channelProvisioning.getChannelInfo(NEW_CHANNEL_URL, false, true);
+
+      expect(Channel.create.mock.calls[0][0].folder_name).toBe('New Channel (YouTube)');
+    });
+
+    // Tributary
+    test('another platform link is read by the helper, never by yt-dlp', async () => {
+      const channelIdentity = require('../channelIdentity');
+      const channelMetadataFetcher = require('../channelMetadataFetcher');
+      const url = 'https://rumble.com/c/SomeChannel';
+      jest.spyOn(channelIdentity, 'findChannelByUrlOrId').mockResolvedValue({ foundChannel: null, channelUrl: url });
+      const fetchSpy = jest.spyOn(channelMetadataFetcher, 'fetchChannelMetadata');
+      childProcess.execFile.mockImplementation((cmd, args, options, callback) => {
+        setImmediate(() => callback(new Error('Command failed'), '{"error": "Could not read a channel from x"}', ''));
+        return { stdin: { on: jest.fn(), end: jest.fn() } };
+      });
+
+      await expect(channelProvisioning.getChannelInfo(url, false))
+        .rejects.toMatchObject({ code: 'CHANNEL_NOT_FOUND' });
+      expect(childProcess.execFile.mock.calls[0][0]).toBe('python3');
+      expect(childProcess.execFile.mock.calls[0][1].slice(1)).toEqual(['channel', url]);
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 

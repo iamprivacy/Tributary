@@ -78,6 +78,18 @@ ChannelVideo.init(
       allowNull: true,
       defaultValue: null,
     },
+    // Tributary: the video's real link (other platforms; YouTube leaves it empty)
+    video_url: {
+      type: DataTypes.STRING(512),
+      allowNull: true,
+      defaultValue: null,
+    },
+    // Tributary: when the platform will delete the video (Twitch, Kick)
+    expires_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+      defaultValue: null,
+    },
   },
   {
     sequelize,

@@ -6,6 +6,7 @@ const Channel = require('../../models/channel');
 const channelMetadataFetcher = require('./channelMetadataFetcher');
 const channelThumbnails = require('./channelThumbnails');
 const { buildChannelUrl } = require('../constants/youtube');
+const platforms = require('../platforms'); // Tributary
 
 // Space out banner fetches so a sweep over a large channel list doesn't hammer YouTube.
 const SWEEP_DELAY_BETWEEN_FETCHES_MS = 1000;
@@ -48,6 +49,8 @@ class ChannelBackdropBackfill {
 
       for (const channel of channels) {
         if (!channel.channel_id) continue;
+        // Tributary: the banner comes from YouTube; other platforms have none here
+        if (platforms.isOtherPlatform(channel)) continue;
 
         const bannerCachePath = path.join(imageDir, `channelbanner-${channel.channel_id}.jpg`);
         if (fs.existsSync(bannerCachePath)) continue;

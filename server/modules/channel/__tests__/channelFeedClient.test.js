@@ -148,6 +148,11 @@ describe('channelFeedClient', () => {
       expect(channelFeedClient.supportsChannel(CHANNEL_ID)).toBe(true);
     });
 
+    test('refuses another platform\'s channel, so its feed is never read (Tributary)', () => {
+      expect(channelFeedClient.supportsChannel('kick-875396')).toBe(false);
+      expect(channelFeedClient.supportsChannel('rumble-SomeChannel')).toBe(false);
+    });
+
     test.each([
       ['a playlist id', 'UULFaaaaaaaaaaaaaaaaaaaaaa'],
       ['a handle', '@somechannel'],

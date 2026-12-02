@@ -5,6 +5,7 @@ const youtubeApi = require('../youtubeApi');
 const channelYtdlpExecutor = require('./channelYtdlpExecutor');
 const { logApiFallback } = require('./apiFallbackLogger');
 const { buildChannelUrl } = require('../constants/youtube');
+const { isPlatformChannelId } = require('../platforms/downloads'); // Tributary
 
 class ChannelMetadataFetcher {
   /**
@@ -94,6 +95,11 @@ class ChannelMetadataFetcher {
     // Fast path: use cached folder_name if available
     if (channel.folder_name) {
       return channel.folder_name;
+    }
+
+    // Tributary: only a YouTube channel can be asked; others use their name
+    if (isPlatformChannelId(channel.channel_id)) {
+      return sanitizeNameLikeYtDlp(channel.uploader);
     }
 
     // Slow path: call yt-dlp to get authoritative folder name

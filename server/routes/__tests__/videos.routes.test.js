@@ -598,3 +598,105 @@ describe('GET /getVideos', () => {
     }));
   });
 });
+
+// Tributary: YouTube links keep Youtarr's link check; other platforms' links go to the platform layer
+jest.mock('../../modules/videoValidationModule', () => ({ validateVideo: jest.fn() }));
+jest.mock('../../modules/platforms/videoValidation', () => ({ validateVideo: jest.fn() }));
+
+describe('POST /api/checkYoutubeVideoURL by platform', () => {
+  const videoValidationModule = require('../../modules/videoValidationModule');
+  const platformValidation = require('../../modules/platforms/videoValidation');
+
+  const check = async (url) => {
+    const router = createVideoRoutes({
+      verifyToken: (req, res, next) => next(),
+      videosModule: {},
+      downloadModule: {},
+      youtubeUrlParser,
+    });
+    const app = express();
+    app.use(router);
+    const res = { status: jest.fn(() => res), json: jest.fn(() => res) };
+    await findRouteHandler(app, 'post', '/api/checkYoutubeVideoURL')({ body: { url }, log: { error: jest.fn() } }, res);
+    return res;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    videoValidationModule.validateVideo.mockResolvedValue({ isValidUrl: true, from: 'youtube' });
+    platformValidation.validateVideo.mockResolvedValue({ isValidUrl: true, from: 'platform' });
+  });
+
+  test('a YouTube link is checked by Youtarr\'s module only', async () => {
+    const res = await check('https://www.youtube.com/watch?v=aaaaaaaaaaa');
+
+    expect(videoValidationModule.validateVideo).toHaveBeenCalledWith('https://www.youtube.com/watch?v=aaaaaaaaaaa');
+    expect(platformValidation.validateVideo).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({ isValidUrl: true, from: 'youtube' });
+  });
+
+  test('a Rumble link is checked by the platform layer only', async () => {
+    const res = await check('https://rumble.com/v6abc-title.html');
+
+    expect(platformValidation.validateVideo).toHaveBeenCalledWith('https://rumble.com/v6abc-title.html');
+    expect(videoValidationModule.validateVideo).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({ isValidUrl: true, from: 'platform' });
+  });
+});
+
+jest.mock('../../modules/conversionModule', () => ({
+  TARGETS: ['360', '480', '720', '1080', '1440', '2160', 'audio'],
+  convert: jest.fn(),
+}));
+
+describe('POST /api/videos/convert', () => {
+  const conversionModule = require('../../modules/conversionModule');
+  const createResponse = () => {
+    const res = {};
+    res.status = jest.fn(() => res);
+    res.json = jest.fn(() => res);
+    return res;
+  };
+  const storageGuard = { isPausedError: (err) => err.code === 'PAUSED' };
+  const handler = () => {
+    const app = express();
+    app.use(createVideoRoutes({
+      verifyToken: (req, res, next) => next(), videosModule: {}, downloadModule: {}, youtubeUrlParser, storageGuard,
+    }));
+    return findRouteHandler(app, 'post', '/api/videos/convert');
+  };
+  const send = async (body) => {
+    const res = createResponse();
+    await handler()({ body, log: { error: jest.fn() } }, res);
+    return res;
+  };
+
+  beforeEach(() => conversionModule.convert.mockReset());
+
+  test.each([
+    [{ target: '720' }],
+    [{ videoIds: [], target: '720' }],
+    [{ videoIds: ['1'], target: '720' }],
+    [{ videoIds: Array.from({ length: 501 }, (_, i) => i + 1), target: '720' }],
+    [{ videoIds: [1], target: '900' }],
+    [{ videoIds: [1], target: '720', local: 'yes' }],
+  ])('rejects %j', async (body) => {
+    const res = await send(body);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(conversionModule.convert).not.toHaveBeenCalled();
+  });
+
+  test('converts and answers what was queued and skipped', async () => {
+    const result = { queued: [1], skipped: [{ id: 2, reason: 'too-small' }] };
+    conversionModule.convert.mockResolvedValue(result);
+    const res = await send({ videoIds: [1, 2], target: 'audio' });
+    expect(conversionModule.convert).toHaveBeenCalledWith({ videoIds: [1, 2], target: 'audio', local: false });
+    expect(res.json).toHaveBeenCalledWith(result);
+  });
+
+  test('paused downloads are a 409', async () => {
+    conversionModule.convert.mockRejectedValue(Object.assign(new Error('Downloads are paused'), { code: 'PAUSED' }));
+    const res = await send({ videoIds: [1], target: '720' });
+    expect(res.status).toHaveBeenCalledWith(409);
+  });
+});

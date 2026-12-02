@@ -25,6 +25,8 @@ class ChannelMappers {
       max_duration: channel.max_duration || null,
       title_filter_regex: channel.title_filter_regex || null,
       terminated_at: channel.terminated_at || null,
+      platform: channel.platform || 'youtube', // Tributary: the channel's platform
+      creator_id: channel.creator_id ?? null, // Tributary: creators
     };
 
     if (channel.default_rating != null) {
@@ -58,6 +60,8 @@ class ChannelMappers {
       terminated_at: channel.terminated_at || null,
       auto_removal_protected: Boolean(channel.auto_removal_protected),
       auto_removal_keep_recent_count: channel.auto_removal_keep_recent_count ?? null,
+      platform: channel.platform || 'youtube', // Tributary: the channel's platform
+      creator_id: channel.creator_id ?? null, // Tributary: creators
     };
 
     if (channel.default_rating != null) {

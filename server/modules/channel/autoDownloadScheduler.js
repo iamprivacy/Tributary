@@ -234,11 +234,14 @@ class AutoDownloadScheduler {
   async getEnabledChannelDownloadUrls() {
     const channels = await Channel.findAll({
       where: { enabled: true },
-      attributes: ['channel_id', 'url', 'auto_download_enabled_tabs']
+      attributes: ['channel_id', 'url', 'auto_download_enabled_tabs', 'platform'] // Tributary: platform
     });
 
     const urls = [];
     for (const channel of channels) {
+      // Tributary: yt-dlp never gets another platform's channel link; the
+      // grouped run hands it chosen video links (platforms/channelRun)
+      if (channel.platform && channel.platform !== 'youtube') continue;
       if (channel.channel_id) {
         const canonical = channelIdentity.resolveChannelUrlFromId(channel.channel_id);
 

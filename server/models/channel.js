@@ -150,6 +150,41 @@ Channel.init(
       allowNull: true,
       defaultValue: null,
     },
+    // Tributary: the site the channel is on, and that site's own channel id
+    platform: {
+      type: DataTypes.STRING(16),
+      allowNull: false,
+      defaultValue: 'youtube',
+    },
+    platform_channel_id: {
+      type: DataTypes.STRING,
+      allowNull: true,
+      defaultValue: null,
+    },
+    // Tributary: record this channel's live streams (Rumble, Twitch, Kick), and
+    // whether the platform's later VOD is skipped ('skip') or downloaded too ('keep')
+    record_live: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    live_vod: {
+      type: DataTypes.STRING(20),
+      allowNull: false,
+      defaultValue: 'skip',
+    },
+    // Tributary: list the channel's clips on a Clips tab (Twitch, Kick)
+    include_clips: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    // Tributary: the creator this channel belongs to (creators.id; no foreign key)
+    creator_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      defaultValue: null,
+    },
   },
   {
     sequelize,

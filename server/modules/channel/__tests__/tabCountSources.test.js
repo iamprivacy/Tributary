@@ -39,6 +39,11 @@ describe('tabCountSources', () => {
       expect(tabCountSources.tabPlaylistId('HCabc', 'videos')).toBeNull();
     });
 
+    test('returns null for another platform\'s channel, so it is never counted (Tributary)', () => {
+      expect(tabCountSources.tabPlaylistId('twitch-37402112', 'videos')).toBeNull();
+      expect(tabCountSources.tabPlaylistId('rumble-SomeChannel', 'videos')).toBeNull();
+    });
+
     test('returns null for an unknown tab', () => {
       expect(tabCountSources.tabPlaylistId(CHANNEL_ID, 'releases')).toBeNull();
     });

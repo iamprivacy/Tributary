@@ -26,6 +26,7 @@ describe('VideosModule', () => {
   let mockInfoJsonCachePruner;
   let mockScheduledTaskRuns;
   let mockExecFile;
+  let mockCreatorsModule;
 
   beforeEach(() => {
     jest.resetModules();
@@ -178,6 +179,9 @@ describe('VideosModule', () => {
 
     // Mock logger
     jest.doMock('../../logger', () => mockLogger);
+    // Tributary: creators
+    mockCreatorsModule = { channelIdsOf: jest.fn(async (id) => (id === 3 ? ['UCa', 'rumble-a'] : [])) };
+    jest.doMock('../creators/creatorsModule', () => mockCreatorsModule);
 
     // Require the module after mocks are in place
     VideosModule = require('../videosModule');
@@ -459,6 +463,34 @@ describe('VideosModule', () => {
       }));
     });
 
+    // Tributary: creator filter
+    test('filters on the creator\'s channels, 0 matching nothing', async () => {
+      mockVideo.count.mockResolvedValue(0);
+      mockVideo.findAll.mockResolvedValue([]);
+      mockVideo.aggregate.mockResolvedValue([]);
+
+      await VideosModule.getVideosPaginated({ creatorId: '3' });
+      expect(mockCreatorsModule.channelIdsOf).toHaveBeenCalledWith(3);
+      expect(mockVideo.count.mock.calls[0][0].where).toEqual({ channel_id: { [Op.in]: ['UCa', 'rumble-a'] } });
+
+      mockVideo.count.mockClear();
+      await VideosModule.getVideosPaginated({ creatorId: '0' });
+      expect(mockVideo.count.mock.calls[0][0].where).toEqual({ channel_id: { [Op.in]: [] } });
+    });
+
+    test('leaves the where clause alone without a creator filter', async () => {
+      mockVideo.count.mockResolvedValue(0);
+      mockVideo.findAll.mockResolvedValue([]);
+      mockVideo.aggregate.mockResolvedValue([]);
+
+      for (const creatorId of [undefined, '', 'abc']) {
+        mockVideo.count.mockClear();
+        await VideosModule.getVideosPaginated({ creatorId });
+        expect(mockVideo.count.mock.calls[0][0].where).toEqual({});
+      }
+      expect(mockCreatorsModule.channelIdsOf).not.toHaveBeenCalled();
+    });
+
     test('should filter on a single youtubeId', async () => {
       mockVideo.count.mockResolvedValue(1);
       mockVideo.findAll.mockResolvedValue([]);
@@ -541,7 +573,7 @@ describe('VideosModule', () => {
       expect(countWhereAnd()).toEqual([notStateWhere('missing')]);
     });
 
-    test('deletedFilter=only keeps rows removed by Youtarr, including ones without a recorded reason', async () => {
+    test('deletedFilter=only keeps rows removed by Tributary, including ones without a recorded reason', async () => {
       mockVideo.count.mockResolvedValue(0);
       mockVideo.findAll.mockResolvedValue([]);
       mockSequelize.query.mockResolvedValueOnce([]);
@@ -844,6 +876,32 @@ describe('VideosModule', () => {
       expect(updateOptions).toEqual({ where: { id: [1] } });
       expect(result.videos[0].youtube_removed).toBe(true);
       expect(result.videos[0].youtube_removed_checked_at).toBeInstanceOf(Date);
+    });
+
+    test('never asks YouTube about another platform\'s video (Tributary)', async () => {
+      mockVideo.count.mockResolvedValue(1);
+      mockVideo.findAll.mockResolvedValue([
+        {
+          id: 1,
+          youtubeId: 'v2944495782',
+          youTubeChannelName: 'Streamer',
+          youTubeVideoName: 'A VOD',
+          filePath: '/test/output/dir/Streamer/video [v2944495782].mp4',
+          fileSize: '1000',
+          removed: false,
+          youtube_removed: false,
+          youtube_removed_checked_at: null,
+          video_url: 'https://www.twitch.tv/videos/2944495782',
+        },
+      ]);
+      mockVideo.aggregate.mockResolvedValue([]);
+      mockFs.stat.mockResolvedValueOnce({ size: 1000 });
+
+      const result = await VideosModule.getVideosPaginated();
+
+      expect(mockYoutubeExistenceCheck.check).not.toHaveBeenCalled();
+      expect(mockVideo.update).not.toHaveBeenCalled();
+      expect(result.videos[0].youtube_removed).toBe(false);
     });
 
     test('leaves the video unchecked when YouTube does not answer', async () => {
@@ -1745,6 +1803,23 @@ describe('VideosModule', () => {
         { ...MISSING_COLUMNS },
         { where: expect.objectContaining({ id: 1, filePath: '/test/missing.mp4' }) },
       );
+    });
+
+    // Tributary: a live recording has no file until it is saved
+    test('never marks a live recording without a file missing', async () => {
+      mockFs.readdir.mockResolvedValueOnce([]);
+      mockVideo.count.mockResolvedValueOnce(3);
+      mockVideo.findAll.mockResolvedValueOnce([
+        dbRow({ id: 1, youtubeId: 'live-s1', live_state: 'recording' }),
+        dbRow({ id: 2, youtubeId: 'live-s2', live_state: 'saving' }),
+        dbRow({ id: 3, youtubeId: 'live-s3', live_state: 'failed' }),
+      ]);
+      mockFs.stat.mockRejectedValue(fsError('ENOENT'));
+
+      const result = await VideosModule.backfillVideoMetadata();
+
+      expect(result.removed).toBe(0);
+      expect(mockVideo.update).not.toHaveBeenCalled();
     });
 
     describe('when the downloads folder looks unmounted', () => {

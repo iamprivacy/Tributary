@@ -183,6 +183,52 @@ describe('channelVideoWriter', () => {
       expect(wroteDate).toBe(false);
     });
 
+    // Tributary: only other platforms' rows carry a video_url
+    test('a YouTube video writes no video_url, on create or update', async () => {
+      echoCreates();
+      await channelVideoWriter.insertVideosIntoDb([{ ...mockVideoData }], 'UC123');
+      expect(ChannelVideo.findOrCreate.mock.calls[0][0].defaults).not.toHaveProperty('video_url');
+
+      const existing = { id: 1, publishedAt: '2023-01-01T00:00:00.000Z', published_at_source: 'approximate', update: jest.fn() };
+      ChannelVideo.findOrCreate.mockResolvedValue([existing, false]);
+      await channelVideoWriter.insertVideosIntoDb([{ ...mockVideoData }], 'UC123');
+      expect(existing.update.mock.calls[0][0]).not.toHaveProperty('video_url');
+    });
+
+    // Tributary
+    test('another platform video saves its real link, on create and update', async () => {
+      const video = { ...mockVideoData, youtube_id: 'v7ab4m0', video_url: 'https://rumble.com/v7chsm8-a.html' };
+      echoCreates();
+      await channelVideoWriter.insertVideosIntoDb([video], 'rumble-x');
+      expect(ChannelVideo.findOrCreate.mock.calls[0][0].defaults.video_url).toBe('https://rumble.com/v7chsm8-a.html');
+
+      const existing = { id: 1, publishedAt: '2023-01-01T00:00:00.000Z', published_at_source: 'approximate', update: jest.fn() };
+      ChannelVideo.findOrCreate.mockResolvedValue([existing, false]);
+      await channelVideoWriter.insertVideosIntoDb([video], 'rumble-x');
+      expect(existing.update).toHaveBeenCalledWith(expect.objectContaining({ video_url: 'https://rumble.com/v7chsm8-a.html' }));
+    });
+
+    // Tributary
+    test('another platform video clears a stale expiry when the platform now keeps it', async () => {
+      const existing = { id: 1, publishedAt: '2023-01-01T00:00:00.000Z', published_at_source: 'approximate', update: jest.fn() };
+      ChannelVideo.findOrCreate.mockResolvedValue([existing, false]);
+      const video = { ...mockVideoData, youtube_id: '123456789', video_url: 'https://www.twitch.tv/videos/123456789', expires_at: null };
+
+      await channelVideoWriter.insertVideosIntoDb([video], 'twitch-1');
+
+      expect(existing.update.mock.calls[0][0]).toHaveProperty('expires_at', null);
+    });
+
+    // Tributary
+    test('a YouTube video, which has no expires_at key, leaves the column alone', async () => {
+      const existing = { id: 1, publishedAt: '2023-01-01T00:00:00.000Z', published_at_source: 'approximate', update: jest.fn() };
+      ChannelVideo.findOrCreate.mockResolvedValue([existing, false]);
+
+      await channelVideoWriter.insertVideosIntoDb([{ ...mockVideoData }], 'UC123');
+
+      expect(existing.update.mock.calls[0][0]).not.toHaveProperty('expires_at');
+    });
+
     test('should preserve existing availability when refresh has no availability', async () => {
       const mockVideo = { id: 1, publishedAt: '2023-01-01T00:00:00.000Z', published_at_source: 'approximate', update: jest.fn() };
       ChannelVideo.findOrCreate.mockResolvedValue([mockVideo, false]);

@@ -15,6 +15,7 @@ jest.mock('../../configModule', () => mockFactories.mockConfigModule());
 jest.mock('../../fileCheckModule', () => mockFactories.mockFileCheckModule());
 jest.mock('../../youtubeApi', () => mockFactories.mockYoutubeApi());
 jest.mock('../../archiveModule', () => ({ filterArchivedVideoIds: jest.fn() }));
+jest.mock('../../goneVideoArchive', () => ({ historyKept: jest.fn(() => false) }));
 jest.mock('../../../db', () => mockFactories.mockDb());
 jest.mock('../../youtubeExistenceCheck', () => ({
   check: jest.fn().mockResolvedValue('exists'),
@@ -190,8 +191,21 @@ describe('channelVideosService', () => {
         expect(inArchiveFor({ ...mockVideoData, youtube_id: 'ignored', added: false, ignored: true })).toBe(false);
       });
 
-      test('does not flag a video that has a database record', () => {
-        expect(inArchiveFor({ ...mockVideoData, youtube_id: 'downloaded', added: true, removed: true })).toBe(false);
+      test('does not flag a video whose file is there', () => {
+        expect(inArchiveFor({ ...mockVideoData, youtube_id: 'downloaded', added: true, removed: false })).toBe(false);
+      });
+
+      test('flags a video cleanup removed, which keeps its line (Tributary)', () => {
+        expect(inArchiveFor({ ...mockVideoData, youtube_id: 'downloaded', added: true, removed: true, removed_reason: 'auto_removal' })).toBe(true);
+      });
+
+      test('does not flag a deleted video the next download frees (Tributary)', () => {
+        expect(inArchiveFor({ ...mockVideoData, youtube_id: 'downloaded', added: true, removed: true, removed_reason: 'user_deleted' })).toBe(false);
+      });
+
+      test('flags a deleted video while download history is kept (Tributary)', () => {
+        require('../../goneVideoArchive').historyKept.mockReturnValueOnce(true);
+        expect(inArchiveFor({ ...mockVideoData, youtube_id: 'downloaded', added: true, removed: true, removed_reason: 'user_deleted' })).toBe(true);
       });
     });
 
@@ -304,6 +318,25 @@ describe('channelVideosService', () => {
       expect(result.totalCount).toBe(1);
     });
 
+    // Tributary: the clips tab follows include_clips, not the cached available_tabs
+    test.each([[true, 1], [false, 0]])('a Twitch channel with include_clips %s and stale tabs lists clips %i times', async (includeClips, calls) => {
+      const Video = require('../../../models/video');
+      Channel.findOne.mockResolvedValue({
+        ...mockChannelData, channel_id: 'twitch-1', platform: 'twitch', include_clips: includeClips,
+        available_tabs: 'videos', lastFetchedByTab: null, auto_download_enabled_tabs: 'video',
+      });
+      ChannelVideo.findAll.mockResolvedValue([]);
+      ChannelVideo.count.mockResolvedValue(0);
+      Video.findAll = jest.fn().mockResolvedValue([]);
+      const channelVideoFetcher = require('../channelVideoFetcher');
+      jest.spyOn(channelVideoFetcher, 'refreshTabTracked').mockResolvedValue({ skipped: false });
+
+      await channelVideosService.getChannelVideos('twitch-1', 1, 50, 'off', '', 'date', 'desc', 'clips');
+
+      expect(channelVideoFetcher.refreshTabTracked).toHaveBeenCalledTimes(calls);
+      if (calls) expect(channelVideoFetcher.refreshTabTracked.mock.calls[0][2]).toBe('clips');
+    });
+
     describe('YouTube existence check', () => {
       let youtubeExistenceCheck;
 
@@ -324,6 +357,29 @@ describe('channelVideosService', () => {
 
       beforeEach(() => {
         youtubeExistenceCheck = require('../../youtubeExistenceCheck');
+      });
+
+      // Tributary: YouTube is not asked about other platforms' videos
+      test('skips the check on another platform\'s channel', async () => {
+        const Video = require('../../../models/video');
+        Channel.findOne.mockResolvedValue({
+          ...mockChannelData,
+          channel_id: 'twitch-37402112',
+          platform: 'twitch',
+          available_tabs: 'videos',
+          lastFetchedByTab: JSON.stringify({ video: new Date().toISOString() }),
+          auto_download_enabled_tabs: 'video'
+        });
+        ChannelVideo.findAll.mockResolvedValue([
+          { youtube_id: 'v2944495782', publishedAt: new Date().toISOString(), toJSON() { return this; } }
+        ]);
+        ChannelVideo.count.mockResolvedValue(1);
+        Video.findAll = jest.fn().mockResolvedValue([]);
+
+        await channelVideosService.getChannelVideos('twitch-37402112', 1, 50);
+        await flushPromises();
+
+        expect(youtubeExistenceCheck.check).not.toHaveBeenCalled();
       });
 
       test('records the check time when YouTube still has the video', async () => {
@@ -809,6 +865,62 @@ describe('channelVideosService', () => {
       expect(result.videosFound).toBe(2);
       expect(result.videos).toBeDefined();
       expect(mockChannel.reload).toHaveBeenCalled();
+    });
+
+    // Tributary
+    test('lists another platform through the helper and saves the real links', async () => {
+      const Video = require('../../../models/video');
+      const mockChannel = {
+        ...mockChannelData, channel_id: 'kick-875396', platform: 'kick',
+        url: 'https://kick.com/adinross', save: jest.fn(), reload: jest.fn(),
+      };
+      Channel.findOne.mockResolvedValue(mockChannel);
+      const platforms = require('../../platforms');
+      jest.spyOn(platforms, 'listVideos').mockResolvedValue({
+        videos: [{ youtube_id: 'k1', title: 'K', video_url: 'https://kick.com/adinross/videos/k1' }],
+        currentChannelUrl: null,
+      });
+      const channelYtdlpExecutor = require('../channelYtdlpExecutor');
+      const ytdlpSpy = jest.spyOn(channelYtdlpExecutor, 'executeYtDlpCommand');
+      ChannelVideo.findOrCreate.mockResolvedValue([{}, true]);
+      ChannelVideo.findAll.mockResolvedValue([]);
+      ChannelVideo.count.mockResolvedValue(1);
+      Video.findAll = jest.fn().mockResolvedValue([]);
+
+      const result = await channelVideosService.fetchAllChannelVideos('kick-875396', 1, 50);
+
+      expect(result.videosFound).toBe(1);
+      expect(platforms.listVideos).toHaveBeenCalledWith(mockChannel, 5000, { timeoutMs: expect.any(Number) });
+      expect(ytdlpSpy).not.toHaveBeenCalled();
+      expect(ChannelVideo.findOrCreate.mock.calls[0][0].defaults.video_url).toBe('https://kick.com/adinross/videos/k1');
+      expect(mockChannel.save).not.toHaveBeenCalled();
+    });
+
+    // Tributary
+    test('Load More on a clips tab lists the helper\'s clips as media type clip', async () => {
+      const Video = require('../../../models/video');
+      const mockChannel = {
+        ...mockChannelData, channel_id: 'kick-875396', platform: 'kick', include_clips: true,
+        url: 'https://kick.com/adinross', save: jest.fn(), reload: jest.fn(),
+      };
+      Channel.findOne.mockResolvedValue(mockChannel);
+      const platforms = require('../../platforms');
+      jest.spyOn(platforms, 'listClips').mockResolvedValue({
+        videos: [{ youtube_id: 'clip_01', title: 'C', video_url: 'https://kick.com/adinross/clips/clip_01' }],
+        currentChannelUrl: null,
+      });
+      const videosSpy = jest.spyOn(platforms, 'listVideos');
+      const channelVideoWriter = require('../channelVideoWriter');
+      jest.spyOn(channelVideoWriter, 'insertVideosIntoDb').mockResolvedValue({ created: 1 });
+      ChannelVideo.findAll.mockResolvedValue([]);
+      ChannelVideo.count.mockResolvedValue(1);
+      Video.findAll = jest.fn().mockResolvedValue([]);
+
+      await channelVideosService.fetchAllChannelVideos('kick-875396', 1, 50, 'off', 'clips');
+
+      expect(platforms.listClips).toHaveBeenCalledWith(mockChannel, 5000, { timeoutMs: expect.any(Number) });
+      expect(videosSpy).not.toHaveBeenCalled();
+      expect(channelVideoWriter.insertVideosIntoDb).toHaveBeenCalledWith(expect.any(Array), 'kick-875396', 'clip');
     });
 
     test('should throw error when fetch already in progress', async () => {

@@ -129,7 +129,7 @@ describe('autoDownloadScheduler', () => {
 
       expect(Channel.findAll).toHaveBeenCalledWith({
         where: { enabled: true },
-        attributes: ['channel_id', 'url', 'auto_download_enabled_tabs']
+        attributes: ['channel_id', 'url', 'auto_download_enabled_tabs', 'platform']
       });
 
       expect(fsPromises.writeFile).toHaveBeenCalledWith(
@@ -194,6 +194,17 @@ describe('autoDownloadScheduler', () => {
   });
 
   describe('getEnabledChannelDownloadUrls', () => {
+    it('leaves out other platforms\' channels (Tributary: they run as video links)', async () => {
+      Channel.findAll.mockResolvedValue([
+        { channel_id: 'rumble-Some', url: 'https://rumble.com/c/Some', auto_download_enabled_tabs: 'video', platform: 'rumble' },
+        { channel_id: 'UC1', url: 'https://www.youtube.com/@one', auto_download_enabled_tabs: 'video', platform: 'youtube' },
+      ]);
+
+      const urls = await autoDownloadScheduler.getEnabledChannelDownloadUrls();
+
+      expect(urls).toEqual(['https://www.youtube.com/channel/UC1/videos']);
+    });
+
     it('returns one URL per enabled tab, mapping tab names to URL suffixes', async () => {
       Channel.findAll.mockResolvedValue([
         { channel_id: 'UC1', url: 'https://www.youtube.com/@one', auto_download_enabled_tabs: 'video,short' },

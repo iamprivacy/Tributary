@@ -1,6 +1,6 @@
 const logger = require('../../logger');
 const Channel = require('../../models/channel');
-const { MEDIA_TAB_TYPE_MAP } = require('../tabsUtils');
+const { MEDIA_TAB_TYPE_MAP, TAB_TYPES } = require('../tabsUtils');
 const channelIdentity = require('./channelIdentity');
 const channelYtdlpExecutor = require('./channelYtdlpExecutor');
 const videoEntryParser = require('./videoEntryParser');
@@ -8,6 +8,7 @@ const channelVideoWriter = require('./channelVideoWriter');
 const tabState = require('./tabState');
 const fetchRegistry = require('./fetchRegistry');
 const { toYoutubeUrl } = require('../youtubeUrlParser');
+const platforms = require('../platforms'); // Tributary
 
 class ChannelVideoFetcher {
   /**
@@ -37,6 +38,11 @@ class ChannelVideoFetcher {
         // Fetch 5 videos minimum, or 5 videos per day since last fetch, up to 50 max
         videoCount = Math.min(50, Math.max(5, daysSinceLastVideo * 5));
       }
+    }
+
+    // Tributary: other platforms list through the helper (videos, and clips on Twitch and Kick)
+    if (platforms.isOtherPlatform(channel)) {
+      return tabType === TAB_TYPES.CLIPS ? platforms.listClips(channel, videoCount) : platforms.listVideos(channel, videoCount);
     }
 
     // Always use canonical URL based on channel ID for yt-dlp. This avoids the

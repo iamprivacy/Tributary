@@ -80,6 +80,18 @@ describe('channelMetadataFetcher', () => {
       channelMetadataFetcher.fetchChannelMetadata = originalFetchChannelMetadata;
     });
 
+    test('names another platform\'s channel by its uploader without asking YouTube (Tributary)', async () => {
+      const filesystem = require('../../filesystem');
+      filesystem.sanitizeNameLikeYtDlp.mockReturnValue('Some Streamer');
+      channelMetadataFetcher.fetchChannelMetadata = jest.fn();
+
+      const result = await channelMetadataFetcher.resolveChannelFolderName({ channel_id: 'twitch-37402112', folder_name: null, uploader: 'Some Streamer' });
+
+      expect(result).toBe('Some Streamer');
+      expect(filesystem.sanitizeNameLikeYtDlp).toHaveBeenCalledWith('Some Streamer');
+      expect(channelMetadataFetcher.fetchChannelMetadata).not.toHaveBeenCalled();
+    });
+
     test('should return folder_name when available (fast path)', async () => {
       const channel = {
         channel_id: 'UC123',

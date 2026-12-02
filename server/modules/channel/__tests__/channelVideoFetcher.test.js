@@ -59,6 +59,68 @@ describe('channelVideoFetcher', () => {
       expect(channelYtdlpExecutor.executeYtDlpCommand).toHaveBeenCalled();
     });
 
+    // Tributary: YouTube's listing stays Youtarr's
+    test('a YouTube channel lists through yt-dlp with the same arguments, never the helper', async () => {
+      Channel.findOne.mockResolvedValue({
+        channel_id: 'UCxxx', default_rating: null, url: 'https://www.youtube.com/@chan', platform: 'youtube',
+      });
+      const platforms = require('../../platforms');
+      const listSpy = jest.spyOn(platforms, 'listVideos');
+      const clipsSpy = jest.spyOn(platforms, 'listClips');
+      const channelYtdlpExecutor = require('../channelYtdlpExecutor');
+      jest.spyOn(channelYtdlpExecutor, 'executeYtDlpCommand').mockResolvedValue(JSON.stringify({
+        entries: [{ id: 'v1id', title: 'V1', duration: 300, timestamp: 1714521600 }],
+        uploader_url: 'https://www.youtube.com/@chan',
+      }));
+
+      const result = await channelVideoFetcher.fetchChannelVideos('UCxxx', null, 'videos');
+
+      const YtdlpCommandBuilder = require('../../download/ytdlpCommandBuilder');
+      expect(channelYtdlpExecutor.executeYtDlpCommand.mock.calls[0][0]).toEqual(
+        YtdlpCommandBuilder.buildMetadataFetchArgs('https://www.youtube.com/channel/UCxxx/videos', {
+          flatPlaylist: true,
+          extractorArgs: 'youtubetab:approximate_date',
+          playlistEnd: 50,
+        })
+      );
+      expect(result.videos[0]).not.toHaveProperty('video_url');
+      expect(result.currentChannelUrl).toBe('https://www.youtube.com/@chan');
+      expect(listSpy).not.toHaveBeenCalled();
+      expect(clipsSpy).not.toHaveBeenCalled();
+    });
+
+    // Tributary
+    test('another platform lists through the helper with the same count rule, never yt-dlp', async () => {
+      const channel = { channel_id: 'rumble-x', default_rating: null, url: 'https://rumble.com/c/x', platform: 'rumble' };
+      Channel.findOne.mockResolvedValue(channel);
+      const platforms = require('../../platforms');
+      const listed = { videos: [{ youtube_id: 'v1', video_url: 'https://rumble.com/v1-a.html' }], currentChannelUrl: null };
+      jest.spyOn(platforms, 'listVideos').mockResolvedValue(listed);
+      const channelYtdlpExecutor = require('../channelYtdlpExecutor');
+      const ytdlpSpy = jest.spyOn(channelYtdlpExecutor, 'executeYtDlpCommand');
+
+      const recent = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      await expect(channelVideoFetcher.fetchChannelVideos('rumble-x', recent, 'videos')).resolves.toBe(listed);
+
+      expect(platforms.listVideos).toHaveBeenCalledWith(channel, 10);
+      expect(ytdlpSpy).not.toHaveBeenCalled();
+    });
+
+    // Tributary
+    test('a Twitch channel lists its clips tab through listClips with the count', async () => {
+      const channel = { channel_id: 'twitch-1', default_rating: null, url: 'https://www.twitch.tv/x', platform: 'twitch', include_clips: true };
+      Channel.findOne.mockResolvedValue(channel);
+      const platforms = require('../../platforms');
+      const listed = { videos: [{ youtube_id: '123', video_url: 'https://www.twitch.tv/x/clip/Slug' }], currentChannelUrl: null };
+      jest.spyOn(platforms, 'listClips').mockResolvedValue(listed);
+      const videosSpy = jest.spyOn(platforms, 'listVideos');
+
+      await expect(channelVideoFetcher.fetchChannelVideos('twitch-1', null, 'clips')).resolves.toBe(listed);
+
+      expect(platforms.listClips).toHaveBeenCalledWith(channel, 50);
+      expect(videosSpy).not.toHaveBeenCalled();
+    });
+
     test('reports no channel URL when yt-dlp returns one that is not YouTube', async () => {
       const channelYtdlpExecutor = require('../channelYtdlpExecutor');
       jest.spyOn(channelYtdlpExecutor, 'executeYtDlpCommand').mockResolvedValue(JSON.stringify({
@@ -186,6 +248,18 @@ describe('channelVideoFetcher', () => {
       const result = await channelVideoFetcher.fetchAndSaveVideosViaYtDlp(channel(), 'UC123', 'videos', null);
 
       expect(result).toEqual({ newVideos: 2 });
+    });
+
+    // Tributary
+    test('saves the clips tab rows as media type clip', async () => {
+      const channelVideoWriter = require('../channelVideoWriter');
+      const videos = [{ youtube_id: '123' }];
+      jest.spyOn(channelVideoFetcher, 'fetchChannelVideos').mockResolvedValue({ videos, currentChannelUrl: null });
+      jest.spyOn(channelVideoWriter, 'insertVideosIntoDb').mockResolvedValue({ created: 1 });
+
+      await channelVideoFetcher.fetchAndSaveVideosViaYtDlp(channel(), 'twitch-1', 'clips', null);
+
+      expect(channelVideoWriter.insertVideosIntoDb).toHaveBeenCalledWith(videos, 'twitch-1', 'clip');
     });
 
     test('resolves zero new videos when the tab lists nothing', async () => {

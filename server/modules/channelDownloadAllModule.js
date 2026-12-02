@@ -5,14 +5,16 @@ const { channelDownloadAllJobLabel } = require('./download/jobTypes');
 const { MEDIA_TAB_TYPE_MAP } = require('./tabsUtils');
 const logger = require('../logger');
 const videoActivity = require('./download/videoActivity');
-const { findArchiveOnlyIds } = require('./archiveOnlyIds');
+const goneVideoArchive = require('./goneVideoArchive'); // Tributary
 const membersAccess = require('./membersAccess');
 const { buildWatchUrl } = require('./constants/youtube');
+const platforms = require('./platforms'); // Tributary
 
 // "Download all videos for a channel" (one tab at a time). Assumes the caller
 // already ran the fetch-all ("Load More") flow, so channelvideos is complete.
 class ChannelDownloadAllModule {
-  async getDownloadableVideos(channelId, tabType) {
+  // Tributary: channel (optional) tells another platform's channel apart
+  async getDownloadableVideos(channelId, tabType, channel = null) {
     const mediaType = MEDIA_TAB_TYPE_MAP[tabType] || 'video';
 
     const rows = await ChannelVideo.findAll({
@@ -22,14 +24,17 @@ class ChannelDownloadAllModule {
         ignored: false,
         youtube_removed: false,
       },
-      attributes: ['youtube_id', 'duration', 'availability', 'live_status'],
+      attributes: ['youtube_id', 'duration', 'availability', 'live_status', 'video_url', 'expires_at'], // Tributary: video_url, expires_at
+      // Tributary: another platform's videos with no expiry keep the order of the listing, newest first (YouTube keeps Youtarr's)
+      ...(platforms.isOtherPlatform(channel) && { order: [['publishedAt', 'DESC']] }),
     });
 
     // Mirror the yt-dlp match filter (members-only rule from
     // membersAccess.buildDownloadFilter, !is_live, live_status!=is_upcoming)
     // so the preview count matches what yt-dlp will accept: members-only
     // videos count only when cookies are set and have not been denied them.
-    const membersOnlyIds = rows
+    // Tributary: members-only access is YouTube's; yt-dlp's filter decides elsewhere
+    const membersOnlyIds = platforms.isOtherPlatform(channel) ? [] : rows
       .filter((row) => row.availability === 'subscriber_only')
       .map((row) => row.youtube_id);
     const membersStates = membersOnlyIds.length > 0
@@ -46,28 +51,31 @@ class ChannelDownloadAllModule {
       return [];
     }
 
+    const ids = candidates.map((row) => row.youtube_id);
     const existing = await Video.findAll({
-      where: { youtubeId: candidates.map((row) => row.youtube_id) },
+      where: { youtubeId: ids },
       attributes: ['youtubeId', 'removed'],
     });
-    // Anything ever downloaded is excluded, even deleted rows (removed: true):
-    // those stay in the yt-dlp archive, so yt-dlp would skip them and the
-    // preview count would overstate.
-    const downloaded = new Set(existing.map((video) => video.youtubeId));
-    // So is anything the archive lists without a row (e.g. emptied from the
-    // trash with its archive entry kept): yt-dlp skips those too.
-    const archiveOnly = await findArchiveOnlyIds(
-      candidates.map((row) => row.youtube_id).filter((id) => !downloaded.has(id))
-    );
+    // Tributary: videos with a file are excluded, and so is anything yt-dlp
+    // will still skip as archived: deleted videos when download history is
+    // kept, cleanup-removed ones, and archive lines with no row. Deleted
+    // videos whose line is released before the run (goneVideoArchive) count.
+    const present = new Set(existing.filter((video) => !video.removed).map((video) => video.youtubeId));
+    const held = await goneVideoArchive.heldIds(ids.filter((id) => !present.has(id)));
 
     return candidates
-      .filter((row) => !downloaded.has(row.youtube_id) && !archiveOnly.has(row.youtube_id) && !videoActivity.isActive(row.youtube_id))
-      .map((row) => ({ youtube_id: row.youtube_id, duration: row.duration }));
+      .filter((row) => !present.has(row.youtube_id) && !held.has(row.youtube_id) && !videoActivity.isActive(row.youtube_id))
+      .map((row) => ({
+        youtube_id: row.youtube_id,
+        duration: row.duration,
+        // Tributary: other platforms' real link and expiry (YouTube rows have none)
+        ...(row.video_url && { video_url: row.video_url, expires_at: row.expires_at }),
+      }));
   }
 
   async getPreview(channelId, tabType) {
-    await this.findChannelOrThrow(channelId);
-    const videos = await this.getDownloadableVideos(channelId, tabType);
+    const channel = await this.findChannelOrThrow(channelId);
+    const videos = await this.getDownloadableVideos(channelId, tabType, channel); // Tributary: channel
 
     let totalDurationSeconds = 0;
     let missingDurations = 0;
@@ -84,7 +92,7 @@ class ChannelDownloadAllModule {
 
   async startDownloadAll(channelId, tabType, overrideSettings = {}) {
     const channel = await this.findChannelOrThrow(channelId);
-    const videos = await this.getDownloadableVideos(channelId, tabType);
+    const videos = await this.getDownloadableVideos(channelId, tabType, channel); // Tributary: channel
 
     if (videos.length === 0) {
       return { queued: 0 };
@@ -94,7 +102,10 @@ class ChannelDownloadAllModule {
     const settings = { ...overrideSettings };
     delete settings.allowRedownload;
 
-    const urls = videos.map((video) => buildWatchUrl(video.youtube_id));
+    // Tributary: another platform's videos go by their own link, expiring first
+    const urls = platforms.isOtherPlatform(channel)
+      ? platforms.expiringFirst(videos).map((video) => video.video_url).filter(Boolean)
+      : videos.map((video) => buildWatchUrl(video.youtube_id));
     const admission = await downloadModule.doSpecificDownloads({
       body: {
         urls,

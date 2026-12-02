@@ -87,7 +87,8 @@ class ChannelDownloadGrouper {
         'max_duration',
         'title_filter_regex',
         'audio_format',
-        'skip_video_folder'
+        'skip_video_folder',
+        'platform' // Tributary: other platforms run in groups of their own
       ]
     });
 

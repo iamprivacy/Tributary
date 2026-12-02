@@ -5,7 +5,7 @@ jest.mock('../../models', () => ({
   Channel: { findOne: jest.fn() },
 }));
 jest.mock('../downloadModule', () => ({ doSpecificDownloads: jest.fn() }));
-jest.mock('../archiveOnlyIds', () => ({ findArchiveOnlyIds: jest.fn() }));
+jest.mock('../goneVideoArchive', () => ({ heldIds: jest.fn() }));
 jest.mock('../../logger', () => ({
   info: jest.fn(),
   debug: jest.fn(),
@@ -16,7 +16,7 @@ jest.mock('../../logger', () => ({
 const ChannelVideo = require('../../models/channelvideo');
 const { Video, Channel } = require('../../models');
 const downloadModule = require('../downloadModule');
-const { findArchiveOnlyIds } = require('../archiveOnlyIds');
+const goneVideoArchive = require('../goneVideoArchive');
 const channelDownloadAllModule = require('../channelDownloadAllModule');
 
 const CHANNEL_ID = 'UC123';
@@ -36,7 +36,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   ChannelVideo.findAll.mockResolvedValue([]);
   Video.findAll.mockResolvedValue([]);
-  findArchiveOnlyIds.mockResolvedValue(new Set());
+  goneVideoArchive.heldIds.mockResolvedValue(new Set());
   Channel.findOne.mockResolvedValue(channelRow);
   downloadModule.doSpecificDownloads.mockImplementation(async ({ body }) => ({ queued: body.urls.length }));
 });
@@ -94,9 +94,7 @@ describe('getDownloadableVideos', () => {
     expect(result.map((v) => v.youtube_id)).toEqual(['members']);
   });
 
-  it('excludes every previously downloaded video, including deleted ones', async () => {
-    // Deleted videos (removed: true) stay in the yt-dlp archive, so they would
-    // be silently skipped anyway; excluding them keeps the preview count honest.
+  it('excludes videos with a file and counts deleted ones the archive no longer holds', async () => {
     ChannelVideo.findAll.mockResolvedValue([cv('a'), cv('b'), cv('c')]);
     Video.findAll.mockResolvedValue([
       { youtubeId: 'a', removed: false },
@@ -105,29 +103,29 @@ describe('getDownloadableVideos', () => {
 
     const result = await channelDownloadAllModule.getDownloadableVideos(CHANNEL_ID, 'videos');
 
-    expect(result.map((v) => v.youtube_id)).toEqual(['c']);
+    expect(result.map((v) => v.youtube_id)).toEqual(['b', 'c']);
     expect(Video.findAll).toHaveBeenCalledWith(
       expect.objectContaining({ where: { youtubeId: ['a', 'b', 'c'] } })
     );
   });
 
-  it('excludes videos the download archive lists without a row, such as emptied from the trash', async () => {
+  it('excludes videos yt-dlp will still skip as archived, with or without a row', async () => {
     ChannelVideo.findAll.mockResolvedValue([cv('a'), cv('b'), cv('c')]);
     Video.findAll.mockResolvedValue([{ youtubeId: 'a', removed: true }]);
-    findArchiveOnlyIds.mockResolvedValue(new Set(['b']));
+    goneVideoArchive.heldIds.mockResolvedValue(new Set(['a', 'b']));
 
     const result = await channelDownloadAllModule.getDownloadableVideos(CHANNEL_ID, 'videos');
 
     expect(result.map((v) => v.youtube_id)).toEqual(['c']);
   });
 
-  it('looks up the archive only for videos without a row', async () => {
+  it('asks about the archive only for videos without a file', async () => {
     ChannelVideo.findAll.mockResolvedValue([cv('a'), cv('b')]);
-    Video.findAll.mockResolvedValue([{ youtubeId: 'a', removed: true }]);
+    Video.findAll.mockResolvedValue([{ youtubeId: 'a', removed: false }]);
 
     await channelDownloadAllModule.getDownloadableVideos(CHANNEL_ID, 'videos');
 
-    expect(findArchiveOnlyIds).toHaveBeenCalledWith(['b']);
+    expect(goneVideoArchive.heldIds).toHaveBeenCalledWith(['b']);
   });
 
   it('does not query the videos table when no candidates exist', async () => {
@@ -186,6 +184,38 @@ describe('startDownloadAll', () => {
         jobLabel: 'Channel Download All: My Channel',
       },
     });
+  });
+
+  it('queues another platform\'s listed videos by their own links, expiring first (Tributary)', async () => {
+    const membersAccess = require('../membersAccess');
+    Channel.findOne.mockResolvedValue({ channel_id: 'twitch-1', title: 'Streamer', platform: 'twitch' });
+    ChannelVideo.findAll.mockResolvedValue([
+      cv('v1', { video_url: 'https://www.twitch.tv/videos/1', expires_at: null }),
+      cv('v2', { video_url: 'https://www.twitch.tv/videos/2', expires_at: new Date('2026-12-10T00:00:00Z') }),
+      cv('v3', { video_url: 'https://www.twitch.tv/videos/3', availability: 'subscriber_only', expires_at: null }),
+    ]);
+    Video.findAll.mockResolvedValue([{ youtubeId: 'v1', removed: false }]);
+
+    await channelDownloadAllModule.startDownloadAll('twitch-1', 'videos', {});
+
+    expect(membersAccess.getStates).not.toHaveBeenCalled();
+    expect(downloadModule.doSpecificDownloads).toHaveBeenCalledWith({
+      body: expect.objectContaining({
+        urls: ['https://www.twitch.tv/videos/2', 'https://www.twitch.tv/videos/3'],
+        channelId: 'twitch-1',
+      }),
+    });
+  });
+
+  it('asks for another platform\'s videos newest first, so videos with no expiry queue newest first (Tributary)', async () => {
+    Channel.findOne.mockResolvedValue({ channel_id: 'kick-1', title: 'Streamer', platform: 'kick' });
+    await channelDownloadAllModule.startDownloadAll('kick-1', 'videos', {});
+    expect(ChannelVideo.findAll).toHaveBeenCalledWith(expect.objectContaining({ order: [['publishedAt', 'DESC']] }));
+  });
+
+  it('leaves the order of a YouTube channel\'s query as Youtarr has it (Tributary)', async () => {
+    await channelDownloadAllModule.startDownloadAll(CHANNEL_ID, 'videos', {});
+    expect(ChannelVideo.findAll.mock.calls[0][0]).not.toHaveProperty('order');
   });
 
   it('strips allowRedownload from override settings before queueing', async () => {

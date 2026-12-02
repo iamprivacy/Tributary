@@ -8,6 +8,7 @@ const channelYtdlpExecutor = require('./channelYtdlpExecutor');
 const fetchRegistry = require('./fetchRegistry');
 const tabState = require('./tabState');
 const { logApiFallback } = require('./apiFallbackLogger');
+const platforms = require('../platforms'); // Tributary
 
 class TabManager {
   /**
@@ -152,7 +153,8 @@ class TabManager {
 
       // Probe every tab type via API (if available) or yt-dlp. Helper handles
       // the fallback-to-videos behavior if all probes fail.
-      const availableTabs = await this._probeTabs(channelId);
+      // Tributary: other platforms' tabs come from platformTabs, no YouTube probe
+      const availableTabs = platforms.isOtherPlatform(channel) ? platforms.platformTabs(channel) : await this._probeTabs(channelId);
 
       // Reconcile the stored value against the detected tabs: keep media types whose
       // tab exists, drop the rest (this sheds the NOT NULL 'video' default on channels
@@ -260,7 +262,8 @@ class TabManager {
 
     logger.info({ channelId, channelTitle: channel.title }, 'Forcing tab re-detection for channel');
 
-    const detectedTabs = await this._probeTabs(channelId);
+    // Tributary: other platforms' tabs come from platformTabs, no YouTube probe
+    const detectedTabs = platforms.isOtherPlatform(channel) ? platforms.platformTabs(channel) : await this._probeTabs(channelId);
     const hiddenTabs = parseTabCsv(channel.hidden_tabs);
 
     // Compute effective tabs (what the user actually sees)
@@ -314,6 +317,11 @@ class TabManager {
 
     if (!channel) {
       throw new Error('Channel not found in database');
+    }
+
+    // Tributary: other platforms' tabs follow include_clips at once, never the cached CSV
+    if (platforms.isOtherPlatform(channel)) {
+      return { availableTabs: platforms.platformTabs(channel) };
     }
 
     // Fast path: return cached tabs (filtered through hidden_tabs)

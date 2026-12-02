@@ -43,7 +43,18 @@ describe('channelMappers', () => {
         max_duration: null,
         title_filter_regex: null,
         terminated_at: null,
+        platform: 'youtube',
+        creator_id: null,
       });
+    });
+
+    test('carries the creator id (Tributary)', () => {
+      expect(channelMappers.mapChannelToResponse({ channel_id: 'UC1', creator_id: 3 }).creator_id).toBe(3);
+    });
+
+    test('names the channel\'s platform, youtube when the row has none', () => {
+      expect(channelMappers.mapChannelToResponse({ channel_id: 'rumble-Some', platform: 'rumble' }).platform).toBe('rumble');
+      expect(channelMappers.mapChannelToResponse({ channel_id: 'UC123' }).platform).toBe('youtube');
     });
 
     test('should use default value for auto_download_enabled_tabs when null', () => {
@@ -143,6 +154,16 @@ describe('channelMappers', () => {
   });
 
   describe('mapChannelListEntry', () => {
+    test('names the channel\'s platform, youtube when the row has none', () => {
+      expect(channelMappers.mapChannelListEntry({ channel_id: 'rumble-Some', platform: 'rumble' }).platform).toBe('rumble');
+      expect(channelMappers.mapChannelListEntry({ channel_id: 'UC123' }).platform).toBe('youtube');
+    });
+
+    test('carries the creator id, null when none (Tributary)', () => {
+      expect(channelMappers.mapChannelListEntry({ channel_id: 'UC1', creator_id: 3 }).creator_id).toBe(3);
+      expect(channelMappers.mapChannelListEntry({ channel_id: 'UC1' }).creator_id).toBeNull();
+    });
+
     test('exposes auto_removal_protected as a boolean', () => {
       const entry = channelMappers.mapChannelListEntry({
         url: 'https://youtube.com/@x',

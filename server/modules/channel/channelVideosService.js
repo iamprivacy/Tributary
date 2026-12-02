@@ -12,10 +12,12 @@ const fetchRegistry = require('./fetchRegistry');
 const tabState = require('./tabState');
 const ratingMapper = require('../ratingMapper');
 const archiveModule = require('../archiveModule');
+const goneVideoArchive = require('../goneVideoArchive'); // Tributary
 const youtubeExistenceCheck = require('../youtubeExistenceCheck');
 const membersAccess = require('../membersAccess');
 const { toYoutubeUrl } = require('../youtubeUrlParser');
 const { buildChannelUrl } = require('../constants/youtube');
+const platforms = require('../platforms'); // Tributary
 
 const { EXISTENCE } = youtubeExistenceCheck;
 const { REFRESH_NEED } = tabState;
@@ -33,6 +35,8 @@ const LIVE_ROW_STATUSES = new Set(['is_live', 'is_upcoming']);
 // Unfortunately, yt-dlp ALWAYS starts a fetch with the newest video, so there is no way to "page" through
 const MAX_LOAD_MORE_VIDEOS = 5000;
 const NEWLINE_BYTE = 0x0a;
+// Tributary: a helper listing that pages far back on another platform
+const LOAD_MORE_HELPER_TIMEOUT_MS = 15 * 60 * 1000;
 
 /**
  * Parse yt-dlp's --dump-json output: one JSON document per line.
@@ -94,15 +98,23 @@ class ChannelVideosService {
   }
 
   /**
-   * Flag videos yt-dlp would skip as already downloaded although no Videos
-   * row exists, so the download dialog can offer a re-download. Ignored videos
-   * are never flagged: ignoring writes the archive entry on purpose.
+   * Flag videos yt-dlp would skip as already downloaded although no file is on
+   * record (no Videos row, or a removed one; Tributary: removed rows too, so
+   * the page can offer to forget them), so the download dialog can offer a
+   * re-download. Ignored videos are never flagged: ignoring writes the archive
+   * entry on purpose.
    * @param {Array} videos - Enriched channel videos
    * @returns {Array} - Videos with inArchive set
    */
   applyArchiveFlag(videos) {
+    // Tributary: unless download history is kept, the next download frees a
+    // deleted video's line (cleanup-removed ones excepted), so it is not flagged.
+    const freedAtNextRun = (video) => video.added && video.removed
+      && video.removed_reason !== 'auto_removal' && !goneVideoArchive.historyKept();
     const archiveOnlyIds = archiveModule.filterArchivedVideoIds(
-      videos.filter((video) => !video.added && !video.ignored).map((video) => video.youtube_id)
+      videos
+        .filter((video) => !(video.added && !video.removed) && !video.ignored && !freedAtNextRun(video))
+        .map((video) => video.youtube_id)
     );
     return videos.map((video) => ({ ...video, inArchive: archiveOnlyIds.has(video.youtube_id) }));
   }
@@ -187,8 +199,9 @@ class ChannelVideosService {
     // Check if the requested tab exists in available_tabs
     // If available_tabs is populated and the requested tab doesn't exist, don't try to fetch from YouTube
     let shouldFetchFromYoutube = true;
-    if (channel.available_tabs) {
-      const availableTabs = channel.available_tabs.split(',');
+    // Tributary: other platforms' tabs come from platformTabs (include_clips), not the cached CSV
+    if (channel.available_tabs || platforms.isOtherPlatform(channel)) {
+      const availableTabs = platforms.isOtherPlatform(channel) ? platforms.platformTabs(channel) : channel.available_tabs.split(',');
       if (!availableTabs.includes(tabType)) {
         logger.info({
           channelId,
@@ -254,9 +267,12 @@ class ChannelVideosService {
 
       // After the response is built: the answer never waits on YouTube, and
       // a removal found here shows on the next load.
-      this.checkPageExistence(paginatedVideos, channelId).catch((err) => {
-        logger.warn({ err, channelId }, 'Video existence checks failed');
-      });
+      // Tributary: YouTube is asked about YouTube videos only
+      if (!platforms.isOtherPlatform(channel)) {
+        this.checkPageExistence(paginatedVideos, channelId).catch((err) => {
+          logger.warn({ err, channelId }, 'Video existence checks failed');
+        });
+      }
 
       return { ...response, freshFetchPerformed, refreshing, listingFinishedAt };
 
@@ -430,7 +446,10 @@ class ChannelVideosService {
 
         const canonicalUrl = `${channelIdentity.resolveChannelUrlFromId(channelId)}/${tabType}`;
         const YtdlpCommandBuilder = require('../download/ytdlpCommandBuilder');
-        const result = await channelYtdlpExecutor.withTempFile('channel-all-videos', async (outputFilePath) => {
+        // Tributary: other platforms list through the helper.
+        // shortcut: Load More on the clips tab lists the past week only, upgrade with an all_time flag on the clips command when a backfill is wanted
+        const listPlatform = tabType === TAB_TYPES.CLIPS ? platforms.listClips : platforms.listVideos;
+        const result = platforms.isOtherPlatform(channel) ? await listPlatform(channel, MAX_LOAD_MORE_VIDEOS, { timeoutMs: LOAD_MORE_HELPER_TIMEOUT_MS }) : await channelYtdlpExecutor.withTempFile('channel-all-videos', async (outputFilePath) => {
           // Streamed entries (one JSON line each, printed as each page of the
           // tab arrives) let the fetch-status endpoint report a running count.
           const args = YtdlpCommandBuilder.buildMetadataFetchArgs(canonicalUrl, {
