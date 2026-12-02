@@ -5,6 +5,7 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 const logger = require('../logger');
 const { isAuthConfigured } = require('../modules/authState');
+const { isPlaceholderPassword, PLACEHOLDER_MESSAGE } = require('../modules/security/placeholderPassword'); // Tributary
 
 /**
  * Creates setup routes.
@@ -174,6 +175,8 @@ module.exports = function createSetupRoutes({ configModule, setupTokenModule, se
         return res.status(400).json({ error: 'Password is too long' });
       }
 
+      if (isPlaceholderPassword(password)) return res.status(400).json({ error: PLACEHOLDER_MESSAGE }); // Tributary
+
       // claimForSetup repeats token verification to reject concurrent valid submissions.
       if (!setupTokenModule.claimForSetup(token)) {
         logger.warn(
@@ -217,7 +220,7 @@ module.exports = function createSetupRoutes({ configModule, setupTokenModule, se
 
       res.json({
         token: sessionToken,
-        message: 'Setup complete! You can now access Youtarr normally.',
+        message: 'Setup complete! You can now access Tributary normally.',
         username: trimmedUsername
       });
     } catch (err) {

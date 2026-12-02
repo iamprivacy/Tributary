@@ -555,12 +555,13 @@ describe('server initialization', () => {
 
     // With TRUST_PROXY unset, the key generator must ignore req.ip (which can
     // be spoofed via X-Forwarded-For) and fall back to the direct peer address.
+    // Tributary: keyed by address alone; the username never makes a fresh key.
     const key = loginOptions.keyGenerator({
       ip: '1.2.3.4',
       socket: { remoteAddress: '5.6.7.8' },
       body: { username: 'alice' }
     });
-    expect(key).toBe('5.6.7.8:alice');
+    expect(key).toBe('5.6.7.8');
 
     expect(loginOptions.message).toEqual({
       error: 'Too many failed login attempts. Please wait 15 minutes before trying again.'
@@ -578,7 +579,7 @@ describe('server initialization', () => {
       socket: { remoteAddress: '5.6.7.8' },
       body: { username: 'alice' }
     });
-    expect(key).toBe('1.2.3.4:alice');
+    expect(key).toBe('1.2.3.4');
   });
 
   test('handles paginated /getVideos endpoint with query parameters', async () => {

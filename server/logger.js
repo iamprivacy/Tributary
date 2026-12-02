@@ -4,7 +4,7 @@ const { DEFAULT_ENV_LEVEL, resolveLevel } = require('./logging/logLevel');
 const { resolveLogFileConfig, checkLogDirectoryWritable } = require('./logging/logFileConfig');
 
 /**
- * Pino logger configuration for Youtarr backend.
+ * Pino logger configuration for Tributary backend.
  *
  * Features:
  * - Log level from LOG_LEVEL (default: info), overridable at runtime from
@@ -94,6 +94,12 @@ const pinoConfig = {
       'cookie',
       'req.headers.cookie',
       'res.headers["set-cookie"]',
+
+      // Tributary: an axios error carries its request URL, and Plex's token rides in the query string
+      'err.config',
+      'err.request',
+      'err.response.config',
+      'err.response.request',
     ],
     remove: true // Completely remove instead of replacing with [Redacted]
   },

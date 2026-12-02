@@ -130,7 +130,8 @@ const createServerModule = ({
             Op: {
               gt: Symbol('gt'),
               lt: Symbol('lt'),
-              or: Symbol('or')
+              or: Symbol('or'),
+              ne: Symbol('ne')
             }
           }
         };
@@ -363,6 +364,7 @@ afterEach(() => {
   delete process.env.AUTH_PRESET_USERNAME;
   delete process.env.AUTH_PRESET_PASSWORD;
   delete process.env.TRUST_PROXY;
+  ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'PUBLIC_URL', 'LOCAL_LOGIN'].forEach((key) => delete process.env[key]); // Tributary
 });
 
 describe('auth preset bootstrap', () => {
@@ -390,6 +392,20 @@ describe('auth preset bootstrap', () => {
 
     expect(bcryptMock.hash).not.toHaveBeenCalled();
     expect(configModuleMock.updateConfig).not.toHaveBeenCalledWith(expect.objectContaining({ username: 'admin' }));
+  });
+
+  // Tributary: the compose file's placeholder is refused, not seeded
+  test('refuses the placeholder preset password', async () => {
+    const { PLACEHOLDER_MESSAGE } = require('../modules/security/placeholderPassword');
+    const { configModuleMock, bcryptMock } = await createServerModule({
+      passwordHash: null,
+      configOverrides: { username: null },
+      authPreset: { username: 'admin', password: 'change-this-password' }
+    });
+
+    expect(bcryptMock.hash).not.toHaveBeenCalled();
+    expect(configModuleMock.updateConfig).not.toHaveBeenCalledWith(expect.objectContaining({ username: 'admin' }));
+    expect(loggerMock.error).toHaveBeenCalledWith(PLACEHOLDER_MESSAGE);
   });
 
   test('applies preset credentials when username is a single character', async () => {
@@ -675,6 +691,48 @@ describe('server routes - session management', () => {
       });
     });
 
+    // Tributary: a new password ends every other session
+    test('ends every other session and keeps the caller signed in', async () => {
+      const { app, dbMock } = await createServerModule();
+
+      const handlers = findRouteHandlers(app, 'post', '/auth/change-password');
+      const changePasswordHandler = handlers[handlers.length - 1];
+
+      const req = createMockRequest({
+        body: { currentPassword: 'old-password', newPassword: 'new-password-123' },
+        username: 'tester',
+        sessionId: 7
+      });
+      const res = createMockResponse();
+
+      await changePasswordHandler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(dbMock.Session.update).toHaveBeenCalledWith(
+        { is_active: false },
+        { where: { is_active: true, id: { [dbMock.Sequelize.Op.ne]: 7 } } }
+      );
+    });
+
+    test('refuses the placeholder as the new password', async () => {
+      const { PLACEHOLDER_MESSAGE } = require('../modules/security/placeholderPassword');
+      const { app, configModuleMock } = await createServerModule();
+
+      const handlers = findRouteHandlers(app, 'post', '/auth/change-password');
+      const changePasswordHandler = handlers[handlers.length - 1];
+
+      const req = createMockRequest({
+        body: { currentPassword: 'old-password', newPassword: 'change-this-password' }
+      });
+      const res = createMockResponse();
+
+      await changePasswordHandler(req, res);
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toEqual({ error: PLACEHOLDER_MESSAGE });
+      expect(configModuleMock.updateConfig).not.toHaveBeenCalled();
+    });
+
     test('rejects incorrect current password', async () => {
       const { app, bcryptMock } = await createServerModule();
       bcryptMock.compare.mockResolvedValueOnce(false);
@@ -752,6 +810,34 @@ describe('server routes - session management', () => {
 
       expect(res.statusCode).toBe(500);
       expect(res.body).toEqual({ error: 'Failed to change password' });
+    });
+  });
+
+  // Tributary: the OIDC router is mounted before Youtarr's auth routes, so its gate is the first POST /auth/login
+  describe('POST /auth/login with LOCAL_LOGIN=false', () => {
+    test('is refused while OIDC is on and falls through to the password check otherwise', async () => {
+      const { app } = await createServerModule();
+      const routers = app._router.stack.map((layer) => layer.handle?.stack || []);
+      const gateAt = routers.findIndex((stack) => stack.some((layer) => layer.name === 'localLoginGate'));
+      const loginAt = routers.findIndex((stack) => stack.some((layer) => layer.route?.path === '/auth/login'));
+      expect(gateAt).toBeGreaterThan(-1);
+      expect(gateAt).toBeLessThan(loginAt);
+      const gate = routers[gateAt].find((layer) => layer.name === 'localLoginGate').handle;
+      const next = jest.fn();
+
+      process.env.LOCAL_LOGIN = 'false';
+      let res = createMockResponse();
+      gate(createMockRequest({ method: 'POST', path: '/auth/login' }), res, next);
+      expect(next).toHaveBeenCalledTimes(1);
+
+      Object.assign(process.env, {
+        OIDC_ISSUER: 'https://id.example', OIDC_CLIENT_ID: 'c', OIDC_CLIENT_SECRET: 's', PUBLIC_URL: 'https://t.example',
+      });
+      res = createMockResponse();
+      gate(createMockRequest({ method: 'POST', path: '/auth/login' }), res, next);
+      expect(res.statusCode).toBe(403);
+      expect(res.body).toEqual({ error: 'Sign in with Pocket ID' });
+      expect(next).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -920,7 +1006,7 @@ describe('server routes - setup', () => {
       expect(res.statusCode).toBe(200);
       expect(res.body).toEqual({
         token: 'test-uuid-token',
-        message: 'Setup complete! You can now access Youtarr normally.',
+        message: 'Setup complete! You can now access Tributary normally.',
         username: 'newuser'
       });
     });
@@ -1055,6 +1141,26 @@ describe('server routes - setup', () => {
 
       expect(res.statusCode).toBe(400);
       expect(res.body).toEqual({ error: 'Username is required' });
+    });
+
+    // Tributary: the compose file's placeholder never becomes the password
+    test('refuses the placeholder password', async () => {
+      const { PLACEHOLDER_MESSAGE } = require('../modules/security/placeholderPassword');
+      const { app, configModuleMock, setupTokenModuleMock } = await createServerModule({ passwordHash: null });
+      const handlers = findRouteHandlers(app, 'post', '/setup/create-auth');
+      const handler = handlers[handlers.length - 1];
+
+      const req = createMockRequest({
+        body: { token: 'mock-token-value', username: 'admin', password: 'change-this-password' }
+      });
+      const res = createMockResponse();
+
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toEqual({ error: PLACEHOLDER_MESSAGE });
+      expect(setupTokenModuleMock.claimForSetup).not.toHaveBeenCalled();
+      expect(configModuleMock.updateConfig).not.toHaveBeenCalled();
     });
 
     test('validates username length after trimming whitespace', async () => {

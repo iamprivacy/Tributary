@@ -4,6 +4,7 @@ const bcrypt = require('bcrypt');
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 const { isAuthConfigured } = require('../modules/authState');
+const { isPlaceholderPassword, PLACEHOLDER_MESSAGE } = require('../modules/security/placeholderPassword'); // Tributary
 
 const userNameMaxLength = 32;
 const passwordMaxLength = 64;
@@ -346,6 +347,8 @@ module.exports = function createAuthRoutes({ verifyToken, loginLimiter, configMo
       return res.status(400).json({ error: 'New password is too long' });
     }
 
+    if (isPlaceholderPassword(newPassword)) return res.status(400).json({ error: PLACEHOLDER_MESSAGE }); // Tributary
+
     const config = configModule.getConfig();
 
     try {
@@ -359,6 +362,10 @@ module.exports = function createAuthRoutes({ verifyToken, loginLimiter, configMo
 
       config.passwordHash = newPasswordHash;
       configModule.updateConfig(config);
+      // Tributary: a new password ends every other session (the caller's stays signed in)
+      await db.Session.update({ is_active: false }, {
+        where: { is_active: true, ...(req.sessionId ? { id: { [db.Sequelize.Op.ne]: req.sessionId } } : {}) },
+      });
 
       res.json({ success: true, message: 'Password updated successfully' });
     } catch (error) {
