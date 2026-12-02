@@ -27,7 +27,7 @@ function parseSubtitleLanguages(subtitleLanguage) {
 }
 
 /**
- * True for a bare language code, which Youtarr expands to also match its
+ * True for a bare language code, which Tributary expands to also match its
  * regional and script variants. Anything else (en-orig, a hand-edited pt-BR,
  * the "all" alias, an exclusion, a regex) is handed to yt-dlp as written.
  * @param {string} entry - One parsed entry

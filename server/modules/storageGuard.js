@@ -6,7 +6,7 @@ const notificationModule = require('./notificationModule');
 const MessageEmitter = require('./messageEmitter');
 
 const DOWNLOADS_PAUSED_CODE = 'DOWNLOADS_PAUSED';
-// While paused, re-measure periodically so space freed outside Youtarr
+// While paused, re-measure periodically so space freed outside Tributary
 // (files deleted on the share, another app cleaning up) resumes downloads.
 const PAUSED_RECHECK_INTERVAL_MS = 5 * 60 * 1000;
 // Every job start, download request and pause banner load refreshes the

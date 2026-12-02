@@ -1262,7 +1262,7 @@ describe('YtdlpCommandBuilder', () => {
     });
   });
 
-  describe('buildCommonArgs — IP family', () => {
+  describe('buildCommonArgs: IP family', () => {
     test('adds -4 when ytdlpIpFamily is "ipv4"', () => {
       configModule.getConfig.mockReturnValue({ ...mockConfig, ytdlpIpFamily: 'ipv4' });
       const args = YtdlpCommandBuilder.buildCommonArgs(configModule.getConfig());
@@ -1292,7 +1292,7 @@ describe('YtdlpCommandBuilder', () => {
     });
   });
 
-  describe('buildCommonArgs — download rate limit', () => {
+  describe('buildCommonArgs: download rate limit', () => {
     test('appends --limit-rate when ytdlpDownloadRateLimit is set', () => {
       configModule.getConfig.mockReturnValue({ ...mockConfig, ytdlpDownloadRateLimit: '5M' });
       const args = YtdlpCommandBuilder.buildCommonArgs(configModule.getConfig());
@@ -1315,7 +1315,7 @@ describe('YtdlpCommandBuilder', () => {
     });
   });
 
-  describe('buildCommonArgs — yt-dlp cache', () => {
+  describe('buildCommonArgs: yt-dlp cache', () => {
     test('points --cache-dir at the config volume', () => {
       const args = YtdlpCommandBuilder.buildCommonArgs(mockConfig);
       const i = args.indexOf('--cache-dir');
@@ -1337,7 +1337,7 @@ describe('YtdlpCommandBuilder', () => {
     });
   });
 
-  describe('buildCommonArgs — custom args isolation', () => {
+  describe('buildCommonArgs: custom args isolation', () => {
     test('does NOT include custom args (they are appended by each builder, not by buildCommonArgs)', () => {
       configModule.getConfig.mockReturnValue({
         ...mockConfig,
@@ -1419,7 +1419,7 @@ describe('YtdlpCommandBuilder', () => {
     });
   });
 
-  describe('custom args ordering — yt-dlp last-wins', () => {
+  describe('custom args ordering: yt-dlp last-wins', () => {
     test('getBaseCommandArgs appends custom args AFTER managed --retries so user override wins', () => {
       mockConfig.downloadRetryCount = 2;
       mockConfig.ytdlpCustomArgs = '--retries 5';

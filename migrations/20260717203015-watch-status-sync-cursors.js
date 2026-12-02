@@ -6,7 +6,7 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     // Durable per-server sync cursor. Today only Plex uses it: the newest play
     // history event actually scanned, independent of whether events matched a
-    // Youtarr video, so the incremental history fetch can never permanently
+    // Tributary video, so the incremental history fetch can never permanently
     // skip events. Deleting a row forces a full re-scan on the next sync.
     await createTableIfNotExists(queryInterface, 'watch_status_sync_cursors', {
       id: { type: Sequelize.INTEGER, primaryKey: true, autoIncrement: true, allowNull: false },

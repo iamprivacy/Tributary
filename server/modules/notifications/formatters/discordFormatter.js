@@ -74,7 +74,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
     const terminatedChannelsToShow = (finalSummary.terminatedChannels || []).slice(0, 5);
     const terminatedValue = terminatedChannelsToShow.length > 0
       ? truncateFieldValueAtLineBoundary(terminatedChannelsToShow.map(formatTerminatedChannelLine).join('\n'))
-      : 'See Youtarr channels list for details.';
+      : 'See Tributary channels list for details.';
 
     fields.push({
       name: '⚠️ Channels marked terminated or deleted',
@@ -88,7 +88,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
     const failuresToShow = (finalSummary.terminationFailures || []).slice(0, 5);
     const failuresValue = failuresToShow.length > 0
       ? truncateFieldValueAtLineBoundary(failuresToShow.map(formatTerminationFailureLine).join('\n'))
-      : 'Check Youtarr logs for details.';
+      : 'Check Tributary logs for details.';
 
     fields.push({
       name: '⚠️ Terminated or deleted channels not auto-disabled',
@@ -128,7 +128,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
     const failedVideosToShow = (finalSummary.failedVideos || []).slice(0, 5);
     const failedValue = failedVideosToShow.length > 0
       ? truncateFieldValueAtLineBoundary(failedVideosToShow.map(formatFailedVideoLine).join('\n'))
-      : 'See Youtarr download history for details.';
+      : 'See Tributary download history for details.';
 
     fields.push({
       name: '⚠️ Failed downloads',
@@ -163,7 +163,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
       fields,
       timestamp: new Date().toISOString(),
       footer: {
-        text: 'Youtarr'
+        text: 'Tributary'
       }
     }]
   };
@@ -178,11 +178,11 @@ function formatTestMessage(name) {
   return {
     embeds: [{
       title: '✅ Test Notification',
-      description: `Testing webhook: **${name}**\n\nYour Youtarr notifications are working correctly!`,
+      description: `Testing webhook: **${name}**\n\nYour Tributary notifications are working correctly!`,
       color: 0x00ff00,
       timestamp: new Date().toISOString(),
       footer: {
-        text: 'Youtarr Notifications'
+        text: 'Tributary Notifications'
       },
       fields: [
         {
@@ -242,7 +242,7 @@ function formatAutoRemovalMessage(cleanupResult) {
       fields,
       timestamp: new Date().toISOString(),
       footer: {
-        text: 'Youtarr'
+        text: 'Tributary'
       }
     }]
   };
@@ -274,7 +274,7 @@ function formatDownloadPauseMessage(status) {
       fields,
       timestamp: new Date().toISOString(),
       footer: {
-        text: 'Youtarr'
+        text: 'Tributary'
       }
     }]
   };
@@ -298,7 +298,7 @@ function formatCookiesInvalidMessage(info) {
       ],
       timestamp: new Date().toISOString(),
       footer: {
-        text: 'Youtarr'
+        text: 'Tributary'
       }
     }]
   };

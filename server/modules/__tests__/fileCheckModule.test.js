@@ -62,7 +62,7 @@ describe('FileCheckModule', () => {
 
     test('holds back the missing mark when most videos are not where they were saved', async () => {
       mockLibraryRootCheck.checkLibraryAvailable.mockResolvedValue({
-        ok: false, reason: 'not-found', path: '/videos', message: 'Most downloaded videos are not where Youtarr saved them.',
+        ok: false, reason: 'not-found', path: '/videos', message: 'Most downloaded videos are not where Tributary saved them.',
       });
       mockFs.stat.mockRejectedValue({ code: 'ENOENT' });
 

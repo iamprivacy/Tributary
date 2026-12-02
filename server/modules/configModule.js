@@ -419,7 +419,7 @@ class ConfigModule extends EventEmitter {
   }
 
   // chmod fails with EPERM if the file is owned by a different UID (common on upgrades
-  // from older Youtarr versions). Best-effort only — the content is already saved.
+  // from older Tributary versions). Best-effort only: the content is already saved.
   tightenConfigPermissions() {
     try {
       fs.chmodSync(this.configPath, 0o640);
@@ -538,7 +538,7 @@ class ConfigModule extends EventEmitter {
       : 'The file watcher could not be created.';
     logger.warn(
       { err: error, configPath: this.configPath, docs: CONFIG_WATCH_DOCS_URL },
-      `Cannot watch config.json for changes; Youtarr will keep running, but hand edits to config.json will not be picked up until restart (changes saved from the web UI are unaffected). ${hint} See ${CONFIG_WATCH_DOCS_URL}`
+      `Cannot watch config.json for changes; Tributary will keep running, but hand edits to config.json will not be picked up until restart (changes saved from the web UI are unaffected). ${hint} See ${CONFIG_WATCH_DOCS_URL}`
     );
   }
 

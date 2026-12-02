@@ -89,7 +89,7 @@ async function resolveRescanUpdate(row, fileInfo, probedResolution, stat) {
     // Nothing on disk and one format unchecked: can't tell, so write nothing.
     if (!statusKnown) return null;
     // Keep the stored paths: page-load checks look there for a returning file.
-    // A row already removed (deleted in Youtarr, or marked as deleted) stays
+    // A row already removed (deleted in Tributary, or marked as deleted) stays
     // as recorded; only a present row becomes missing.
     return row.removed ? null : removedColumns(REMOVAL_REASONS.NOT_FOUND);
   }

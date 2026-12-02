@@ -92,7 +92,7 @@ describe('grabService', () => {
 
       const result = await service.addGrab({ fields: fields(), category: 'tv' });
 
-      expect(result).toEqual({ error: 'A release with this name is already downloading in Youtarr' });
+      expect(result).toEqual({ error: 'A release with this name is already downloading in Tributary' });
       expect(ArrBridgeGrab.create).not.toHaveBeenCalled();
     });
 
@@ -103,19 +103,19 @@ describe('grabService', () => {
       expect(ArrBridgeGrab.create).toHaveBeenCalledWith(expect.objectContaining({ category: 'tv-4k' }));
     });
 
-    test('refuses a category Youtarr does not know', async () => {
+    test('refuses a category Tributary does not know', async () => {
       const { service, ArrBridgeGrab } = setup();
 
       const result = await service.addGrab({ fields: fields(), category: 'music' });
 
-      expect(result).toEqual({ error: 'Category music is not configured in Youtarr' });
+      expect(result).toEqual({ error: 'Category music is not configured in Tributary' });
       expect(ArrBridgeGrab.create).not.toHaveBeenCalled();
     });
 
     test('does not echo a category that is not a plain name', async () => {
       const { service } = setup();
       const result = await service.addGrab({ fields: fields(), category: '<script>' });
-      expect(result).toEqual({ error: 'Category is not configured in Youtarr' });
+      expect(result).toEqual({ error: 'Category is not configured in Tributary' });
     });
   });
 
@@ -396,7 +396,7 @@ describe('grabService', () => {
       status: 'removed', fail_message: 'Video unavailable', completed_at: FAILED_AT, video: null, ...overrides,
     });
 
-    test('is 7 days after the failure for a video Youtarr does not hold', () => {
+    test('is 7 days after the failure for a video Tributary does not hold', () => {
       const { service } = setup();
 
       expect(service.hiddenUntilOf(failedRow())).toEqual(new Date('2025-06-15T12:00:00.000Z'));

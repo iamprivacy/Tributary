@@ -26,7 +26,7 @@ const WATCH_STATE_PAGE_SIZE = 1000;
  */
 class MediaBrowserAdapter extends BaseAdapter {
   /**
-   * @param {Object} config - the Youtarr config
+   * @param {Object} config - the Tributary config
    * @param {Object} settings - this server's values from config, as stored
    */
   constructor(config, { serverType, url, apiKey, userId, allUsers, videoLibraryIds }) {

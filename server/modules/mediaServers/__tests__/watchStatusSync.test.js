@@ -87,7 +87,7 @@ describe('watchStatusSync', () => {
   });
 
   test('does not exclude videos marked missing from the candidate query', async () => {
-    // A file moved out of Youtarr's view may still be on a media server;
+    // A file moved out of Tributary's view may still be on a media server;
     // `removed` must not exclude videos from the sync.
     const adapter = fakeAdapter('plex', resolvedFetch([]));
     serverRegistry.getEnabledAdapters.mockReturnValue([adapter]);
@@ -311,7 +311,7 @@ describe('watchStatusSync', () => {
     const summary = await watchStatusSync.syncAll();
 
     // Unexpected internal errors are genericized, never rendered verbatim.
-    expect(summary.servers.plex).toEqual({ error: 'internal error during sync; check Youtarr logs' });
+    expect(summary.servers.plex).toEqual({ error: 'internal error during sync; check Tributary logs' });
     expect(summary.servers.jellyfin).toEqual({ changed: 0 });
     expect(VideoWatchStatus.bulkCreate).not.toHaveBeenCalled();
   });
@@ -441,7 +441,7 @@ describe('watchStatusSync', () => {
     });
     const videoA = { id: 7, youtubeId: 'id1', filePath: '/data/Chan/Video A [id1]/Video A [id1].mp4', removed: false };
     const videoB = { id: 8, youtubeId: 'id2', filePath: '/data/Chan/Video B [id2]/Video B [id2].mp4', removed: false };
-    // A copy of video B at its Youtarr path, so the server shows Youtarr's layout.
+    // A copy of video B at its Tributary path, so the server shows Tributary's layout.
     const currentCopyB = watched('/media/Chan/Video B [id2]/Video B [id2].mp4');
     const syncListing = async (serverType, entries, videos, completeUserIds = ['u1']) => {
       serverRegistry.getEnabledAdapters.mockReturnValue([fakeAdapter(serverType, jest.fn().mockResolvedValue({
@@ -452,13 +452,13 @@ describe('watchStatusSync', () => {
       return VideoWatchStatus.bulkCreate.mock.calls.flatMap(([rows]) => rows).map((row) => row.video_id).sort();
     };
 
-    test('ignores a watched stale copy of a video Youtarr still has', async () => {
+    test('ignores a watched stale copy of a video Tributary still has', async () => {
       const synced = await syncListing('jellyfin', [currentCopyB, watched('/old/Video A [id1].mp4')], [videoA, videoB]);
 
       expect(synced).toEqual([8]);
     });
 
-    test('matches every video on a server whose folder layout differs from Youtarr\'s', async () => {
+    test('matches every video on a server whose folder layout differs from Tributary\'s', async () => {
       const synced = await syncListing(
         'jellyfin',
         [watched('/mirror/Video A [id1].mp4'), watched('/mirror/Video B [id2].mp4')],
@@ -468,7 +468,7 @@ describe('watchStatusSync', () => {
       expect(synced).toEqual([7, 8]);
     });
 
-    test('still matches a moved copy of a video Youtarr no longer has', async () => {
+    test('still matches a moved copy of a video Tributary no longer has', async () => {
       const synced = await syncListing(
         'jellyfin',
         [currentCopyB, watched('/old/Video A [id1].mp4')],

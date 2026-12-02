@@ -1,4 +1,4 @@
-// Hides secrets in log text before it leaves Youtarr through "Download logs".
+// Hides secrets in log text before it leaves Tributary through "Download logs".
 // Pino's redaction only removes a few top-level keys; tokens still reach the
 // log inside logged request errors (Plex URLs and params, Emby headers) and
 // the logged yt-dlp arguments (proxy credentials).

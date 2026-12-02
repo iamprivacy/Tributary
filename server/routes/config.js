@@ -433,7 +433,7 @@ module.exports = function createConfigRoutes({
       // surfaced as 400 and blocks the save, since a template yt-dlp could
       // not check might break every download. A timeout gets its own message
       // because it says nothing about the template. yt-dlp ships inside the
-      // Youtarr Docker image, so it can't be "unavailable"; if it ever truly
+      // Tributary Docker image, so it can't be "unavailable"; if it ever truly
       // is, the rest of the app is broken too and a save error is the
       // correct signal.
       if (basic.trimmed !== currentConfig.videoFilenamePrefix) {
@@ -534,7 +534,7 @@ module.exports = function createConfigRoutes({
         const preview = await filenamePreview.previewTemplate(basic.trimmed);
         return res.json(preview);
       } catch (err) {
-        // yt-dlp ships inside the Youtarr Docker image, so any failure here
+        // yt-dlp ships inside the Tributary Docker image, so any failure here
         // is a template grammar issue (the common case, e.g. "unsupported
         // format character"), a slow or busy host (timeout), or a genuine bug
         // (corrupted fixture). All surface to the user as 400; the FE shows

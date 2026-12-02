@@ -139,16 +139,16 @@ describe('sabnzbdApi', () => {
     ])('answers status false with HTTP 200 for %s', async (_name, file) => {
       const { api, grabService } = setup();
       const response = await call(api, { mode: 'addfile', cat: 'tv' }, { file });
-      expect(response).toEqual({ status: 200, json: { status: false, error: 'Not a Youtarr NZB' } });
+      expect(response).toEqual({ status: 200, json: { status: false, error: 'Not a Tributary NZB' } });
       expect(grabService.addGrab).not.toHaveBeenCalled();
     });
 
     test('passes on the reason a grab was refused', async () => {
       const { api, grabService } = setup();
-      grabService.addGrab.mockResolvedValue({ error: 'Category music is not configured in Youtarr' });
+      grabService.addGrab.mockResolvedValue({ error: 'Category music is not configured in Tributary' });
       const response = await call(api, { mode: 'addfile', cat: 'music' }, { file: nzbUpload() });
       expect(response).toEqual({
-        status: 200, json: { status: false, error: 'Category music is not configured in Youtarr' },
+        status: 200, json: { status: false, error: 'Category music is not configured in Tributary' },
       });
     });
   });

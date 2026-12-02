@@ -513,7 +513,7 @@ describe('external API capabilities', () => {
     );
   });
 
-  test('proxies approved upstream artwork through Youtarr when no local thumbnail exists', async () => {
+  test('proxies approved upstream artwork through Tributary when no local thumbnail exists', async () => {
     const catalogService = {
       getVideoThumbnail: jest.fn().mockResolvedValue({
         source: 'upstream',

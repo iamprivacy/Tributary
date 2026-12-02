@@ -204,7 +204,7 @@ function notSearchedReason(request, isYoutubeApiAvailable) {
  * @param {Function} deps.searchVideos - (query, count, { needsApi }) => Promise<Array> in videoSearchModule's result shape
  * @param {Function} deps.isYoutubeApiAvailable - () => boolean; exact upload dates need the API
  * @param {Function} deps.getConfig - () => the full config
- * @param {Function} deps.knownUploadDates - (ids) => Promise<Map<id, Date>> from Youtarr's own rows
+ * @param {Function} deps.knownUploadDates - (ids) => Promise<Map<id, Date>> from Tributary's own rows
  * @param {Function} deps.recentlyFailedIds - (ids) => Promise<Set<id>> of videos whose grab failed lately
  * @param {Object} deps.queue - searchQueue
  * @param {Object} [deps.catalog] - arrCatalog; without it nothing is known about a request

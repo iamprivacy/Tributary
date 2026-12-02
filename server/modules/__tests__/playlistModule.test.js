@@ -606,7 +606,7 @@ describe('playlistModule', () => {
 
       const promise = playlistModule.fetchAllPlaylistVideos('PLabc');
 
-      // Playlist.findOne is async — wait for it to resolve before emitting events
+      // Playlist.findOne is async: wait for it to resolve before emitting events
       await new Promise((resolve) => setImmediate(resolve));
       await new Promise((resolve) => setImmediate(resolve));
 
@@ -681,7 +681,7 @@ describe('playlistModule', () => {
       flatPlaylistSpawn.mockReturnValue(mockChild);
       const promise = playlistModule.fetchAllPlaylistVideos('PLabc');
 
-      // Playlist.findOne is async — wait for it to resolve before emitting events
+      // Playlist.findOne is async: wait for it to resolve before emitting events
       await new Promise((resolve) => setImmediate(resolve));
       await new Promise((resolve) => setImmediate(resolve));
 

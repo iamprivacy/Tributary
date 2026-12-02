@@ -27,7 +27,7 @@ const DOWNLOADED_COUNT_SQL = `
 class PlaylistDownloadModule {
   /**
    * The tracked videos a download path may queue. Pass the playlist as
-   * `filterBy` on paths where Youtarr picks the videos (scheduled runs,
+   * `filterBy` on paths where Tributary picks the videos (scheduled runs,
    * download all, the suggested batch): `filteredIds` then holds the candidates
    * its download filters skip. They stay in `candidates`, so a path where the
    * user picks the videos can ignore `filteredIds` and queue them anyway.

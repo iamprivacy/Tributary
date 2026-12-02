@@ -184,7 +184,7 @@ function extractYoutubeIdFromPath(filePath) {
 
 /**
  * Decide whether a file in a flat channel folder belongs to a given video.
- * Youtarr names every per-video file "<prefix> [ID]<rest>" (or "[ID]<rest>"
+ * Tributary names every per-video file "<prefix> [ID]<rest>" (or "[ID]<rest>"
  * with an empty prefix), where <rest> is the extension and any sidecar or
  * in-progress suffix (".jpg", ".en.srt", "-fanart.jpg", ".f137.mp4.part").
  * The file's own ID is therefore the last bracketed token, with nothing but

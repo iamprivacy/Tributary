@@ -3,7 +3,7 @@ const express = require('express');
 const REASON_BY_CODE = {
   KEY_INVALID: 'The API key is invalid. Check that you copied it correctly.',
   KEY_RESTRICTED:
-    'The API key has restrictions blocking this host. Remove the application restrictions in Google Cloud Console or allow the Youtarr server host.',
+    'The API key has restrictions blocking this host. Remove the application restrictions in Google Cloud Console or allow the Tributary server host.',
   API_NOT_ENABLED:
     'The API key is valid, but YouTube Data API v3 is not enabled on its project. Enable it in Google Cloud Console under APIs & Services > Library.',
   QUOTA_EXCEEDED:
@@ -13,7 +13,7 @@ const REASON_BY_CODE = {
     'Could not reach the YouTube API. Check your server\'s internet connection.',
   SERVER_ERROR: 'YouTube\'s API returned a server error. Try again later.',
   UNKNOWN:
-    'The key failed validation for an unknown reason. See the Youtarr server logs for details.',
+    'The key failed validation for an unknown reason. See the Tributary server logs for details.',
 };
 
 /**

@@ -1,9 +1,9 @@
 // Runs grabs in the background, on the pattern of externalRequestExecutor:
 // addfile only stores a row; this picks pending rows up, queues an ordinary
-// Youtarr download, and when that job ends stages the file for Sonarr or
+// Tributary download, and when that job ends stages the file for Sonarr or
 // Radarr. It wakes on a new grab, on every finished job, and on a one-minute
 // sweep that also recovers what a restart interrupted. Nothing here removes
-// a video from Youtarr's library; with "remove after import" on, the sweep
+// a video from Tributary's library; with "remove after import" on, the sweep
 // hands that to libraryCopyRemover. A download YouTube blocked does not fail
 // its grab: the grab waits and is tried again (see blockWait).
 const crypto = require('crypto');
@@ -43,11 +43,11 @@ const ABSENT_CODES = new Set(['ENOENT', 'ENOTDIR']);
 const NO_ENDED_JOBS = new Set();
 // Shown in Sonarr and Radarr as the reason a download failed.
 const MESSAGES = {
-  queueFailed: 'Youtarr could not queue the download',
-  notStarted: 'Youtarr could not start the download',
-  stagingFailed: 'Youtarr could not stage the file for import',
-  audioOnly: 'Youtarr downloaded audio only for this video, so there is no video file to import',
-  stopped: 'The download was stopped in Youtarr',
+  queueFailed: 'Tributary could not queue the download',
+  notStarted: 'Tributary could not start the download',
+  stagingFailed: 'Tributary could not stage the file for import',
+  audioOnly: 'Tributary downloaded audio only for this video, so there is no video file to import',
+  stopped: 'The download was stopped in Tributary',
   noFile: 'The download finished without a video file (members-only, filtered or unavailable)',
   stillBlocked: 'YouTube blocked the download, and it was still blocked after a day of retries',
 };

@@ -249,7 +249,7 @@ function createExternalApiRoutes({
    *       - { in: query, name: sortBy, schema: { type: string, enum: [date, title, duration] } }
    *       - { in: query, name: sortOrder, schema: { type: string, enum: [asc, desc] } }
    *     responses:
-   *       200: { description: Complete cursor-paginated cached catalog; no Plex-derived signal enters Youtarr }
+   *       200: { description: Complete cursor-paginated cached catalog; no Plex-derived signal enters Tributary }
    */
   router.get('/videos', async (req, res) => {
     try {
@@ -264,7 +264,7 @@ function createExternalApiRoutes({
    * /external-api/v1/videos/{youtubeId}:
    *   get:
    *     summary: Read full curated metadata for one eligible cached video
-   *     description: Returns the catalog identity and status plus the metadata used by Youtarr's video detail modal. Metadata comes only from Youtarr's local cache and is null when nothing is cached; this endpoint never contacts YouTube.
+   *     description: Returns the catalog identity and status plus the metadata used by Tributary's video detail modal. Metadata comes only from Tributary's local cache and is null when nothing is cached; this endpoint never contacts YouTube.
    *     tags: [External API]
    *     security: [{ ExternalApiKeyAuth: [] }]
    *     parameters:

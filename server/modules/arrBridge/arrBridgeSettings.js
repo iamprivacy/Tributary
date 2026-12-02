@@ -33,21 +33,21 @@ function hostOf(url) {
 }
 
 // "Could not reach" alone does not say what to change. A name that does not
-// resolve, localhost (which is Youtarr's own container) and an address that
+// resolve, localhost (which is Tributary's own container) and an address that
 // never answers each need a different fix, and Docker setups meet all three.
 function unreachableMessage(appName, { code, url } = {}) {
   const host = hostOf(url);
   if (NAME_NOT_FOUND_CODES.has(code)) {
-    return `Youtarr could not find a server called "${host}". From Docker, another container's name only works when both containers are on the same network.`;
+    return `Tributary could not find a server called "${host}". From Docker, another container's name only works when both containers are on the same network.`;
   }
   const refused = REFUSED_CODES.has(code);
   const noAnswer = NO_ANSWER_CODES.has(code);
   if ((refused || noAnswer) && LOOPBACK_HOSTS.has(host)) {
-    return `Nothing answers at that address. Youtarr runs in a container, where localhost is Youtarr itself: use the name or IP address of the machine ${appName} runs on.`;
+    return `Nothing answers at that address. Tributary runs in a container, where localhost is Tributary itself: use the name or IP address of the machine ${appName} runs on.`;
   }
   if (refused) return `Nothing answers at that address. Check the port, and that ${appName} is running.`;
   if (noAnswer) {
-    return `${appName} did not answer in time. Check that Youtarr's container can reach that address: a port published only on the host's localhost cannot be reached from a container.`;
+    return `${appName} did not answer in time. Check that Tributary's container can reach that address: a port published only on the host's localhost cannot be reached from a container.`;
   }
   return `Could not reach ${appName} at that address.`;
 }
@@ -206,12 +206,12 @@ function createArrBridgeSettings({
 
   /**
    * Whether the app sees the staging folder under the path it is told. The
-   * proof is one of the category folders Youtarr keeps there, so another
+   * proof is one of the category folders Tributary keeps there, so another
    * folder that happens to exist at that path does not pass. When it does
    * not, the app is asked a little more: whether a Remote Path Mapping of
    * its own leads to the folder, where it runs, and whether it sees the
    * folder where the host has it. Nothing the app listed or named leaves
-   * this function, only verdicts and a path Youtarr built itself.
+   * this function, only verdicts and a path Tributary built itself.
    * @param {'sonarr'|'radarr'} app
    * @returns {Promise<{ok: false, reason: string, message: string}|
    *   {ok: true, visible: boolean, path: string, via?: 'mapping',
@@ -273,7 +273,7 @@ function createArrBridgeSettings({
     const suggestedPath = await ask(async () => {
       const guesses = [
         ...hostPathCandidates(getHostDownloadsFolder(), { windows: runsIn === 'windows' }),
-        // With a path of its own entered, the app may still see Youtarr's.
+        // With a path of its own entered, the app may still see Tributary's.
         ...(runsIn === 'windows' ? [] : [staging.stagingRoot()]),
       ];
       const untried = [...new Set(guesses)].filter((guess) => guess !== folderPath).slice(0, MAX_EXTRA_PATHS);
@@ -288,7 +288,7 @@ function createArrBridgeSettings({
       visible: false,
       path: folderPath,
       ...(runsIn ? { runsIn } : {}),
-      // A path Youtarr built from its own settings, never one the app named.
+      // A path Tributary built from its own settings, never one the app named.
       ...(suggestedPath ? { suggestedPath } : {}),
     };
   }

@@ -469,16 +469,16 @@ function buildDownloadPauseContent(status = {}) {
 
   return {
     title: '⏸️ Downloads Paused',
-    summary: `Youtarr has stopped downloading because ${because}.`,
+    summary: `Tributary has stopped downloading because ${because}.`,
     reasons,
     footer: footers.join(' ')
   };
 }
 
 const COOKIES_REJECTED_SUMMARY =
-  'YouTube no longer accepts the cookies Youtarr is using. ' +
+  'YouTube no longer accepts the cookies Tributary is using. ' +
   'They have expired or were rotated by the browser they were exported from.';
-const COOKIES_UNUSABLE_SUMMARY = 'Youtarr can no longer use your cookie file.';
+const COOKIES_UNUSABLE_SUMMARY = 'Tributary can no longer use your cookie file.';
 const COOKIES_INVALID_EFFECT =
   'Public videos keep downloading, but members-only videos, Watch Later and private playlists ' +
   'will not download until the cookies are replaced.';

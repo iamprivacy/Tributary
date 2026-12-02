@@ -34,7 +34,7 @@ function parseCsvLine(line) {
 
   while (i <= line.length) {
     if (i === line.length) {
-      // End of line — push empty field if we haven't consumed everything
+      // End of line: push empty field if we haven't consumed everything
       fields.push('');
       break;
     }
@@ -65,7 +65,7 @@ function parseCsvLine(line) {
         i++;
       }
     } else {
-      // Unquoted field — read until comma or end of line
+      // Unquoted field: read until comma or end of line
       let field = '';
       while (i < line.length && line[i] !== ',') {
         field += line[i];
@@ -110,7 +110,7 @@ function parseCsv(buffer) {
   // The first non-empty line must be a header (3 columns, middle column looks like a URL header)
   // We don't verify exact header text (locale-dependent) but do require exactly 3 comma-separated
   // columns in the first line. We detect a header by confirming the first field does NOT look like
-  // a channel ID — if it starts with UC and is long enough, the header is missing.
+  // a channel ID: if it starts with UC and is long enough, the header is missing.
   const firstLine = lines[0].trim();
   const headerFields = parseCsvLine(firstLine);
 
@@ -152,7 +152,7 @@ function parseCsv(buffer) {
       continue;
     }
 
-    // Deduplicate by channel ID — keep the first occurrence
+    // Deduplicate by channel ID: keep the first occurrence
     if (seen.has(channelId)) {
       logger.debug({ channelId }, 'Skipping duplicate channel ID');
       continue;

@@ -2,9 +2,9 @@
 //
 // `removed` stays the single "no file" flag every query reads. The reason
 // columns say who removed it: a removed row whose reason is 'not_found' is
-// MISSING (Youtarr expected a file and could not find it); a removed row with
+// MISSING (Tributary expected a file and could not find it); a removed row with
 // any other reason, including none (rows removed before the reason was
-// recorded), is DELETED (Youtarr removed the file, or the user said it is gone).
+// recorded), is DELETED (Tributary removed the file, or the user said it is gone).
 const { Op } = require('sequelize');
 
 const REMOVAL_REASONS = {

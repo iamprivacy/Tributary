@@ -5,7 +5,7 @@ const PUBLISHED = new Date('2026-11-05T12:29:00.000Z');
 const PUBLISHED_RFC822 = 'Thu, 05 Nov 2026 12:29:00 GMT';
 
 const makeChannel = (overrides = {}) => ({
-  title: 'Youtarr downloads',
+  title: 'Tributary downloads',
   link: 'https://youtarr.example.com',
   description: 'Recently downloaded videos',
   lastBuildDate: PUBLISHED,
@@ -67,7 +67,7 @@ describe('renderRss', () => {
   test('writes the channel fields', () => {
     const xml = renderRss(makeChannel());
 
-    expect(xml).toContain('<title>Youtarr downloads</title>');
+    expect(xml).toContain('<title>Tributary downloads</title>');
     expect(xml).toContain('<link>https://youtarr.example.com</link>');
     expect(xml).toContain('<description>Recently downloaded videos</description>');
     expect(xml).toContain(`<lastBuildDate>${PUBLISHED_RFC822}</lastBuildDate>`);

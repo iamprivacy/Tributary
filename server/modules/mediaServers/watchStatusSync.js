@@ -27,7 +27,7 @@ const PERCENT_TOLERANCE = 0.05;
 // incremental watermark, so an event on the boundary second is never missed.
 const WATERMARK_OVERLAP_MS = 60_000;
 
-// Trailing "[<youtube-id>].<ext>" token every Youtarr download carries
+// Trailing "[<youtube-id>].<ext>" token every Tributary download carries
 // (see filesystem/constants.js); same pattern the filesystem rescan uses.
 const YOUTUBE_ID_SUFFIX_RE = /\[([^[\]]+)\]\.[a-z0-9]+$/i;
 
@@ -52,7 +52,7 @@ function clientErrorMessage(err) {
     const status = err.response?.status;
     return status ? `request failed (HTTP ${status})` : `request failed (${err.code || 'network error'})`;
   }
-  return 'internal error during sync; check Youtarr logs';
+  return 'internal error during sync; check Tributary logs';
 }
 
 function sameNumber(stored, incoming, tolerance = 0) {
@@ -127,7 +127,7 @@ class WatchStatusSync {
       }
 
       // Missing (removed) videos are candidates too: the file may have moved
-      // out of Youtarr's view but still exist on a media server and keep
+      // out of Tributary's view but still exist on a media server and keep
       // accruing watch state.
       const videos = await Video.findAll({
         where: { filePath: { [Op.ne]: null } },
@@ -232,18 +232,18 @@ class WatchStatusSync {
   // Match primarily by the trailing "[<youtube-id>].<ext>" filename token
   // (ids are globally unique), so files moved or renamed on the server side
   // still match; basename is the fallback. Ties go to the path closest to
-  // the stored filePath (mount views differ between Youtarr and the
+  // the stored filePath (mount views differ between Tributary and the
   // servers). A video matches ALL user entries of its best-scoring path,
   // not just one.
   //
   // requireCurrentCopy is for listings of watched/in-progress items only,
   // where a video's current copy is missing whenever it has no watch state,
   // so the closest path can be another copy (a stale duplicate, or another
-  // video sharing a legacy basename). When the server shows Youtarr's folder
+  // video sharing a legacy basename). When the server shows Tributary's folder
   // layout (any match sharing the file's parent folder), a video whose file
-  // Youtarr still has only takes such a match; a server with its own layout
+  // Tributary still has only takes such a match; a server with its own layout
   // matches as usual, so a layout difference never stops a whole server
-  // syncing. Videos Youtarr lost keep the best match: that is the moved-file
+  // syncing. Videos Tributary lost keep the best match: that is the moved-file
   // case.
   _matchVideos(videos, entries, { requireCurrentCopy = false } = {}) {
     const entriesByPath = new Map();

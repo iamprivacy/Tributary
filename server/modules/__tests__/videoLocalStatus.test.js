@@ -40,7 +40,7 @@ it('merges downloaded and removed records while leaving unknown videos alone', a
   expect(results[2]).toEqual({ youtubeId: 'ccccccccccc', status: 'never_downloaded', inArchive: false });
 });
 
-it('reports a video Youtarr removed as deleted, with why', async () => {
+it('reports a video Tributary removed as deleted, with why', async () => {
   Video.findAll.mockResolvedValue([
     { id: 3, youtubeId: 'ddddddddddd', removed: true, removed_reason: 'auto_removal',
       removed_at: new Date('2026-10-03T00:00:00Z'), removed_detail: 'older than 30 days' },

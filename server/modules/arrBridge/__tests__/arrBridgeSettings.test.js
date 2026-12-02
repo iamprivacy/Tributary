@@ -189,17 +189,17 @@ describe('arrBridgeSettings', () => {
         expect(await attempt('http://sonarr4:8989', code)).toEqual({
           ok: false,
           reason: 'unreachable',
-          message: 'Youtarr could not find a server called "sonarr4". From Docker, another container\'s name only works when both containers are on the same network.',
+          message: 'Tributary could not find a server called "sonarr4". From Docker, another container\'s name only works when both containers are on the same network.',
         });
       });
 
       test.each(['http://localhost:8989', 'http://127.0.0.1:8989', 'http://[::1]:8989'])(
-        'nothing listening at %s, which is Youtarr itself',
+        'nothing listening at %s, which is Tributary itself',
         async (url) => {
           expect(await attempt(url, 'ECONNREFUSED')).toEqual({
             ok: false,
             reason: 'unreachable',
-            message: 'Nothing answers at that address. Youtarr runs in a container, where localhost is Youtarr itself: use the name or IP address of the machine Sonarr runs on.',
+            message: 'Nothing answers at that address. Tributary runs in a container, where localhost is Tributary itself: use the name or IP address of the machine Sonarr runs on.',
           });
         }
       );
@@ -216,14 +216,14 @@ describe('arrBridgeSettings', () => {
         expect(await attempt('http://192.168.1.174:8989', code)).toEqual({
           ok: false,
           reason: 'unreachable',
-          message: 'Sonarr did not answer in time. Check that Youtarr\'s container can reach that address: a port published only on the host\'s localhost cannot be reached from a container.',
+          message: 'Sonarr did not answer in time. Check that Tributary\'s container can reach that address: a port published only on the host\'s localhost cannot be reached from a container.',
         });
       });
 
-      test('a localhost address that times out is still explained as Youtarr itself', async () => {
+      test('a localhost address that times out is still explained as Tributary itself', async () => {
         const result = await attempt('http://localhost:8989', 'ERR_CANCELED');
 
-        expect(result.message).toMatch(/localhost is Youtarr itself/);
+        expect(result.message).toMatch(/localhost is Tributary itself/);
       });
 
       test('the stored test explains it the same way', async () => {
@@ -238,7 +238,7 @@ describe('arrBridgeSettings', () => {
 
         const result = await settings.testStoredConnection('radarr');
 
-        expect(result.message).toMatch(/^Youtarr could not find a server called "radarr"\./);
+        expect(result.message).toMatch(/^Tributary could not find a server called "radarr"\./);
       });
     });
 
@@ -399,7 +399,7 @@ describe('arrBridgeSettings', () => {
   describe('checkSharedFolder', () => {
     const SONARR = { arrBridgeSonarrUrl: 'http://sonarr:8989', arrBridgeSonarrApiKey: SONARR_KEY };
 
-    test('the app sees the folder when it lists one of the category folders Youtarr keeps there', async () => {
+    test('the app sees the folder when it lists one of the category folders Tributary keeps there', async () => {
       const { settings, client } = setup(SONARR);
 
       const result = await settings.checkSharedFolder('sonarr');
@@ -610,7 +610,7 @@ describe('arrBridgeSettings', () => {
           });
         });
 
-        test('Youtarr\'s own path, when the path entered is the wrong one', async () => {
+        test('Tributary\'s own path, when the path entered is the wrong one', async () => {
           const { settings } = setup(
             { ...SONARR, arrBridgeStagingPath: '/wrong/.arr-staging' },
             { folderNames: seesAt('/data/.arr-staging'), status: inDocker }
@@ -621,7 +621,7 @@ describe('arrBridgeSettings', () => {
           });
         });
 
-        test('none, when the app sees the folder at no path Youtarr can tell', async () => {
+        test('none, when the app sees the folder at no path Tributary can tell', async () => {
           const { settings } = setup(SONARR, {
             folderNames: seesAt('/somewhere/else'), status: onWindows, hostDownloadsFolder: '/e/Youtube16TB',
           });

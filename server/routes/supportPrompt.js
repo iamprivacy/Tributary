@@ -2,7 +2,7 @@ const express = require('express');
 const logger = require('../logger');
 
 /**
- * Support prompt routes: the one-time "consider supporting Youtarr" dialog.
+ * Support prompt routes: the one-time "consider supporting Tributary" dialog.
  *
  * @swagger
  * tags:

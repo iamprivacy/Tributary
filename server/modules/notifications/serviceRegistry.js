@@ -7,7 +7,7 @@
  * Each service defines:
  * - name: Display name for the service
  * - patterns: Array of detection functions (url => boolean)
- * - supportsRichFormatting: Whether Youtarr provides custom rich formatting
+ * - supportsRichFormatting: Whether Tributary provides custom rich formatting
  * - formatter: Module path for the formatter (lazy loaded)
  * - sendMethod: How to send ('discord-embed', 'apprise-html', 'apprise-markdown', 'apprise-plain')
  */

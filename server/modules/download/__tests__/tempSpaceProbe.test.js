@@ -38,7 +38,7 @@ const conversionFailure = (overrides = {}) => ({
   ...overrides,
 });
 
-// 4 KiB blocks, like the filesystems Youtarr runs on.
+// 4 KiB blocks, like the filesystems Tributary runs on.
 const BLOCK_SIZE = 4096;
 const freeSpace = (bytes, totalBytes = 250 * GB) => ({
   bsize: BLOCK_SIZE,

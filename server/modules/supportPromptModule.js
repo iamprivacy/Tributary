@@ -12,12 +12,12 @@ function toValidDate(value) {
 }
 
 /**
- * The one-time "consider supporting Youtarr" prompt: decides whether this
+ * The one-time "consider supporting Tributary" prompt: decides whether this
  * install should see it, and records that it was shown so it never returns.
  */
 class SupportPromptModule {
   async shouldShow() {
-    // Elfhosted users already pay for Youtarr through their host.
+    // Elfhosted users already pay for Tributary through their host.
     if (configModule.isElfhostedPlatform()) return false;
     if (configModule.getConfig().supportPromptShownAt) return false;
 

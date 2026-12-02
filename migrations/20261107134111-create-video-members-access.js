@@ -4,7 +4,7 @@ const { createTableIfNotExists, addIndexIfMissing, dropTableIfExists } = require
 
 module.exports = {
   async up(queryInterface, Sequelize) {
-    // One row per members-only video Youtarr has seen. A row is itself the
+    // One row per members-only video Tributary has seen. A row is itself the
     // signal that the video is members-only, even from an untracked channel.
     await createTableIfNotExists(queryInterface, 'video_members_access', {
       youtube_id: { type: Sequelize.STRING(20), primaryKey: true, allowNull: false },

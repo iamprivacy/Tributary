@@ -218,7 +218,7 @@ describe('/arr/sabnzbd/api', () => {
     const res = await supertest(app).get(`/arr/sabnzbd/api?mode=queue&apikey=${KEY}`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: false, error: 'Youtarr could not answer the request' });
+    expect(res.body).toEqual({ status: false, error: 'Tributary could not answer the request' });
     expect(JSON.stringify(log.error.mock.calls)).not.toContain(KEY);
   });
 });

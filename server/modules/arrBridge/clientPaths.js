@@ -1,7 +1,7 @@
 // The staging folder's path as Sonarr or Radarr know it: the forms it may
 // take, how such a path is extended, the paths an app may know the folder
 // under, and what a Remote Path Mapping in the app makes of a path. Pure.
-// These paths are only reported to the apps and asked about there; Youtarr
+// These paths are only reported to the apps and asked about there; Tributary
 // never opens one itself.
 const { ARR_STAGING_DIR_NAME } = require('../filesystem/constants');
 
@@ -101,7 +101,7 @@ function windowsFormOf(folder) {
 }
 
 /**
- * Where an app that runs on the same machine as Youtarr's container may see
+ * Where an app that runs on the same machine as Tributary's container may see
  * the staging folder: inside the downloads folder as the host knows it.
  * @param {unknown} downloadsFolder - The host's downloads folder, as configured
  * @param {{windows: boolean}} options - Whether the app runs on Windows

@@ -90,7 +90,7 @@ async function isDirectoryEmpty(dirPath) {
 }
 
 /**
- * Check if a directory is "effectively empty" — either truly empty
+ * Check if a directory is "effectively empty": either truly empty
  * or contains only ignorable files (e.g., poster.jpg)
  *
  * @param {string} dirPath - Directory path to check
@@ -159,7 +159,7 @@ function isVideoDirectory(dirPath) {
 }
 
 /**
- * Whether a directory name is the one Youtarr gives a video's own folder:
+ * Whether a directory name is the one Tributary gives a video's own folder:
  * "<prefix> - <youtubeId>", or just "<youtubeId>" (see composeVideoFolderName).
  *
  * @param {string} dirName - Bare directory name (no path)

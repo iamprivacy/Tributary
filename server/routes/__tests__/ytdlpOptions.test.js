@@ -116,7 +116,7 @@ describe('POST /api/ytdlp/validate-args', () => {
   });
 });
 
-describe('POST /api/ytdlp/validate-args — rate limiter wiring', () => {
+describe('POST /api/ytdlp/validate-args: rate limiter wiring', () => {
   test('invokes the provided rate limiter middleware before the handler', async () => {
     const limiter = jest.fn((_req, res) =>
       res.status(429).json({ error: 'too many' })

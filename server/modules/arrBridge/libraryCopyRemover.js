@@ -1,5 +1,5 @@
 // The opt-in "remove after import" setting: once Sonarr or Radarr has a grab's
-// file in its own library, Youtarr removes the copy it downloaded for that
+// file in its own library, Tributary removes the copy it downloaded for that
 // grab. The app sends the same history delete after an import and after a
 // removal there, so the only proof of an import is the app's own history,
 // read through the connection the user set up. Without that proof the copy

@@ -70,7 +70,7 @@ describe('customArgsParser.checkCustomArgs', () => {
     '--no-allow-unplayable-formats',
     '--no-restrict-filenames',
     '--no-colors',
-  ])('allows %s (a yt-dlp default Youtarr does not override) without a warning', (input) => {
+  ])('allows %s (a yt-dlp default Tributary does not override) without a warning', (input) => {
     const r = checkCustomArgs(input);
     expect(r).toEqual({ ok: true, args: [input], blocked: [], warnings: [], errors: [] });
   });
@@ -149,7 +149,7 @@ describe('customArgsParser.checkCustomArgs', () => {
       expect(r.blocked[0].option).toBe('--exec-before-download');
     });
 
-    test('--no-exec is blocked because it would remove Youtarr\'s own post-processing', () => {
+    test('--no-exec is blocked because it would remove Tributary\'s own post-processing', () => {
       const r = checkCustomArgs('--no-exec');
       expect(r.blocked[0].option).toBe('--no-exec');
       expect(r.blocked[0].reason).toMatch(/post-processing/i);
@@ -197,13 +197,13 @@ describe('customArgsParser.checkCustomArgs', () => {
       ['--no-windows-filenames', '--no-windows-filenames', /filename/i],
       ['--no-sponsorblock', '--no-sponsorblock', /SponsorBlock/],
       ['--no-abort-on-error', '--no-abort-on-error', /post-processing/i],
-    ])('%s is accepted with a warning about what Youtarr expects', (input, option, reason) => {
+    ])('%s is accepted with a warning about what Tributary expects', (input, option, reason) => {
       const r = checkCustomArgs(input);
       expect(r.ok).toBe(true);
       expect(r.warnings).toEqual([{ given: option, option, reason: expect.stringMatching(reason) }]);
     });
 
-    test('--no-match-filters warns that it clears Youtarr filters', () => {
+    test('--no-match-filters warns that it clears Tributary filters', () => {
       const r = checkCustomArgs('--no-match-filters');
       expect(r.ok).toBe(true);
       expect(r.warnings[0].option).toBe('--no-match-filters');

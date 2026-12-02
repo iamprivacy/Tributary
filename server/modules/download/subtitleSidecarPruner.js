@@ -6,12 +6,12 @@ const {
   isPlainLanguageCode,
 } = require('./subtitleLanguages');
 
-// Youtarr names subtitle sidecars "<name> [ID].<code>.srt", where <code> is
+// Tributary names subtitle sidecars "<name> [ID].<code>.srt", where <code> is
 // the track code yt-dlp used (en, en-GB, zh-Hans, en-orig).
 const SUBTITLE_SIDECAR_CODE = /\]\.([A-Za-z0-9-]+)\.srt$/;
 
 // Canonical yt-dlp options that change which subtitle tracks are requested. A
-// repeated --sub-langs is appended to Youtarr's own value rather than replacing
+// repeated --sub-langs is appended to Tributary's own value rather than replacing
 // it, so with any of these in the custom args the effective selection is
 // unknown here and nothing is pruned. checkCustomArgs resolves every spelling
 // (--srt-langs, --sub-lang, --all-sub, ...) to one of these canonical names.

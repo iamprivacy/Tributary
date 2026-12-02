@@ -23,7 +23,7 @@ function validateSubFolderName(subFolder) {
   const trimmed = subFolder.trim();
 
   if (RESERVED_SUB_FOLDERS.includes(trimmed.toLowerCase())) {
-    return { valid: false, error: `Subfolder name "${trimmed}" is reserved by Youtarr and cannot be used` };
+    return { valid: false, error: `Subfolder name "${trimmed}" is reserved by Tributary and cannot be used` };
   }
   if (trimmed.length > MAX_SUBFOLDER_LENGTH) {
     return { valid: false, error: 'Subfolder name must be 100 characters or less' };

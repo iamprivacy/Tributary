@@ -114,7 +114,7 @@ class StatusSummaryModule {
     if (sinceStartup && hasRunResult(sinceStartup)) return sinceStartup;
     const fromHistory = this.getLastRunFromJobHistory();
     if (!fromHistory) return sinceStartup;
-    // Only a run that finished looking can say when Youtarr last checked.
+    // Only a run that finished looking can say when Tributary last checked.
     return sinceStartup?.status === 'success'
       ? { ...fromHistory, lastCheckedAt: sinceStartup.lastCheckedAt }
       : fromHistory;

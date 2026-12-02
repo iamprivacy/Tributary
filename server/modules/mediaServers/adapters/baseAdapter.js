@@ -1,5 +1,5 @@
 /**
- * BaseAdapter — interface contract for media-server adapters.
+ * BaseAdapter: interface contract for media-server adapters.
  * Concrete adapters (plex, jellyfin, emby) extend this and implement all
  * methods. Each concrete adapter must also set `this.serverType` in its
  * constructor ('plex' | 'jellyfin' | 'emby'); orchestration and routes key on
@@ -64,7 +64,7 @@ class BaseAdapter {
 }
 
 /**
- * Cross-platform basename extraction. Node's `path.basename()` is OS-aware —
+ * Cross-platform basename extraction. Node's `path.basename()` is OS-aware -
  * on a Linux container it doesn't treat `\` as a separator, which breaks
  * matching when the media server runs on Windows (Plex reports files as
  * `Q:\Media\Channel\file.mp4`). This helper splits on either separator.

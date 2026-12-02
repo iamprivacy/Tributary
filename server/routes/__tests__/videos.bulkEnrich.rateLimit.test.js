@@ -2,7 +2,7 @@
 'use strict';
 
 // The sibling routes test mocks express-rate-limit to bypass it. This file
-// intentionally does not — we are testing that the limiter engages.
+// intentionally does not: we are testing that the limiter engages.
 const express = require('express');
 const request = require('supertest');
 

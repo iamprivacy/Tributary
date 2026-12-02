@@ -84,7 +84,7 @@ function createArrBridgeRoutes({ arrBridgeLimiter, arrBridge }) {
       return res.status(status).json(json);
     } catch (err) {
       req.log.error({ err }, 'Sonarr/Radarr download client request failed');
-      return res.status(200).json(sabnzbdResponses.error('Youtarr could not answer the request'));
+      return res.status(200).json(sabnzbdResponses.error('Tributary could not answer the request'));
     }
   }
 

@@ -585,7 +585,7 @@ describe('filesystem/directoryManager', () => {
 
     it('should default includeIgnorableFiles to false (backward compat)', async () => {
       fsPromises.access.mockResolvedValueOnce();
-      // Directory contains only poster.jpg — should NOT be removed with default options
+      // Directory contains only poster.jpg: should NOT be removed with default options
       fsPromises.readdir.mockResolvedValueOnce(['poster.jpg']);
 
       const result = await cleanupEmptyChannelDirectory('/videos/ChannelName', baseDir);
@@ -597,9 +597,9 @@ describe('filesystem/directoryManager', () => {
     describe('with includeIgnorableFiles: true (race-safety + AppleDouble)', () => {
       it('only unlinks ignorable entries even if a real file appears between reads', async () => {
         fsPromises.access.mockResolvedValueOnce();
-        // First readdir for isDirectoryEffectivelyEmpty — only ignorables
+        // First readdir for isDirectoryEffectivelyEmpty: only ignorables
         fsPromises.readdir.mockResolvedValueOnce(['poster.jpg', '._poster.jpg']);
-        // Second readdir for the unlink loop — race: a real video file appeared
+        // Second readdir for the unlink loop: race: a real video file appeared
         fsPromises.readdir.mockResolvedValueOnce(['poster.jpg', '._poster.jpg', 'real-video.mp4']);
         fsPromises.unlink.mockResolvedValue();
         fsPromises.rmdir.mockResolvedValueOnce();
@@ -811,7 +811,7 @@ describe('filesystem/directoryManager', () => {
 
       await expect(removeDirectoryResilient(dirPath, { delayMs: 1 })).resolves.toBeUndefined();
 
-      // No retry of fs.rm — we returned cleanly
+      // No retry of fs.rm: we returned cleanly
       expect(fsPromises.rm).toHaveBeenCalledTimes(1);
       expect(fsPromises.unlink).not.toHaveBeenCalled();
     });

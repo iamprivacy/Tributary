@@ -76,7 +76,7 @@ describe('checkLibraryRoot', () => {
     });
   });
 
-  test('reports empty when the root holds only Youtarr\'s temp folder', async () => {
+  test('reports empty when the root holds only Tributary\'s temp folder', async () => {
     const result = await checkLibraryRoot(ROOT, { readdir: diskWith({ [ROOT]: [dir('.youtarr_tmp')] }) });
     expect(result).toEqual(expect.objectContaining({ ok: false, reason: 'empty', path: ROOT }));
   });
@@ -86,7 +86,7 @@ describe('checkLibraryRoot', () => {
     expect(result).toEqual(expect.objectContaining({ ok: false, reason: 'empty', path: ROOT }));
   });
 
-  test('reports empty when the root holds only entries Youtarr itself creates', async () => {
+  test('reports empty when the root holds only entries Tributary itself creates', async () => {
     const readdir = diskWith({
       [ROOT]: [dir('.youtarr_tmp'), dir('__playlists__'), file('.youtarr_healthcheck_1234')],
       [path.join(ROOT, '__playlists__')]: [],
@@ -198,7 +198,7 @@ describe('describeLibraryCheck', () => {
     expect(describeLibraryCheck({ reason: 'empty', path: '/d' })).toBe('The downloads folder is empty.');
     expect(describeLibraryCheck({ reason: 'unreadable', path: '/d' })).toBe('The downloads folder could not be read.');
     expect(describeLibraryCheck({ reason: 'not-found', path: '/d' })).toBe(
-      'Most downloaded videos are not where Youtarr saved them; if you moved files inside the downloads folder, run a rescan.'
+      'Most downloaded videos are not where Tributary saved them; if you moved files inside the downloads folder, run a rescan.'
     );
     expect(describeLibraryCheck({ reason: 'subfolder-empty', path: '/d/__Music' })).toBe('The subfolder __Music is empty.');
     expect(describeLibraryCheck({ reason: 'subfolder-unreadable', path: '/d/__Music' })).toBe('The subfolder __Music could not be read.');

@@ -86,7 +86,7 @@ describe('newznabApi', () => {
       const response = await api.handleApi({ t: 'tvsearch', apikey: KEY, q: 'x', season: '1', ep: '1', cat: '5030' }, ORIGIN);
 
       expect(response.status).toBe(200);
-      expect(response.body).toContain('<error code="900" description="Youtarr could not search YouTube right now"/>');
+      expect(response.body).toContain('<error code="900" description="Tributary could not search YouTube right now"/>');
       expect(response.body).not.toContain('<rss');
       expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ reason: 'hold-timeout' }), expect.any(String));
     });

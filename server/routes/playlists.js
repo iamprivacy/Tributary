@@ -198,7 +198,7 @@ function createPlaylistRoutes({ verifyToken, playlistModule, downloadModule, m3u
    *                 description: YouTube playlist URL
    *     responses:
    *       200:
-   *         description: Playlist info. existing_subscription is null for a playlist Youtarr has never saved; otherwise it reports whether the playlist is subscribed (enabled) and its saved auto_download, default_sub_folder, video_quality, and audio_format, which a restore keeps.
+   *         description: Playlist info. existing_subscription is null for a playlist Tributary has never saved; otherwise it reports whether the playlist is subscribed (enabled) and its saved auto_download, default_sub_folder, video_quality, and audio_format, which a restore keeps.
    *       400:
    *         description: url is missing or is not a YouTube URL or playlist id
    *       403:
@@ -602,7 +602,7 @@ function createPlaylistRoutes({ verifyToken, playlistModule, downloadModule, m3u
         [...downloadedById.values()].map((v) => v.id)
       );
 
-      // Members-only state for any video Youtarr knows is members-only, from
+      // Members-only state for any video Tributary knows is members-only, from
       // the channel listing or a recorded check, so videos of untracked
       // channels are covered too. Unknown on failure, like before this field.
       let membersStates = new Map();

@@ -13,7 +13,7 @@ const ERROR_INCORRECT_CREDENTIALS = 100;
 // error, so this is only for a search that really could not run. An empty
 // page would read as "nothing on YouTube", and a 429 costs far more.
 const ERROR_SEARCH_UNAVAILABLE = 900;
-const SEARCH_UNAVAILABLE_MESSAGE = 'Youtarr could not search YouTube right now';
+const SEARCH_UNAVAILABLE_MESSAGE = 'Tributary could not search YouTube right now';
 
 const xml = (body) => ({ status: 200, contentType: XML_CONTENT_TYPE, body });
 const NOT_FOUND = Object.freeze({ status: 404 });

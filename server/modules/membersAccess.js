@@ -115,7 +115,7 @@ class MembersAccess {
 
   /**
    * Access state for every members-only video among the given ids. A video is
-   * members-only when its listing row says so or Youtarr has recorded it.
+   * members-only when its listing row says so or Tributary has recorded it.
    * @param {string[]} youtubeIds
    * @param {Object} [options]
    * @param {Set<string>} [options.knownMembersOnly] - ids the caller already knows are members-only

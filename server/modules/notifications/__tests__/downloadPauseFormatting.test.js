@@ -40,7 +40,7 @@ describe('buildDownloadPauseContent', () => {
 
   test('blames storage limits for a storage pause', () => {
     const content = buildDownloadPauseContent(pausedStatus);
-    expect(content.summary).toBe('Youtarr has stopped downloading because storage is over your configured limits.');
+    expect(content.summary).toBe('Tributary has stopped downloading because storage is over your configured limits.');
     expect(content.footer).toContain('Settings > Storage Limits');
   });
 
@@ -49,7 +49,7 @@ describe('buildDownloadPauseContent', () => {
       paused: true,
       reasons: [{ type: 'library', libraryReason: 'empty', text: 'the downloads folder is empty' }],
     });
-    expect(content.summary).toBe('Youtarr has stopped downloading because the downloads folder looks unavailable.');
+    expect(content.summary).toBe('Tributary has stopped downloading because the downloads folder looks unavailable.');
     expect(content.reasons).toEqual(['The downloads folder is empty']);
     expect(content.footer).toContain('volume mapping');
     expect(content.footer).not.toContain('Storage Limits');
@@ -61,7 +61,7 @@ describe('buildDownloadPauseContent', () => {
       reasons: [{ type: 'library', text: 'the downloads folder is empty' }, ...pausedStatus.reasons],
     });
     expect(content.summary).toBe(
-      'Youtarr has stopped downloading because the downloads folder looks unavailable and storage is over your configured limits.'
+      'Tributary has stopped downloading because the downloads folder looks unavailable and storage is over your configured limits.'
     );
   });
 

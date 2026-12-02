@@ -9,7 +9,7 @@ const { REMOVAL_STATES, removalState } = require('./videoRemovalState');
 const IGNORE_CHANGE_REFRESH_DELAY_MS = 30 * 1000;
 
 /**
- * Rebuilds what Youtarr publishes for a playlist (its .m3u file and synced
+ * Rebuilds what Tributary publishes for a playlist (its .m3u file and synced
  * media server playlists) when its videos lose their files outside a
  * download, so neither keeps listing a file that is gone.
  */

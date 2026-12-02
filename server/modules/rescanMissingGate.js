@@ -4,7 +4,7 @@
 // elsewhere, or an unmounted share whose mount point a download has written
 // into), not at a library deleted by hand. The walk finds moved and renamed
 // files by YouTube id, so a library reorganized by hand still passes. So does
-// one whose videos were deleted outside Youtarr (in a media server, or by
+// one whose videos were deleted outside Tributary (in a media server, or by
 // hand): their channel folders are still there, while a wrong folder has none
 // of them, so only a video whose channel folder is gone too counts.
 const fs = require('fs');

@@ -43,7 +43,7 @@ function createArrBridgeSettingsRoutes({ verifyToken, arrBridgeConnectionLimiter
    *                   type: boolean
    *                 stagingRoot:
    *                   type: string
-   *                   description: The staging folder inside Youtarr
+   *                   description: The staging folder inside Tributary
    *                 stagingClientPath:
    *                   type: string
    *                   description: The same folder as Sonarr and Radarr are told to find it
@@ -288,7 +288,7 @@ function createArrBridgeSettingsRoutes({ verifyToken, arrBridgeConnectionLimiter
    *                   description: Where the app says it runs, when it does not see the folder
    *                 suggestedPath:
    *                   type: string
-   *                   description: A path the app does see the folder under, built from Youtarr's own settings
+   *                   description: A path the app does see the folder under, built from Tributary's own settings
    *                 reason:
    *                   type: string
    *                 message:
@@ -333,7 +333,7 @@ function createArrBridgeSettingsRoutes({ verifyToken, arrBridgeConnectionLimiter
    *           default: 10
    *       - in: query
    *         name: q
-   *         description: Search text, at most 100 characters and 5 words. A grab must have every word in its release name, its video id, or the title or channel of the video Youtarr holds.
+   *         description: Search text, at most 100 characters and 5 words. A grab must have every word in its release name, its video id, or the title or channel of the video Tributary holds.
    *         schema:
    *           type: string
    *     responses:
@@ -376,7 +376,7 @@ function createArrBridgeSettingsRoutes({ verifyToken, arrBridgeConnectionLimiter
    *                       state:
    *                         type: string
    *                         enum: [waiting, blocked, downloading, ready, failed, handed-off, cancelled]
-   *                         description: "`blocked` is a waiting grab while YouTube blocks downloads: Youtarr tries one waiting grab an hour, for up to a day, instead of failing it."
+   *                         description: "`blocked` is a waiting grab while YouTube blocks downloads: Tributary tries one waiting grab an hour, for up to a day, instead of failing it."
    *                       failMessage:
    *                         type: string
    *                         nullable: true
@@ -389,7 +389,7 @@ function createArrBridgeSettingsRoutes({ verifyToken, arrBridgeConnectionLimiter
    *                         type: string
    *                         format: date-time
    *                         nullable: true
-   *                         description: For a `blocked` grab, when Youtarr next tries a waiting grab. Null when a try is due.
+   *                         description: For a `blocked` grab, when Tributary next tries a waiting grab. Null when a try is due.
    *                       retryRequested:
    *                         type: boolean
    *                         description: For a `blocked` grab, whether a "Try again" asked for it is still to be carried out, which is the case while downloads are paused.
@@ -400,12 +400,12 @@ function createArrBridgeSettingsRoutes({ verifyToken, arrBridgeConnectionLimiter
    *                         type: string
    *                         format: date-time
    *                         nullable: true
-   *                         description: For a failed grab, until when Youtarr leaves its video out of searches. Null once that is over, and for a video that is in the Youtarr library.
+   *                         description: For a failed grab, until when Tributary leaves its video out of searches. Null once that is over, and for a video that is in the Tributary library.
    *                       libraryCopy:
    *                         type: string
    *                         nullable: true
    *                         enum: [checking, removed, kept]
-   *                         description: What the "remove after import" setting did with Youtarr's own copy; null when it was never asked.
+   *                         description: What the "remove after import" setting did with Tributary's own copy; null when it was never asked.
    *                       createdAt:
    *                         type: string
    *                         format: date-time

@@ -4,7 +4,7 @@ const logger = require('../logger');
 // Audio-only downloads have a NULL file_size, so both columns count.
 const STORED_BYTES_SQL = '(COALESCE(videos.file_size, 0) + COALESCE(videos.audio_file_size, 0))';
 
-// Read side of "how much space do Youtarr's downloads use", measured from the
+// Read side of "how much space do Tributary's downloads use", measured from the
 // sizes recorded at download time and corrected by the nightly rescan rather
 // than by walking the output directory, which is slow on network and cloud
 // mounts. Sidecar files (thumbnails, .info.json, NFO, subtitles) are not counted.

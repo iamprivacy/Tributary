@@ -57,7 +57,7 @@ function describeLibraryCheck({ reason, path: checkedPath }) {
     return 'The downloads folder could not be read.';
   case LIBRARY_CHECK_REASONS.NOT_FOUND:
     // Files moved by hand inside the library leave stale paths too, and a rescan repairs those.
-    return 'Most downloaded videos are not where Youtarr saved them; if you moved files inside the downloads folder, run a rescan.';
+    return 'Most downloaded videos are not where Tributary saved them; if you moved files inside the downloads folder, run a rescan.';
   case LIBRARY_CHECK_REASONS.SUBFOLDER_EMPTY:
     return `The subfolder ${subfolder} is empty.`;
   case LIBRARY_CHECK_REASONS.SUBFOLDER_UNREADABLE:
@@ -106,7 +106,7 @@ function subfolderFailure(failures) {
   };
 }
 
-// Entries Youtarr creates itself, possibly on a bare mount point while the
+// Entries Tributary creates itself, possibly on a bare mount point while the
 // share is down, so they say nothing about whether the library is there.
 function isYoutarrManagedEntry(name) {
   return name === LOCAL_TEMP_DIR_NAME || name === M3U_FOLDER_NAME || name === ARR_STAGING_DIR_NAME
@@ -118,7 +118,7 @@ function isYoutarrManagedEntry(name) {
  * of its own, on some setups) must hold something too. A root failure is
  * reported alone; every failing subfolder is reported (see subfolderFailure),
  * since each one only covers the files under it and two shares can be down at once.
- * Entries Youtarr creates itself do not count (see isYoutarrManagedEntry).
+ * Entries Tributary creates itself do not count (see isYoutarrManagedEntry).
  * @param {string} baseDir - The downloads root
  * @param {{ readdir?: Function }} [deps] - fs.promises.readdir, injectable for tests
  * @returns {Promise<{ok: true}|{ok: false, reason: string, path: string, paths?: string[], message: string}>}
@@ -364,12 +364,12 @@ function forgetStoredFilesProbe() {
 }
 
 /**
- * Are downloaded videos where Youtarr saved them? Stats the stored files of a
+ * Are downloaded videos where Tributary saved them? Stats the stored files of a
  * random sample of present videos stored under the root. Catches a downloads
  * folder that is not empty but is not the library either: a volume mapping
  * that points elsewhere, or a bare mount point a download has written into.
  * A file gone from a channel folder that is still there counts as found (see
- * folderExists), so deleting most of a library outside Youtarr passes.
+ * folderExists), so deleting most of a library outside Tributary passes.
  * Fails open (passes) when the sample cannot be read.
  * @param {string} baseDir - The downloads root
  * @param {{findAll: Function, sequelize: {random: Function}}} Video - the Video model
@@ -431,7 +431,7 @@ async function checkLibraryAvailable(baseDir, Video, deps = {}) {
   return probeStoredFiles(baseDir, Video, deps);
 }
 
-// The folders Youtarr's own cleanup leaves behind: it removes a channel folder
+// The folders Tributary's own cleanup leaves behind: it removes a channel folder
 // and a `__subfolder` once their last video is deleted, which empties the
 // downloads folder too. The downloads folder itself is never removed.
 const EMPTIED_REASONS = [

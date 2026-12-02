@@ -29,7 +29,7 @@ describe('m3uGenerator', () => {
       mkdirSync: jest.fn(),
       writeFileSync: jest.fn(),
       existsSync: jest.fn().mockReturnValue(true),
-      // Existing files read as ones Youtarr did not generate unless a test says otherwise.
+      // Existing files read as ones Tributary did not generate unless a test says otherwise.
       readFileSync: jest.fn().mockReturnValue('#EXTM3U\n'),
       unlinkSync: jest.fn(),
       renameSync: jest.fn(),
@@ -85,7 +85,7 @@ describe('m3uGenerator', () => {
     expect(contents).toContain('#PLAYLIST:My PL');
     expect(contents).toMatch(/#EXTINF:120,ChanA - Video 1/);
     expect(contents).toMatch(/\n\.\.\/ChanA\/Video 1\/v1\.mp4/);
-    expect(contents).not.toContain('v2'); // skipped — not downloaded
+    expect(contents).not.toContain('v2'); // skipped: not downloaded
     expect(contents).toMatch(/\n\.\.\/ChanC\/Video 3\/v3\.mp4/);
   });
 
@@ -341,7 +341,7 @@ describe('m3uGenerator', () => {
       expect(fs.unlinkSync).toHaveBeenCalledWith(MP3_PATH);
     });
 
-    // A file at that path Youtarr did not generate for this playlist: a
+    // A file at that path Tributary did not generate for this playlist: a
     // hand-made one, another playlist's main list (a playlist really titled
     // "My PL (MP3)", or the same name under a case-folding mount), or the MP3
     // list of another playlist whose title sanitizes to the same name.

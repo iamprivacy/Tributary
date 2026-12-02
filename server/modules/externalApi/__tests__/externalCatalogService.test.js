@@ -467,7 +467,7 @@ describe('external cached catalog', () => {
       .toBe('/external-api/v1/assets/videos/abcdefghijk/thumbnail');
   });
 
-  test('falls back through Youtarr to a safe upstream thumbnail when no local image exists', async () => {
+  test('falls back through Tributary to a safe upstream thumbnail when no local image exists', async () => {
     sequelize.query.mockResolvedValueOnce([{
       youtube_id: 'abcdefghijk',
       thumbnail: 'https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg',

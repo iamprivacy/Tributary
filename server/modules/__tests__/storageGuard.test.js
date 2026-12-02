@@ -288,7 +288,7 @@ describe('storageGuard', () => {
 
     test('names what was holding downloads when it clears', async () => {
       const checkLibrary = jest.fn().mockResolvedValue({
-        ok: false, reason: 'not-found', path: '/data', message: 'Most downloaded videos are not where Youtarr saved them.',
+        ok: false, reason: 'not-found', path: '/data', message: 'Most downloaded videos are not where Tributary saved them.',
       });
       storageGuard.setLibraryCheck(checkLibrary);
       await storageGuard.refresh();

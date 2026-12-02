@@ -111,7 +111,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
     }
   }
 
-  body += '\n<i>— Youtarr</i>';
+  body += '\n<i>- Tributary</i>';
 
   return { title, body };
 }
@@ -124,7 +124,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
 function formatTestMessage(name) {
   return {
     title: '✅ Test Notification',
-    body: `<b>Testing: ${escapeHtml(name)}</b>\n\nYour Youtarr notifications are working correctly!\n\n📺 <b>Example Video</b>\nChannel Name - Video Title\n<i>⏱️ 10:30</i>\n\n<i>— Youtarr</i>`
+    body: `<b>Testing: ${escapeHtml(name)}</b>\n\nYour Tributary notifications are working correctly!\n\n📺 <b>Example Video</b>\nChannel Name - Video Title\n<i>⏱️ 10:30</i>\n\n<i>- Tributary</i>`
   };
 }
 
@@ -147,7 +147,7 @@ function formatAutoRemovalMessage(cleanupResult) {
     }
   }
 
-  body += '\n<i>— Youtarr</i>';
+  body += '\n<i>- Tributary</i>';
 
   return { title, body };
 }
@@ -166,7 +166,7 @@ function formatDownloadPauseMessage(status) {
   if (footer) {
     body += `\n\n<i>${escapeHtml(footer)}</i>`;
   }
-  body += '\n\n<i>— Youtarr</i>';
+  body += '\n\n<i>- Tributary</i>';
   return { title, body };
 }
 
@@ -177,7 +177,7 @@ function formatDownloadPauseMessage(status) {
  */
 function formatCookiesInvalidMessage(info) {
   const { title, summary, effect, action } = buildCookiesInvalidContent(info);
-  const body = `${escapeHtml(summary)}\n\n${escapeHtml(effect)}\n\n<i>${escapeHtml(action)}</i>\n\n<i>— Youtarr</i>`;
+  const body = `${escapeHtml(summary)}\n\n${escapeHtml(effect)}\n\n<i>${escapeHtml(action)}</i>\n\n<i>- Tributary</i>`;
   return { title, body };
 }
 

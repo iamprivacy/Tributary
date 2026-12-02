@@ -291,7 +291,7 @@ class M3uGenerator {
         if (paths.mp3) candidates.push({ video, mediaPath: paths.mp3, isMp3List: true });
       }
 
-      // Files deleted outside Youtarr drop out here without waiting on a rescan.
+      // Files deleted outside Tributary drop out here without waiting on a rescan.
       const existence = [];
       for (let i = 0; i < candidates.length; i += FILE_EXISTENCE_CHECK_CONCURRENCY) {
         const chunk = candidates.slice(i, i + FILE_EXISTENCE_CHECK_CONCURRENCY);

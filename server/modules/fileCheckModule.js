@@ -142,7 +142,7 @@ class FileCheckModule {
           Object.assign(update, presentColumns());
           hasUpdates = true;
         } else if (!hasAnyFile && !video.removed) {
-          // A row that is already removed (deleted in Youtarr, or marked as
+          // A row that is already removed (deleted in Tributary, or marked as
           // deleted) is left as it is: only a present row becomes missing.
           // A failing subfolder holds back only the rows stored under it.
           const libraryCheck = await getLibraryCheck();

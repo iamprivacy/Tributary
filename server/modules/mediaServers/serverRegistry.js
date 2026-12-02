@@ -8,7 +8,7 @@ class ServerRegistry {
     const adapters = [];
     // Plex is "enabled" when an API key is configured AND a base URL can be resolved.
     // The URL may come from plexUrl, PLEX_URL env var, or be built from plexIP/plexPort/plexViaHttps
-    // — plexModule.getBaseUrl encapsulates that precedence. Pass the resolved URL into the adapter
+    //: plexModule.getBaseUrl encapsulates that precedence. Pass the resolved URL into the adapter
     // via a cloned config so the adapter doesn't need to repeat the resolution.
     const plexUrl = plexModule.getBaseUrl(null, config);
     if (plexUrl && config.plexApiKey) {

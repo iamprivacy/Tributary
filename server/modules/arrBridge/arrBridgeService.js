@@ -38,7 +38,7 @@ function parseListingDate(row) {
 }
 
 /**
- * Upload dates Youtarr already holds. Sonarr's blocklist needs an identical
+ * Upload dates Tributary already holds. Sonarr's blocklist needs an identical
  * publish date, and a yt-dlp search date drifts between searches, so a
  * stored date is preferred even when it is only a listing's approximation.
  * @param {Object} models - { Video, ChannelVideo }
@@ -155,7 +155,7 @@ function createArrBridgeService({
   const settings = createArrBridgeSettings({
     configModule, client: arrClient, staging, getHostDownloadsFolder, logger,
   });
-  // Bridge searches share the YouTube API quota with the rest of Youtarr: past
+  // Bridge searches share the YouTube API quota with the rest of Tributary: past
   // their daily share they use yt-dlp, except daily-show searches, which need
   // the API's exact dates.
   const searchBudget = createSearchBudget({ logger });
@@ -228,7 +228,7 @@ function createArrBridgeService({
 
   /**
    * One page of grabs for the Settings page, newest first, with the title
-   * of each video Youtarr holds. Removed grabs are included: the list is a
+   * of each video Tributary holds. Removed grabs are included: the list is a
    * history.
    * @param {Object} [query] - { page, pageSize, q }
    * @returns {Promise<{grabs: Array<Object>, total: number, page: number, pageSize: number}>}

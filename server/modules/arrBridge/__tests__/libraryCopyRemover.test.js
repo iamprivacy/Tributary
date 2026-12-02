@@ -34,7 +34,7 @@ function grabTable(rows) {
   };
 }
 
-// A grab Sonarr or Radarr took out of its history, whose video Youtarr
+// A grab Sonarr or Radarr took out of its history, whose video Tributary
 // downloaded for it.
 function grab(overrides = {}) {
   return {
@@ -75,7 +75,7 @@ describe('libraryCopyRemover', () => {
   describe('request', () => {
     const handedOff = () => grab({ library_copy: 'owned' });
 
-    test('marks a grab whose video Youtarr downloaded for it', async () => {
+    test('marks a grab whose video Tributary downloaded for it', async () => {
       const { remover, rows } = setup({ rows: [handedOff()] });
 
       await remover.request(rows[0]);

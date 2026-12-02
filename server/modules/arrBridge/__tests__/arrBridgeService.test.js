@@ -389,7 +389,7 @@ describe('arrBridgeService', () => {
       return { service, ArrBridgeGrab, executor };
     }
 
-    test('describes each grab of the page with its state and the title of the video Youtarr holds', async () => {
+    test('describes each grab of the page with its state and the title of the video Tributary holds', async () => {
       const video = { youTubeVideoName: 'BEYBLADE EN Episode 29', youTubeChannelName: 'BEYBLADE Official' };
       const { service, ArrBridgeGrab } = withRows([{ ...grabRow, video }], 31);
 
@@ -435,7 +435,7 @@ describe('arrBridgeService', () => {
       expect(grab.libraryCopy).toBe(shown);
     });
 
-    test('leaves the titles empty for a video Youtarr does not hold', async () => {
+    test('leaves the titles empty for a video Tributary does not hold', async () => {
       const { service } = withRows([{ ...grabRow, status: 'failed', fail_message: 'Video unavailable', video: null }]);
 
       const { grabs: [grab] } = await service.listRecentGrabs();

@@ -273,7 +273,7 @@ class PlaylistModule {
     });
 
     // Prune rows that are no longer in the live playlist (went private, or were
-    // removed on YouTube) so they stop showing in Youtarr and stop being queued.
+    // removed on YouTube) so they stop showing in Tributary and stop being queued.
     // Unknown counts and partial fetches cannot prove that missing entries were
     // removed. A confirmed empty playlist can safely clear the tracked rows.
     if (complete) {

@@ -18,7 +18,7 @@ const statusKeyLimiter = createRateLimiter({
  * @param {Function} deps.verifyToken - Token verification middleware
  * @param {Object} deps.statusSummaryModule - Builds the summary
  * @param {Function} deps.getCachedYtDlpVersion - Installed yt-dlp version
- * @param {string} deps.serverVersion - Running Youtarr version
+ * @param {string} deps.serverVersion - Running Tributary version
  * @returns {express.Router}
  */
 module.exports = function createStatusRoutes({
@@ -51,7 +51,7 @@ module.exports = function createStatusRoutes({
    *               properties:
    *                 version:
    *                   type: string
-   *                   description: Running Youtarr version
+   *                   description: Running Tributary version
    *                 ytDlp:
    *                   type: object
    *                   properties:

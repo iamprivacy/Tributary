@@ -250,7 +250,7 @@ describe('searchService', () => {
       expect(deps.recentlyFailedIds).toHaveBeenCalledWith([failed.youtubeId, other.youtubeId]);
     });
 
-    test('prefers the upload date Youtarr already knows', async () => {
+    test('prefers the upload date Tributary already knows', async () => {
       const match = video('The Office S01E02');
       const known = new Date('2019-05-05T00:00:00.000Z');
       const { service } = setup({ results: [match], knownDates: new Map([[match.youtubeId, known]]) });

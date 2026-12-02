@@ -5,7 +5,7 @@ const { createTableIfNotExists, addIndexIfMissing, dropTableIfExists } = require
 module.exports = {
   async up(queryInterface, Sequelize) {
     // One row per release Sonarr or Radarr grabbed through the bridge. The id
-    // is also the SABnzbd nzo_id; job_id is the Youtarr download job of the
+    // is also the SABnzbd nzo_id; job_id is the Tributary download job of the
     // current attempt. No foreign key to Jobs on purpose: the row outlives
     // the job, and a foreign key would tie this table to the Jobs collation
     // history.

@@ -80,7 +80,7 @@ module.exports = {
       name: 'playlist_sync_state_playlist_server_uq',
     });
 
-    // Safety check — surface any existing channel sub_folder values that would collide with the reserved name
+    // Safety check: surface any existing channel sub_folder values that would collide with the reserved name
     const [conflicts] = await queryInterface.sequelize.query(
       "SELECT id, url, sub_folder FROM channels WHERE LOWER(sub_folder) = 'playlists'"
     );

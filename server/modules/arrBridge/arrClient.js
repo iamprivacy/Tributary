@@ -1,7 +1,7 @@
 // Read-only calls to the user's own Sonarr and Radarr: who the app is and
 // where it runs, what it makes of a release name, one series with its aliases,
 // a series' episodes, the series list, the folders it sees at a path, its
-// Remote Path Mappings, the host it has for Youtarr as a download client, and
+// Remote Path Mappings, the host it has for Tributary as a download client, and
 // whether a download was imported. It returns slim rows, because a full
 // answer runs to tens of MB.
 const axios = require('axios');
@@ -36,7 +36,7 @@ const MESSAGES = {
   redirect: 'the URL answers with a redirect; use the address it redirects to',
   'not-json': 'the answer was not a list; the URL may point at a login page or another app',
   timeout: 'no answer in time',
-  'too-large': 'the answer was larger than Youtarr reads',
+  'too-large': 'the answer was larger than Tributary reads',
   unreachable: 'no usable answer',
 };
 
@@ -216,7 +216,7 @@ function createArrClient({
   }
 
   /**
-   * The Host the app has for Youtarr as a download client: a Remote Path
+   * The Host the app has for Tributary as a download client: a Remote Path
    * Mapping only applies to the download client whose Host it names.
    * @param {{url: string, apiKey: string}} connection
    * @returns {Promise<string[]>} One host per SABnzbd client that points at the bridge

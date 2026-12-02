@@ -73,7 +73,7 @@ function createGrabService({
   async function addGrab({ fields, category }) {
     if (!getSettings().categories.some((entry) => entry.name === category)) {
       const shown = isValidCategoryName(category) ? ` ${category}` : '';
-      return { error: `Category${shown} is not configured in Youtarr` };
+      return { error: `Category${shown} is not configured in Tributary` };
     }
     // One staging folder per category and release title, so a release that
     // is already on its way answers with the grab it has. Another video
@@ -85,7 +85,7 @@ function createGrabService({
     if (existing) {
       return existing.youtube_id === fields.youtubeId
         ? { id: existing.id }
-        : { error: 'A release with this name is already downloading in Youtarr' };
+        : { error: 'A release with this name is already downloading in Tributary' };
     }
 
     const timestamp = now();
@@ -135,7 +135,7 @@ function createGrabService({
 
   /**
    * One page of the Settings page's grab list: every status, removed grabs
-   * too, each with the video Youtarr holds for it as `video`, if any.
+   * too, each with the video Tributary holds for it as `video`, if any.
    * @param {Object} [query] - { page, pageSize, q }, as listQuery reads them
    * @returns {Promise<{rows: Array<Object>, total: number, page: number, pageSize: number}>} Newest first
    */
@@ -165,7 +165,7 @@ function createGrabService({
   }
 
   /**
-   * The Youtarr download, if one is queued or running, is left to finish as
+   * The Tributary download, if one is queued or running, is left to finish as
    * an ordinary download; the executor never stages for a removed grab.
    */
   async function removeFromQueue(id) {
@@ -200,7 +200,7 @@ function createGrabService({
    * status: the app deletes a failed history item within a minute, which
    * turns the row into `removed` before it searches again.
    * A video that is in the library is left out: a grab hands its file over
-   * without a download, so the user can download it in Youtarr and search again.
+   * without a download, so the user can download it in Tributary and search again.
    * @param {string[]} youtubeIds
    * @returns {Promise<Set<string>>}
    */

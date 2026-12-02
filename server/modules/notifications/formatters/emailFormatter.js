@@ -80,7 +80,7 @@ function buildEmailHtml(title, subtitle, content) {
       ${content}
     </div>
     <div class="footer">
-      Sent by Youtarr • ${new Date().toLocaleString()}
+      Sent by Tributary • ${new Date().toLocaleString()}
     </div>
   </div>
 </body>
@@ -118,7 +118,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
     content += `
       <div class="warning-card">
         <strong>⚠️ ${escapeHtml(buildTerminatedCountLabel(terminatedCount))}.</strong>
-        ${terminatedItems ? `<ul>${terminatedItems}</ul>` : '<p>See Youtarr channels list for details.</p>'}
+        ${terminatedItems ? `<ul>${terminatedItems}</ul>` : '<p>See Tributary channels list for details.</p>'}
         ${moreTerminated}
       </div>`;
   }
@@ -135,7 +135,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
     content += `
       <div class="warning-card">
         <strong>⚠️ ${escapeHtml(buildTerminationFailureCountLabel(terminationFailureCount))}.</strong>
-        ${failureItems ? `<ul>${failureItems}</ul>` : '<p>Check Youtarr logs for details.</p>'}
+        ${failureItems ? `<ul>${failureItems}</ul>` : '<p>Check Tributary logs for details.</p>'}
         ${moreFailures}
       </div>`;
   }
@@ -156,7 +156,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
     content += `
       <div class="warning-card">
         <strong>⚠️ ${escapeHtml(buildFailedCountLabel(failedCount))}.</strong>
-        ${failedItems ? `<ul>${failedItems}</ul>` : '<p>See Youtarr download history for details.</p>'}
+        ${failedItems ? `<ul>${failedItems}</ul>` : '<p>See Tributary download history for details.</p>'}
         ${moreFailures}
         ${diagnosisItems}
       </div>`;
@@ -210,7 +210,7 @@ function formatDownloadMessage(finalSummary, videoData, options = {}) {
 function formatTestMessage(name) {
   const content = `
       <p>Testing: <strong>${escapeHtml(name)}</strong></p>
-      <p>Your Youtarr notifications are working correctly!</p>
+      <p>Your Tributary notifications are working correctly!</p>
       <div class="video-card">
         <div class="channel-name">📺 Example Channel</div>
         <div class="video-title">Example Video Title</div>
@@ -247,7 +247,7 @@ function buildAutoRemovalEmailHtml(title, subtitle, content) {
       ${content}
     </div>
     <div class="footer">
-      Sent by Youtarr &bull; ${new Date().toLocaleString()}
+      Sent by Tributary &bull; ${new Date().toLocaleString()}
     </div>
   </div>
 </body>

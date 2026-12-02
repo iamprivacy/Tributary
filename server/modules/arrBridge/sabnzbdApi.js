@@ -8,7 +8,7 @@ const responses = require('./sabnzbdResponses');
 const PLAIN_MODE_PATTERN = /^[a-z_]{1,30}$/;
 // Sonarr's Test looks for this exact text.
 const WRONG_KEY_MESSAGE = 'API Key Incorrect';
-const NOT_OURS_MESSAGE = 'Not a Youtarr NZB';
+const NOT_OURS_MESSAGE = 'Not a Tributary NZB';
 
 const ok = (json) => ({ status: 200, json });
 const splitIds = (value) => (typeof value === 'string' ? value.split(',').map((id) => id.trim()).filter(Boolean) : []);

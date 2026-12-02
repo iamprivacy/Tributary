@@ -7,7 +7,7 @@ class ExternalWorkLimitError extends Error {
 }
 
 function createExternalWorkLimiter({
-  // Youtarr's downloader already permits one running download. Reserve one
+  // Tributary's downloader already permits one running download. Reserve one
   // slot from the global ceiling of three for that asynchronous queue.
   concurrency = Number(process.env.EXTERNAL_API_WORK_CONCURRENCY || 2),
   maxQueue = Number(process.env.EXTERNAL_API_WORK_QUEUE || 20),

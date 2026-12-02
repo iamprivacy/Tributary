@@ -107,7 +107,7 @@ function initialize(deps = {}) {
 
     // Always scan for orphan empty channel directories, regardless of auto-removal settings.
     // This handles directories left behind from deletions before the cleanup feature existed,
-    // or from files deleted outside of Youtarr.
+    // or from files deleted outside of Tributary.
     let orphans = NO_ORPHAN_RESULT;
     try {
       const removal = await videoDeletionModule.cleanupOrphanDirectories();

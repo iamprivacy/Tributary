@@ -210,7 +210,7 @@ describe('grabExecutor', () => {
       await executor.runOnce();
 
       expect(rows[0]).toMatchObject({
-        status: 'failed', fail_message: 'Youtarr could not queue the download', completed_at: NOW,
+        status: 'failed', fail_message: 'Tributary could not queue the download', completed_at: NOW,
       });
     });
 
@@ -262,7 +262,7 @@ describe('grabExecutor', () => {
       await executor.runOnce();
 
       expect(rows[0]).toMatchObject({
-        status: 'failed', fail_message: 'Youtarr could not stage the file for import', completed_at: clock.time,
+        status: 'failed', fail_message: 'Tributary could not stage the file for import', completed_at: clock.time,
       });
     });
   });
@@ -398,7 +398,7 @@ describe('grabExecutor', () => {
       await executor.runOnce();
       await executor.handleJobEnded({ jobId: JOB_ID });
 
-      expect(rows[0]).toMatchObject({ status: 'failed', fail_message: 'Youtarr could not start the download' });
+      expect(rows[0]).toMatchObject({ status: 'failed', fail_message: 'Tributary could not start the download' });
     });
 
     test('fails a video an errored job tried and left without a file', async () => {
@@ -450,7 +450,7 @@ describe('grabExecutor', () => {
       expect(rows[0].fail_message).toHaveLength(200);
     });
 
-    test('says so when Youtarr downloaded audio only', async () => {
+    test('says so when Tributary downloaded audio only', async () => {
       const { executor, rows } = setup({
         rows: [queued()],
         video: { youtubeId: YOUTUBE_ID, filePath: null, audioFilePath: '/data/NBC/x.mp3' },
@@ -461,14 +461,14 @@ describe('grabExecutor', () => {
 
       expect(rows[0]).toMatchObject({
         status: 'failed',
-        fail_message: 'Youtarr downloaded audio only for this video, so there is no video file to import',
+        fail_message: 'Tributary downloaded audio only for this video, so there is no video file to import',
       });
     });
 
     test('says the download was stopped when the job was terminated', async () => {
       const { executor, rows } = setup({ rows: [queued()], jobs: { [JOB_ID]: endedJob({}, 'Terminated') } });
       await executor.handleJobEnded({ jobId: JOB_ID });
-      expect(rows[0].fail_message).toBe('The download was stopped in Youtarr');
+      expect(rows[0].fail_message).toBe('The download was stopped in Tributary');
     });
 
     test('fails with a general message when the job left no file and no reason', async () => {
@@ -663,7 +663,7 @@ describe('grabExecutor', () => {
   });
 
   describe('the library copy', () => {
-    test('is recorded as the grab\'s own when Youtarr downloads the video for it', async () => {
+    test('is recorded as the grab\'s own when Tributary downloads the video for it', async () => {
       const { executor, rows } = setup({ rows: [grab()] });
 
       await executor.runOnce();
