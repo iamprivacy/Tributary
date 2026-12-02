@@ -2,26 +2,26 @@
 
 ## Architecture Overview
 
-Youtarr uses Docker Compose with two containers:
+Tributary uses Docker Compose with two containers:
 - **youtarr**: Main application container (Node.js/React)
 - **youtarr-db**: MariaDB database container
 
 ### Compose Files
 
-Youtarr ships five Compose files so each supported runtime can layer the right overrides:
+Tributary ships five Compose files so each supported runtime can layer the right overrides:
 
 | File | Purpose |
 |------|---------|
 | `docker-compose.yml` | Production defaults with the bundled MariaDB container. Used by `./start.sh`. |
 | `docker-compose.dev.yml` | Development mode: mounts `./server/` and migrations into the container so backend changes load on a container restart without a rebuild, and uses a separate `youtarr-db-dev` database with its own named volume. Used by `./scripts/start-dev.sh`. See [DEVELOPMENT.md](DEVELOPMENT.md). |
 | `docker-compose.arm.yml` | Named-volume database override. The filename is historical: it was originally added for ARM systems, but it is also useful on Docker Desktop and NAS/virtualized filesystems. Layered on top of `docker-compose.yml` via `-f`. |
-| `docker-compose.external-db.yml` | Runs Youtarr against an external MariaDB/MySQL instance instead of the bundled database. Used by `./start-with-external-db.sh`. |
-| `docker-compose.gluetun.yml` | Adds Gluetun integration to allow Youtarr's traffic to route through a VPN provider of your choosing. Layered on top of `docker-compose.yml` or `docker-compose.external-db.yml` via `COMPOSE_FILE=`. See [GLUETUN_INTEGRATION.md](GLUETUN_INTEGRATION.md) for more info. |
+| `docker-compose.external-db.yml` | Runs Tributary against an external MariaDB/MySQL instance instead of the bundled database. Used by `./start-with-external-db.sh`. |
+| `docker-compose.gluetun.yml` | Adds Gluetun integration to allow Tributary's traffic to route through a VPN provider of your choosing. Layered on top of `docker-compose.yml` or `docker-compose.external-db.yml` via `COMPOSE_FILE=`. See [GLUETUN_INTEGRATION.md](GLUETUN_INTEGRATION.md) for more info. |
 
 ## Container Details
 
 ### Application Container (youtarr)
-- **Image**: `dialmaster/youtarr:latest`
+- **Image**: `ghcr.io/iamprivacy/tributary:latest`
 - **Exposed Ports**:
   - 3087 → 3011 (Web interface + WebSocket)
 - **Volumes**:
@@ -148,7 +148,7 @@ See [Troubleshooting](TROUBLESHOOTING.md#docker-desktop--arm-incorrect-informati
 
 When using network storage:
 
-1. **Mount your network storage BEFORE starting Youtarr**
+1. **Mount your network storage BEFORE starting Tributary**
 
 Examples:
 - Linux with NFS mount: `/mnt/nas/youtube`
@@ -165,7 +165,7 @@ vim .env # Or your editor of choice
 ## Using an External Database
 
 Some users prefer to supply their own MariaDB/MySQL instance instead of the bundled `youtarr-db` container. This is easily supported by setting up your external DB config in .env and then running
-Youtarr without the bundled DB via:
+Tributary without the bundled DB via:
 
 - `./start-with-external-db.sh` or `docker compose -f docker-compose.external-db.yml up -d`
 - See [External Database Guide](platforms/external-db.md)
@@ -174,7 +174,7 @@ Both helpers automatically run migrations against the external database on boot,
 
 ## Manual Setup Without Git Clone
 
-This section covers setting up Youtarr when you cannot (or prefer not to) clone the full repository—common in Portainer, TrueNAS, and similar Docker-native environments.
+This section covers setting up Tributary when you cannot (or prefer not to) clone the full repository, common in Portainer, TrueNAS, and similar Docker-native environments.
 
 > **Using Portainer?** Follow the [Portainer guide](platforms/portainer.md) instead. The `docker-compose.yml` used in this section stores data at paths relative to the compose file, which Portainer places in a hidden per-stack folder on the host.
 
@@ -250,10 +250,10 @@ vim .env  # or nano, or your preferred editor
 
 #### 4. Create Required Directories
 
-Youtarr needs these directories to exist before first start:
+Tributary needs these directories to exist before first start:
 
 ```bash
-# Youtarr app directories (always required)
+# Tributary app directories (always required)
 mkdir -p config jobs server/images
 
 # Your download directory (adjust path to match YOUTUBE_OUTPUT_DIR in .env)
@@ -290,7 +290,7 @@ If you hit `InnoDB: Operating system error number 13` at startup, you have hit t
    YOUTARR_GID=1000
    ```
 
-2. Change ownership of the Youtarr directories on the host to match:
+2. Change ownership of the Tributary directories on the host to match:
 
    ```bash
    sudo chown -R 1000:1000 config jobs server/images downloads
@@ -338,7 +338,7 @@ By not cloning the repository, you lose access to:
 | Local documentation | Offline access to guides |
 | Development environment | Can't contribute changes easily |
 
-### Updating Youtarr
+### Updating Tributary
 
 Without Git, updates require manual steps:
 
@@ -430,7 +430,7 @@ sudo chown -R 999:999 database  # MariaDB runs as UID 999
 
 **Solution**:
 - Verify `YOUTUBE_OUTPUT_DIR` path is correct
-- Check that the path is accessible to both Youtarr and your media server
+- Check that the path is accessible to both Tributary and your media server
 - Ensure permissions allow your media server to read files
 - Trigger a manual library scan in your media server
 
@@ -439,7 +439,7 @@ sudo chown -R 999:999 database  # MariaDB runs as UID 999
 **Good use cases:**
 - TrueNAS and similar Docker-native platforms where Git is unavailable (for Portainer, use the [Portainer guide](platforms/portainer.md))
 - Systems where Git is not installed or cannot be installed
-- Testing Youtarr in isolated environments
+- Testing Tributary in isolated environments
 - Automated deployment scripts (though Git is still recommended)
 
 **Bad use cases:**
@@ -541,7 +541,7 @@ See: [ENVIRONMENT_VARIABLES](ENVIRONMENT_VARIABLES.md) for more details
 
 ### Platform Deployment Configuration
 
-Youtarr supports platform-managed deployments (Elfhosted, Kubernetes, etc.) with four special environment variables:
+Tributary supports platform-managed deployments (Elfhosted, Kubernetes, etc.) with four special environment variables:
 
 #### Environment Variables
 
@@ -549,7 +549,7 @@ Youtarr supports platform-managed deployments (Elfhosted, Kubernetes, etc.) with
 |----------|-------------|---------|
 | `DATA_PATH` | Video storage path inside container (only really needed for Elfhosted) | `/storage/rclone/storagebox/youtube` |
 | `AUTH_ENABLED` | Set to `false` to bypass internal authentication | `false` |
-| `TRUST_PROXY` | Controls whether Youtarr trusts proxy headers. Set `false` for direct exposure without a reverse proxy. | `false` |
+| `TRUST_PROXY` | Controls whether Tributary trusts proxy headers. Set `false` for direct exposure without a reverse proxy. | `false` |
 | `PLEX_URL` | Pre-configured Plex server URL, overrides plexIp and plexPort from config.json | `http://plex:32400` |
 
 ### Preset Credentials for Headless Deployments
@@ -593,11 +593,11 @@ When `AUTH_ENABLED=false`:
 
 ### Network Storage (NAS) Configuration
 
-Youtarr fully supports network-attached storage for your media library. This allows Youtarr and Plex to run on separate machines while sharing the same media storage.
+Tributary fully supports network-attached storage for your media library. This allows Tributary and Plex to run on separate machines while sharing the same media storage.
 
 #### Requirements
 - Network share accessible from the Docker host
-- Write permissions for Youtarr
+- Write permissions for Tributary
 - Read permissions for Plex (can be on a different machine)
 
 #### Mounting NAS/Network Shares
@@ -679,7 +679,7 @@ volumes:
 ```
 
 - `device` is the share in `//server/share` form. Use the NAS IP address rather than its hostname unless the hostname resolves from inside Docker.
-- `uid`/`gid` set the owner Youtarr sees for files on the share. Match them to `YOUTARR_UID`/`YOUTARR_GID` if you set those.
+- `uid`/`gid` set the owner Tributary sees for files on the share. Match them to `YOUTARR_UID`/`YOUTARR_GID` if you set those.
 - `vers=3.0` selects the SMB protocol version. Synology and recent Windows shares support it; try `vers=2.1` for older devices.
 - The password is stored in plain text in this file, so consider a NAS account that only has access to this share.
 - Docker Compose treats `$` as the start of a variable, even inside quotes. Write each literal `$` in the username or password as `$$`: a password of `abc$secret` goes in as `abc$$secret`.
@@ -688,7 +688,7 @@ The override's `/usr/src/app/data` mount replaces the `${YOUTUBE_OUTPUT_DIR}` mo
 
 If your `.env` sets `COMPOSE_FILE` (named-volume installs do), add the override to it as described in [Keeping docker-compose.override.yml](#keeping-docker-composeoverrideyml), or Compose will ignore this file.
 
-After `docker compose up -d`, check that Youtarr sees the share:
+After `docker compose up -d`, check that Tributary sees the share:
 
 ```bash
 docker exec youtarr ls /usr/src/app/data
@@ -696,9 +696,9 @@ docker exec youtarr ls /usr/src/app/data
 
 From Git Bash on Windows, prefix the command with `MSYS_NO_PATHCONV=1`, otherwise Git Bash rewrites `/usr/src/app/data` into a Windows path.
 
-If the share is unreachable when Youtarr starts, the downloads folder looks empty (or most videos are not where they were saved), so Youtarr marks nothing missing and pauses downloads until the share is back. Nothing is deleted: once the share is back, downloads resume on their own; restart Youtarr or use **Run now** on "Rescan files on disk" under Settings > Scheduling to pick up any changes.
+If the share is unreachable when Tributary starts, the downloads folder looks empty (or most videos are not where they were saved), so Tributary marks nothing missing and pauses downloads until the share is back. Nothing is deleted: once the share is back, downloads resume on their own; restart Tributary or use **Run now** on "Rescan files on disk" under Settings > Scheduling to pick up any changes.
 
-**Note:** Youtarr only sees the host folder the volume line maps to `/usr/src/app/data`. `YOUTUBE_OUTPUT_DIR` under `environment:` is only the label Youtarr shows for it, so if you move your library, change the volume line too (our `docker-compose.yml` uses `YOUTUBE_OUTPUT_DIR` from `.env` for both).
+**Note:** Tributary only sees the host folder the volume line maps to `/usr/src/app/data`. `YOUTUBE_OUTPUT_DIR` under `environment:` is only the label Tributary shows for it, so if you move your library, change the volume line too (our `docker-compose.yml` uses `YOUTUBE_OUTPUT_DIR` from `.env` for both).
 
 #### Troubleshooting NAS Issues
 
@@ -732,7 +732,7 @@ docker exec youtarr touch /usr/src/app/data/test.txt
 
 **Plex Can't See Files**:
 - Verify Plex has read access to the same network path
-- Ensure consistent file paths between Youtarr and Plex
+- Ensure consistent file paths between Tributary and Plex
 - Check file permissions after download (should be readable by Plex user)
 
 ### Backup and Restore
@@ -754,11 +754,11 @@ docker stop youtarr
 docker start youtarr
 ```
 
-**Manual file-level backup**: stop both containers first so the database files are consistent. Then back up the Youtarr folders plus whichever database storage your install uses:
+**Manual file-level backup**: stop both containers first so the database files are consistent. Then back up the Tributary folders plus whichever database storage your install uses:
 ```bash
 docker compose down
 
-# Youtarr folders
+# Tributary folders
 tar -czf youtarr-backup.tar.gz config/ jobs/ server/images/
 
 # Named-volume installs (the default for fresh ./start.sh installs):
@@ -786,10 +786,10 @@ The application container includes health checks:
 
 ### Plex Server Communication
 
-**Note:** If Youtarr runs through Gluetun, it can only reach Plex when Plex's address is in `FIREWALL_OUTBOUND_SUBNETS`. For `host.docker.internal` that means the Docker bridge subnet (`172.17.0.0/16` by default). Enter Plex by IP address rather than a LAN hostname, because Gluetun blocks DNS answers that point at private IPs. See [GLUETUN_INTEGRATION.md](GLUETUN_INTEGRATION.md).
+**Note:** If Tributary runs through Gluetun, it can only reach Plex when Plex's address is in `FIREWALL_OUTBOUND_SUBNETS`. For `host.docker.internal` that means the Docker bridge subnet (`172.17.0.0/16` by default). Enter Plex by IP address rather than a LAN hostname, because Gluetun blocks DNS answers that point at private IPs. See [GLUETUN_INTEGRATION.md](GLUETUN_INTEGRATION.md).
 
 #### Same Machine Setup
-When Youtarr and Plex run on the same machine:
+When Tributary and Plex run on the same machine:
 - Docker Desktop (Windows/macOS): `host.docker.internal` or host LAN IP (e.g., `192.168.x.x`)
 - Docker on macOS without Docker Desktop (e.g., Colima): host LAN IP (e.g., `192.168.x.x`) or `host.lima.internal`
 - Docker on Linux: host LAN IP (e.g., `192.168.x.x`). The default bridge IP (`172.17.0.1`) usually won't work unless Plex is bound to the Docker bridge.
@@ -797,7 +797,7 @@ When Youtarr and Plex run on the same machine:
 - Plex defaults to port `32400`. If you use a custom Plex port, update the Plex Port field or include the port in `PLEX_URL`.
 
 #### Separate Machine Setup
-When Youtarr and Plex run on different machines:
+When Tributary and Plex run on different machines:
 - Use Plex server's IP address or hostname
 - Example: `http://192.168.1.100:32400` or `http://plex-server.local:32400`
 - Ensure network connectivity between machines
@@ -805,7 +805,7 @@ When Youtarr and Plex run on different machines:
 
 #### Testing Plex Connection
 ```bash
-# From Youtarr container
+# From Tributary container
 docker exec youtarr curl -I http://your-plex-server:32400/web
 
 # Should return HTTP 200 or 301
@@ -876,7 +876,7 @@ If ports are already in use:
    netstat -tulpn | grep 3087
    ```
 
-2. Either stop the conflicting service or change Youtarr's ports in docker-compose.yml
+2. Either stop the conflicting service or change Tributary's ports in docker-compose.yml
 
 ## Docker Compose Version
 
@@ -914,7 +914,7 @@ jobs/*
 server/images/*
 ```
 
-If adjusting these settings, stop Youtarr, then fix ownership, then update .env, then restart.
+If adjusting these settings, stop Tributary, then fix ownership, then update .env, then restart.
 
 Example to fix ownership (example YOUTUBE_OUTPUT_DIR given)
 ```
@@ -922,4 +922,4 @@ sudo chown -R 1000:1000 /mnt/c/my_youtarr_videos ./config ./jobs ./server/images
 ```
 ## Development with Docker
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for running Youtarr in development mode with Docker.
+See [DEVELOPMENT.md](DEVELOPMENT.md) for running Tributary in development mode with Docker.

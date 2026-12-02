@@ -19,7 +19,7 @@ export function discoverMarkdownSources(root = ROOT) {
   const localDocsRoot = path.join(root, 'docs');
   const walk = (dir, prefix = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory()
     ? walk(path.join(dir, entry.name), `${prefix}${entry.name}/`)
-    : entry.name.endsWith('.md') && entry.name !== 'CLAUDE.md' ? [`${prefix}${entry.name}`] : []);
+    : entry.name.endsWith('.md') && entry.name !== 'INSTRUCTIONS.md' ? [`${prefix}${entry.name}`] : []);
 
   const files = [
     ...rootMarkdownFiles.filter((file) => fs.existsSync(path.join(root, file))),

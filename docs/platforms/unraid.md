@@ -1,8 +1,8 @@
-# Youtarr on Unraid
+# Tributary on Unraid
 
-Youtarr is available in the Unraid **Community Applications** store, using the actively maintained template from [@nwithan8](https://codeberg.org/nwithan8/unraid_templates).
+Tributary is available in the Unraid **Community Applications** store, using the actively maintained template from [@nwithan8](https://codeberg.org/nwithan8/unraid_templates).
 
-**VPN (Gluetun):** the [Gluetun guide](../GLUETUN_INTEGRATION.md) covers the Docker Compose setup only. On Unraid, routing Youtarr through a Gluetun container means attaching Youtarr to Gluetun's network (`--net=container:<gluetun container>`) and publishing the web port on Gluetun instead; this guide doesn't cover it.
+**VPN (Gluetun):** the [Gluetun guide](../GLUETUN_INTEGRATION.md) covers the Docker Compose setup only. On Unraid, routing Tributary through a Gluetun container means attaching Tributary to Gluetun's network (`--net=container:<gluetun container>`) and publishing the web port on Gluetun instead; this guide doesn't cover it.
 
 
 ## Deploying on Unraid
@@ -10,10 +10,10 @@ Youtarr is available in the Unraid **Community Applications** store, using the a
 ### Install and setup MariaDB
 1. Install the Community Applications plugin (if you have not already)
 2. Setup your MariaDB instance. The MariaDB Official docker container will work fine for this purpose.
-  - See [External Database Guide](external-db.md) for more information about external DB setup since this uses a DB instance that is not directly bundled with Youtarr.
+  - See [External Database Guide](external-db.md) for more information about external DB setup since this uses a DB instance that is not directly bundled with Tributary.
 
 #### If this is the first time you've installed the MariaDB Official docker container
-Set the following configuration options and make note of them, you'll need the same values in your Youtarr configuration:
+Set the following configuration options and make note of them, you'll need the same values in your Tributary configuration:
 - `Database Name`: `youtarr` is recommended
 - `Database User`: `youtarr` is recommended
 - `Port`: Leave as the default of `3306`
@@ -23,24 +23,24 @@ Set the following configuration options and make note of them, you'll need the s
 
 > **Important**: These env vars only take effect the *first time* MariaDB initializes its data directory. If you set them wrong, start the container, and then change them, the changes are silently ignored. The only fix at that point is to stop MariaDB, wipe whatever data path you mapped in the template (e.g. `/mnt/user/appdata/mariadb-official/`), and let it re-initialize from scratch.
 
-The first time MariaDB runs it will automatically create the database and user for Youtarr.
+The first time MariaDB runs it will automatically create the database and user for Tributary.
 
 #### If you already have a MariaDB instance available
 
-You will need to create a database and user for Youtarr in that instance and ensure that you note the port, database name, database user and password for your subsequent Youtarr configuration.
+You will need to create a database and user for Tributary in that instance and ensure that you note the port, database name, database user and password for your subsequent Tributary configuration.
 
 See [docs/platforms/external-db.md](external-db.md) for reference
 
-**NOTE**: Your MariaDB instance *must* be up and running before Youtarr starts!
+**NOTE**: Your MariaDB instance *must* be up and running before Tributary starts!
 
-> **Warning: Do not update MariaDB and Youtarr at the same time.** If you update the MariaDB Official container and Youtarr together, MariaDB may still be upgrading its internal data files when Youtarr's migrations run, which can corrupt tables and cause data loss. Always update MariaDB first, confirm it's fully running (check its logs for "ready for connections"), then update Youtarr. See the [External Database Guide](external-db.md) for more details.
+> **Warning: Do not update MariaDB and Tributary at the same time.** If you update the MariaDB Official container and Tributary together, MariaDB may still be upgrading its internal data files when Tributary's migrations run, which can corrupt tables and cause data loss. Always update MariaDB first, confirm it's fully running (check its logs for "ready for connections"), then update Tributary. See the [External Database Guide](external-db.md) for more details.
 
-### Install and setup Youtarr
+### Install and setup Tributary
 
 The recommended install path is through **Community Applications**, which always pulls the actively maintained template.
 
 1. Install the **Community Applications** plugin if you haven't already.
-2. Open the **Apps** tab, search for **Youtarr**, and click **Install**.
+2. Open the **Apps** tab, search for **Tributary**, and click **Install**.
 3. Fill in the configuration fields the template presents:
    - **Database** (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`): match the MariaDB instance you set up above.
      - Use the LAN IP of your Unraid server as `DB_HOST` (eg `192.168.1.100`). Just the bare IP. No `http://` prefix, no trailing slash. `DB_HOST` is a hostname, not a URL.
@@ -49,11 +49,11 @@ The recommended install path is through **Community Applications**, which always
      - `AUTH_PRESET_USERNAME`: 1-32 characters in length
      - `AUTH_PRESET_PASSWORD`: 8-64 characters in length
      - Leaving them blank uses the one-time setup-token wizard; retrieve the token from the container logs or the mapped `config/setup-token` file.
-   - Leave `AUTH_ENABLED` set to `true` unless Youtarr is only reachable over LAN/VPN or sits behind an authenticating reverse proxy.
+   - Leave `AUTH_ENABLED` set to `true` unless Tributary is only reachable over LAN/VPN or sits behind an authenticating reverse proxy.
    - **Paths**: point the video output path at your media share (for example `/mnt/user/media/youtube`) and leave the config, images, and jobs paths at their `/mnt/user/appdata/youtarr/...` defaults unless you have a reason to change them.
-4. Click **Apply** to start Youtarr.
+4. Click **Apply** to start Tributary.
 
-Once the container is running, open `http://<your-unraid-ip>:3011` in your browser to access Youtarr (3011 is the template's default Web UI port; change it in the template if you prefer a different one).
+Once the container is running, open `http://<your-unraid-ip>:3011` in your browser to access Tributary (3011 is the template's default Web UI port; change it in the template if you prefer a different one).
 
 #### Manual install (fallback)
 
@@ -67,20 +67,20 @@ If you would rather load the template by hand instead of through Community Appli
 curl -L https://codeberg.org/nwithan8/unraid_templates/raw/branch/main/templates/youtarr.xml -o /boot/config/plugins/dockerMan/templates-user/my-youtarr.xml
 ```
 3. Navigate to the Docker tab in Unraid and click "Add container".
-4. Select "Youtarr" from "User Templates".
+4. Select "Tributary" from "User Templates".
 5. Fill in the configuration as described above.
-6. Click "Apply" to start Youtarr.
+6. Click "Apply" to start Tributary.
 
-### Running Youtarr as a compose stack instead
+### Running Tributary as a compose stack instead
 
-If you'd rather run Youtarr and its database as a compose stack through Portainer or a similar stack manager, follow the [Portainer guide](portainer.md) and keep every path under `/mnt/`. Don't use the repository's `docker-compose.yml` there: its relative paths (such as `./database`) can end up in the stack manager's own folder, and on Unraid any folder outside `/mnt` is in memory and is wiped on reboot.
+If you'd rather run Tributary and its database as a compose stack through Portainer or a similar stack manager, follow the [Portainer guide](portainer.md) and keep every path under `/mnt/`. Don't use the repository's `docker-compose.yml` there: its relative paths (such as `./database`) can end up in the stack manager's own folder, and on Unraid any folder outside `/mnt` is in memory and is wiped on reboot.
 
 ## Troubleshooting MariaDB connection issues
 
-If Youtarr can't connect to MariaDB on startup, check the MariaDB container logs first. The common ones:
+If Tributary can't connect to MariaDB on startup, check the MariaDB container logs first. The common ones:
 
-- **`Access denied for user 'youtarr'@'172.17.0.1' (using password: YES)`** in the MariaDB log: the password Youtarr is sending doesn't match what MariaDB has stored. Either there's a typo between the two containers, or you set MariaDB up earlier with different credentials and the data dir still has the old ones. Env var changes are ignored after first init (see the warning in the setup section above).
-- **`Can't connect to MariaDB server`** in the Youtarr log: `DB_HOST` is wrong. Use the Unraid LAN IP, no `http://` prefix, no trailing slash, and not `127.0.0.1`/`localhost`.
+- **`Access denied for user 'youtarr'@'172.17.0.1' (using password: YES)`** in the MariaDB log: the password Tributary is sending doesn't match what MariaDB has stored. Either there's a typo between the two containers, or you set MariaDB up earlier with different credentials and the data dir still has the old ones. Env var changes are ignored after first init (see the warning in the setup section above).
+- **`Can't connect to MariaDB server`** in the Tributary log: `DB_HOST` is wrong. Use the Unraid LAN IP, no `http://` prefix, no trailing slash, and not `127.0.0.1`/`localhost`.
 - **You can't even log in to MariaDB as root with the password you set**: the data dir was initialized with a random root password, almost certainly because `MARIADB_RANDOM_ROOT_PASSWORD` had a value in it on first start. Check the container logs from that first startup:
   ```
   docker logs MariaDB 2>&1 | grep -i "GENERATED ROOT PASSWORD"
@@ -91,44 +91,44 @@ If Youtarr can't connect to MariaDB on startup, check the MariaDB container logs
 
 ## Troubleshooting "too many open files" / "Cannot watch config.json"
 
-Unraid servers running many containers can exhaust the host's inotify limit, because most containers run as the same user (`nobody`) and share it. Youtarr then logs `Cannot watch config.json for changes` (older versions crashed on startup with `EMFILE: too many open files, watch '/app/config/config.json'`). Youtarr still runs, but hand edits to `config.json` won't reload until a restart. See [the troubleshooting guide](../TROUBLESHOOTING.md#config-file-watcher-limit) for how to raise the limit and keep it across reboots.
+Unraid servers running many containers can exhaust the host's inotify limit, because most containers run as the same user (`nobody`) and share it. Tributary then logs `Cannot watch config.json for changes` (older versions crashed on startup with `EMFILE: too many open files, watch '/app/config/config.json'`). Tributary still runs, but hand edits to `config.json` won't reload until a restart. See [the troubleshooting guide](../TROUBLESHOOTING.md#config-file-watcher-limit) for how to raise the limit and keep it across reboots.
 
 ## Running as Non-Root User
 
-By default, Youtarr runs as root inside the container. This works fine for most setups, but if you need Plex or Jellyfin to be able to delete files that Youtarr downloads, you'll need to run Youtarr as a non-root user with matching permissions.
+By default, Tributary runs as root inside the container. This works fine for most setups, but if you need Plex or Jellyfin to be able to delete files that Tributary downloads, you'll need to run Tributary as a non-root user with matching permissions.
 
 **Note**: The `YOUTARR_UID` and `YOUTARR_GID` environment variables do not work on Unraid. You must use the `--user` parameter instead.
 
 ### Steps to Run as Non-Root
 
-1. **Stop the Youtarr container** if it's running
+1. **Stop the Tributary container** if it's running
 
 2. **Set correct ownership on your directories** by opening an Unraid terminal and running:
    ```bash
    chown -R 99:100 /mnt/user/appdata/youtarr
    chown -R 99:100 /path/to/your/youtube_videos
    ```
-   Replace the paths with your actual mapped directories. The `99:100` corresponds to the `nobody:users` user/group on Unraid. The template maps Youtarr's config, images, and jobs under `/mnt/user/appdata/youtarr/` (in `config/`, `images/`, and `jobs/` subfolders), so recursing from the top with `chown -R` covers all of them in one shot.
+   Replace the paths with your actual mapped directories. The `99:100` corresponds to the `nobody:users` user/group on Unraid. The template maps Tributary's config, images, and jobs under `/mnt/user/appdata/youtarr/` (in `config/`, `images/`, and `jobs/` subfolders), so recursing from the top with `chown -R` covers all of them in one shot.
 
 3. **Add the user parameter to your container**:
-   - Edit your Youtarr container in Unraid
+   - Edit your Tributary container in Unraid
    - Scroll down to "Extra Parameters"
    - Add: `--user 99:100`
    - Click "Apply" to restart the container
 
 4. **Verify it's working** by running:
    ```bash
-   docker exec -it Youtarr sh -c 'id'
+   docker exec -it Tributary sh -c 'id'
    ```
    You should see `uid=99(nobody) gid=100(users)` instead of `uid=0(root)`.
 
-After this setup, Youtarr will create files with `nobody:users` ownership, which matches the default permissions that Plex and other media apps use on Unraid, allowing them to delete files as needed.
+After this setup, Tributary will create files with `nobody:users` ownership, which matches the default permissions that Plex and other media apps use on Unraid, allowing them to delete files as needed.
 
 ## Troubleshooting file permissions over SMB (Windows, macOS)
 
-If you can see Youtarr's downloaded videos on a Windows or macOS SMB share but can't move, rename, or delete them ("You require permission from TOWER\nobody to make changes to this file" on Windows, or a padlock icon on macOS), the cause is almost always the file mode, not the ownership.
+If you can see Tributary's downloaded videos on a Windows or macOS SMB share but can't move, rename, or delete them ("You require permission from TOWER\nobody to make changes to this file" on Windows, or a padlock icon on macOS), the cause is almost always the file mode, not the ownership.
 
-Older versions of Youtarr wrote files with mode `644` (`rw-r--r--`), which means only the file owner (`nobody`) could modify them. If your SMB client authenticated as any other user, access was read-only. Current versions write downloads as `664` / directories as `775` by default, so **new downloads do not need any repair**.
+Older versions of Tributary wrote files with mode `644` (`rw-r--r--`), which means only the file owner (`nobody`) could modify them. If your SMB client authenticated as any other user, access was read-only. Current versions write downloads as `664` / directories as `775` by default, so **new downloads do not need any repair**.
 
 **One-time repair for files downloaded before this change:**
 ```bash

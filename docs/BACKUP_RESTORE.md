@@ -1,19 +1,19 @@
-# Youtarr Backup and Restore
+# Tributary Backup and Restore
 
-Back up and restore your Youtarr settings, download history, metadata, images, and
+Back up and restore your Tributary settings, download history, metadata, images, and
 database. **Video files and generated playlists are excluded**; back up your
 `YOUTUBE_OUTPUT_DIR` separately. Backups contain passwords and other private data.
 Store them securely and encrypt copies stored offsite.
 
 ## Quick start
 
-Run these commands from your Youtarr directory. You need Python 3.9 or newer,
+Run these commands from your Tributary directory. You need Python 3.9 or newer,
 Bash, Docker, and Docker Compose v2. For root-owned files, read
 [Permissions and temporary space](#permissions-and-temporary-space) first.
 
 ### Back up
 
-1. Stop Youtarr without removing its container:
+1. Stop Tributary without removing its container:
 
    ```bash
    docker stop youtarr
@@ -33,7 +33,7 @@ Bash, Docker, and Docker Compose v2. For root-owned files, read
    The script detects your installation and prints the selected database and
    folders. After success, it prints the archive path (under `backups/` by default).
 
-3. Restart Youtarr after a successful backup:
+3. Restart Tributary after a successful backup:
 
    ```bash
    docker start youtarr
@@ -48,7 +48,7 @@ Use your actual container name for a custom installation. See
 **Restore replaces the selected database and included local files. Changes made
 since the backup will be lost.** Only restore backups you trust.
 
-1. Stop Youtarr with `docker stop`, as above.
+1. Stop Tributary with `docker stop`, as above.
 2. Run restore with the archive you want to use:
 
    ```bash
@@ -57,13 +57,13 @@ since the backup will be lost.** Only restore backups you trust.
 
 3. Check the backup source, restore destination, and replacement list. Type
    `RESTORE` to continue, or press Enter to cancel.
-4. After success, check that your Youtarr version is appropriate for the backup
+4. After success, check that your Tributary version is appropriate for the backup
    before starting the app. For a restore into the same app version, use
    `docker start youtarr` (or `youtarr-dev`). If undoing an update, follow
    [Returning to an earlier version](#returning-to-an-earlier-version).
 
 Your destination `.env` is kept. Previous data is saved in a recovery folder whose
-path is printed by the script. If restore fails, **keep Youtarr stopped** and
+path is printed by the script. If restore fails, **keep Tributary stopped** and
 follow [If restore fails](#if-restore-fails); rollback is not automatic.
 
 [Older backups](#older-backups) may require extra options. For another machine,
@@ -152,15 +152,15 @@ running the operation. Failed operations may retain temporary files for diagnosi
 review them before deleting them. `--output-dir` and `--recovery-dir` alone do not
 relocate temporary extraction.
 
-## Keep Youtarr stopped
+## Keep Tributary stopped
 
 Use the `docker stop` commands in [Quick start](#quick-start).
 The database may remain running. If the script starts a stopped database
 container, it stops that container afterward, including on failure.
-The scripts do not automatically stop or start Youtarr.
+The scripts do not automatically stop or start Tributary.
 `--force` only skips restore confirmation; it does not allow a running app.
 
-Keep Youtarr and any other applications that change this database or its local
+Keep Tributary and any other applications that change this database or its local
 files stopped until the operation finishes. For external databases, this includes
 scheduled database tasks and applications on other machines; the scripts cannot
 stop or detect all of them. Stopping changes keeps the database and local files
@@ -169,7 +169,7 @@ consistent with each other. Live backups are not supported.
 If a monitoring container blocks the operation, see
 [Monitoring containers](#monitoring-containers).
 
-Older scripts allowed backup while Youtarr was running. Success meant the files
+Older scripts allowed backup while Tributary was running. Success meant the files
 and database were copied, but they might represent different points in time. Such an archive
 may still be usable, particularly if the application was idle, but activity during
 backup could leave mismatched history, settings or metadata. Keep existing backups;
@@ -178,7 +178,7 @@ application stopped when possible.
 
 ## Select the installation
 
-The scripts normally detect the installation from its existing Youtarr container,
+The scripts normally detect the installation from its existing Tributary container,
 including the Compose files used to start it. This also works for external-database
 installations. Use the options below if you have multiple installations or need to
 select a configuration explicitly.
@@ -223,7 +223,7 @@ paths are printed before any database replacement.
 ./scripts/backup.sh --skip-images
 ```
 
-The default output folder is `backups/` in your Youtarr directory. Relative
+The default output folder is `backups/` in your Tributary directory. Relative
 output paths are based on your current directory. The script checks the completed
 archive before saving it under its final name; a failed backup does not publish
 a final archive.
@@ -296,7 +296,7 @@ The script does not automatically restart the application.
 
 ### If restore fails
 
-**Keep Youtarr stopped. Restore does not automatically undo changes after a
+**Keep Tributary stopped. Restore does not automatically undo changes after a
 failure.** Read the error first:
 
 - If it says existing data was not replaced, fix the reported problem and retry.
@@ -323,7 +323,7 @@ the destination database and its credentials:
 2. Restore the local files from the saved locations in `recovery.json`. An
    interrupted folder replacement may also leave the original folder named
    `old` inside its staging folder.
-3. Check that the database, files, and Youtarr version belong together before
+3. Check that the database, files, and Tributary version belong together before
    starting the app.
 
 A recovery folder can be incomplete if saving previous data failed. Check the
@@ -392,9 +392,9 @@ raw diagnostic stderr is retained privately on failure and is never echoed.
 3. For production, start with an explicit shell environment override:
 
    ```bash
-   YOUTARR_IMAGE='dialmaster/youtarr:<previous-version-tag>' ./start.sh
+   YOUTARR_IMAGE='ghcr.io/iamprivacy/tributary:<previous-version-tag>' ./start.sh
    # For an external database:
-   YOUTARR_IMAGE='dialmaster/youtarr:<previous-version-tag>' ./start-with-external-db.sh
+   YOUTARR_IMAGE='ghcr.io/iamprivacy/tributary:<previous-version-tag>' ./start-with-external-db.sh
    ```
 
    Replace the placeholder with the recorded image. Setting only `.env` is not
@@ -446,8 +446,8 @@ schema differences still cause a failure.
 ### Monitoring containers
 
 Read-only monitoring containers are allowed when the script can verify that they
-cannot change Youtarr's files, including through nested mounts. A writable mount
-of the host's root folder also gives access to Youtarr's files and blocks the
+cannot change Tributary's files, including through nested mounts. A writable mount
+of the host's root folder also gives access to Tributary's files and blocks the
 operation.
 
 Verification needs access to the container's `/proc/<pid>/mountinfo` on the
@@ -461,4 +461,4 @@ Restart a stopped monitor after the operation is safely complete.
 Format 2.0 records checksums, included/omitted components, source engine/version,
 charset/collation, application image and image ID when discoverable, table types,
 row counts, columns, indexes, foreign keys and migration history. Table counts and migration history are compared
-before/after dumping; they do not replace the requirement to keep Youtarr and other applications stopped. SQL compatibility and recovery should still be verified on an isolated system.
+before/after dumping; they do not replace the requirement to keep Tributary and other applications stopped. SQL compatibility and recovery should still be verified on an isolated system.

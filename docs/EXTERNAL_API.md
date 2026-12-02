@@ -1,7 +1,7 @@
-# Youtarr External API
+# Tributary External API
 
-`/external-api/v1` is Youtarr's constrained integration boundary for approved
-clients. It is disabled by default and never accepts a Youtarr browser session
+`/external-api/v1` is Tributary's constrained integration boundary for approved
+clients. It is disabled by default and never accepts a Tributary browser session
 or a legacy download key. Set `EXTERNAL_API_ENABLED=true` only after the
 external trust boundary and proxy rules have been reviewed.
 
@@ -9,7 +9,7 @@ external trust boundary and proxy rules have been reviewed.
 
 Create an external-role key through the session-authenticated management API
 described below. The key is revealed once. Send it only in the `x-api-key` header over
-HTTPS. Set `EXTERNAL_API_ENABLED=true` and restart Youtarr to enable the
+HTTPS. Set `EXTERNAL_API_ENABLED=true` and restart Tributary to enable the
 namespace; leave it unset or set to `false` to keep it disabled.
 
 Existing keys migrate as `legacy_download`. They continue to work only with
@@ -30,7 +30,7 @@ The `role` value remains as a backward-compatible summary for older clients,
 but `capabilities.scopes` is authoritative. Clients must not infer a
 permission that is absent from the scopes array. `admin` remains a policy
 summary only and does not authorize remote approval. Review always requires a
-normal Youtarr administrator session.
+normal Tributary administrator session.
 
 ## Policy and grants
 
@@ -46,7 +46,7 @@ Every external key has:
 - durable workload ceilings, defaulting to 5 active jobs, 30 accepted writes
   per UTC hour, and 200 per UTC day (administrators may select lower values);
   active jobs are the key's `approved` and `processing` requests;
-- an explicit set of granted Youtarr channel database IDs.
+- an explicit set of granted Tributary channel database IDs.
 
 The HTTP contract uses a compact `maxRatingLevel` value with these rating ceilings:
 
@@ -57,14 +57,14 @@ The HTTP contract uses a compact `maxRatingLevel` value with these rating ceilin
 | 3 | Teen | PG-13 | TV-14 |
 | 4 | Mature | R, NC-17 | TV-MA |
 
-YouTube usually does not supply a useful content rating. Youtarr therefore
+YouTube usually does not supply a useful content rating. Tributary therefore
 uses the video's explicit/manual rating when present, then the channel's
 manually assigned default rating. If neither is recognized, the key's
 `allowUnrated` decision applies. The same calculation is used for catalog
 visibility, counts, assets, catalog rows, request creation, and approval
 revalidation.
 
-Youtarr applies one server-side eligibility decision to lists, counts, direct
+Tributary applies one server-side eligibility decision to lists, counts, direct
 IDs, assets, catalog feeds, request creation, and approval revalidation.
 Disabled or terminated channels never qualify. A missing grant is treated the
 same as a nonexistent target.
@@ -102,7 +102,7 @@ cursor-paginated mixed-media catalog pages, rich and sparse video details,
 every request type and status, video-request outcomes, and forward-compatible
 unknown enum samples. The fixture contains no credentials or private
 deployment address. Consumer repositories should vendor the JSON and checksum
-unchanged and pin the producing Youtarr commit used for synchronization.
+unchanged and pin the producing Tributary commit used for synchronization.
 
 ## Endpoints
 
@@ -156,7 +156,7 @@ appear only on a later refresh.
 
 Existing numeric `page` parameters remain supported through page 100 for
 compatibility. Use cursors whenever completeness matters. Clients must not use
-`total` to preallocate a fixed snapshot. Catalog endpoints read Youtarr's cache
+`total` to preallocate a fixed snapshot. Catalog endpoints read Tributary's cache
 and do not trigger YouTube network fetches.
 
 ### Cross-channel video catalog
@@ -200,27 +200,27 @@ it is `null`. Request creation remains idempotent and revalidates current
 download/request state, closing the race between reading a page and submitting
 a request.
 
-Youtarr supplies candidates only. Client-side history, scoring signals, and
-ranking state remain outside Youtarr and must never be sent to it.
+Tributary supplies candidates only. Client-side history, scoring signals, and
+ranking state remain outside Tributary and must never be sent to it.
 
 ### Video detail
 
 `GET /external-api/v1/videos/{youtubeId}`
 
 Returns one policy-filtered video with the catalog identity and request status
-plus the full curated metadata used by Youtarr's video detail modal. This
+plus the full curated metadata used by Tributary's video detail modal. This
 includes the complete description, engagement counts, tags, categories,
 availability, upload data, technical video fields, related-file summaries, and
-available resolutions. Metadata is read only from Youtarr's local cache (the
-`.info.json` written when the video was downloaded or opened in Youtarr); this
-endpoint never contacts YouTube and never writes to Youtarr's database. When
+available resolutions. Metadata is read only from Tributary's local cache (the
+`.info.json` written when the video was downloaded or opened in Tributary); this
+endpoint never contacts YouTube and never writes to Tributary's database. When
 nothing is cached, `metadata` contains only the stored description, or is
 `null` when there is none. The lookup is intentionally one video at a time,
-shares Youtarr's bounded external-work queue, and returns 503 when that queue
+shares Tributary's bounded external-work queue, and returns 503 when that queue
 is full.
 
 Downloaded-video details include timestamps, sizes, protection state, and
-resolution. Youtarr filesystem paths are never exposed because they are neither
+resolution. Tributary filesystem paths are never exposed because they are neither
 safe nor usable by a remote client. Missing, hidden, ungranted, and
 policy-ineligible videos all return the same 404 contract.
 
@@ -230,13 +230,13 @@ policy-ineligible videos all return the same 404 contract.
 - `GET /external-api/v1/assets/videos/{youtubeId}/thumbnail`
 
 Local assets require the same key, grant, channel state, rating, and media
-policy as their catalog row. Youtarr rejects unsafe identifiers, traversal,
+policy as their catalog row. Tributary rejects unsafe identifiers, traversal,
 symlinks, and resources outside its image directory. Responses are private and
 do not redirect.
 
-Catalog responses always return these Youtarr API asset paths, never a direct
+Catalog responses always return these Tributary API asset paths, never a direct
 Google/YouTube image URL. The client fetches the image bytes with the same
-`x-api-key` header used for JSON requests. Youtarr serves its optimized local
+`x-api-key` header used for JSON requests. Tributary serves its optimized local
 JPEG when available; otherwise the video asset endpoint securely fetches an
 allow-listed YouTube/Google thumbnail without redirecting the client. Upstream
 responses are bounded by timeout, content type, and size.
@@ -257,7 +257,7 @@ POST /external-api/v1/requests/videos
 }
 ```
 
-A video request never uses the owner's channel memberships: even when Youtarr's
+A video request never uses the owner's channel memberships: even when Tributary's
 cookies belong to a member, members-only videos are skipped, as in a run
 without cookies. See [Members-Only Videos](CONFIG.md#members-only-videos).
 
@@ -324,7 +324,7 @@ rejects pages beyond 100, and accepts an exact `status` filter.
 
 Statuses are `pending`, `approved`, `processing`, `completed`, `rejected`,
 `failed`, or `cancelled`. Reads never change a request; they report the state
-Youtarr's background executor has recorded.
+Tributary's background executor has recorded.
 
 The lifecycle is:
 
@@ -333,7 +333,7 @@ The lifecycle is:
    waiting for the background executor. The executor runs about once a minute
    and immediately after each approval.
 3. `processing`: the executor has claimed the request. A video request is
-   queued as a normal Youtarr download job; channel and deletion requests run
+   queued as a normal Tributary download job; channel and deletion requests run
    in the bounded external-work queue.
 4. `completed` or `failed`: a video request completes when its job ends with
    the video on disk. Transient 403 and cookie-related retries keep the same
@@ -342,7 +342,7 @@ The lifecycle is:
    attempt failing without a downloaded video produces `Download did not complete`.
 
 An approved request can stay `approved` with an explanatory `message` while it
-waits: `Waiting for downloads to resume` while Youtarr's storage guard has
+waits: `Waiting for downloads to resume` while Tributary's storage guard has
 paused downloads, and `Waiting for another download of this video to finish`
 when the video is already in another download. A deletion refused by the library
 root/subfolder check stays approved with `Waiting for the downloads folder to
@@ -360,7 +360,7 @@ management responses retain those records for audit history.
 ## Administrator review
 
 Administrator clients use endpoints under `/api/external-requests`. They use
-Youtarr's normal admin authentication and reject every API key, including
+Tributary's normal admin authentication and reject every API key, including
 external keys, with 403:
 
 - list with `status`, `requestType`, and `apiKeyId` filters;
@@ -385,14 +385,14 @@ session-only limit of 30 per minute.
 
 ## Deployment and operations
 
-Youtarr authenticates every external request with `x-api-key` and enforces the
+Tributary authenticates every external request with `x-api-key` and enforces the
 key's role, independent request permissions, channel grants, content policy,
 quotas, and request limits. External-key authentication remains active when
 `AUTH_ENABLED=false`; browser sessions, legacy download keys,
 `Authorization`, and `x-access-token` do not authenticate this namespace.
 
-The operator owns TLS, the public hostname, firewalling the Youtarr origin,
-and the reverse proxy. Keep the Youtarr origin port private and publish only
+The operator owns TLS, the public hostname, firewalling the Tributary origin,
+and the reverse proxy. Keep the Tributary origin port private and publish only
 `/external-api/v1` and its descendants. Do not expose the complete application
 port: that would also publish the SPA, setup and health routes, Swagger,
 images, WebSocket, session management, and legacy APIs.
@@ -412,11 +412,11 @@ The proxy must:
 - apply TLS, connection, and edge rate limits appropriate for the deployment.
 
 Start with auto-approval disabled, a database and configuration backup, and a
-view-only key with the minimum channel grants. Confirm the private Youtarr
+view-only key with the minimum channel grants. Confirm the private Tributary
 application and proxy rules before exposing the service. Revoke a compromised
 key immediately. Keep the namespace disabled unless the external trust boundary
 and proxy rules have been reviewed. To enable it, set
-`EXTERNAL_API_ENABLED=true` and restart Youtarr.
+`EXTERNAL_API_ENABLED=true` and restart Tributary.
 
 Each key defaults to at most 5 active jobs, 30 accepted writes per UTC hour,
 and 200 per UTC day. Administrators may select lower limits. A shared
@@ -425,7 +425,7 @@ work. `/external-api/v1/capabilities` reports effective limits and remaining
 allowance.
 
 Monitor 401, 403, 404, 429, 500, and 503 rates without logging API keys.
-Youtarr sanitizes downloader command logging, including proxy credentials,
+Tributary sanitizes downloader command logging, including proxy credentials,
 cookies, headers, and paths; rotate credentials and expire older logs if they
 may contain secrets.
 
@@ -565,7 +565,7 @@ npm run test:external-contract-server
 The executable mounts the real `/external-api/v1` router and authentication
 middleware with deterministic catalog, request, quota, and artwork adapters.
 It prints a JSON object containing its loopback base URL and synthetic API key;
-it never starts the full Youtarr application or requires MySQL. Route tests
+it never starts the full Tributary application or requires MySQL. Route tests
 exercise the same server and keep the fixture, checksum, response envelopes,
 query validation, headers, status codes, and request behavior release-gated.
 
@@ -573,9 +573,9 @@ The `/__contract/scenario` and `/__contract/state` endpoints exist only on this
 test executable. They let consumer UI suites select deterministic empty,
 safety-filtered, unauthorized, transport, unsupported-version, malformed,
 delayed, and server-error responses and inspect accepted synthetic writes. They
-are not mounted by Youtarr itself.
+are not mounted by Tributary itself.
 
-For normal Youtarr API integrations such as bookmarklets and mobile shortcuts,
+For normal Tributary API integrations such as bookmarklets and mobile shortcuts,
 see [API Integration](API_INTEGRATION.md). This document is the authoritative
 reference for the versioned external API contract, endpoint behavior, and
 deployment requirements.

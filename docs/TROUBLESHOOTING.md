@@ -1,8 +1,8 @@
-# Youtarr Troubleshooting Guide
+# Tributary Troubleshooting Guide
 
 ## Collecting Logs {#collecting-logs}
 
-Youtarr writes its log to the container console (`docker logs youtarr`) and to rolling files in `config/logs/` (`youtarr.1.log`, `youtarr.2.log`, ...; the highest number is the newest).
+Tributary writes its log to the container console (`docker logs youtarr`) and to rolling files in `config/logs/` (`youtarr.1.log`, `youtarr.2.log`, ...; the highest number is the newest).
 
 To capture a problem:
 1. Open **Settings -> Logging**, set **Log level** to **Debug**, and save. No restart is needed.
@@ -27,7 +27,7 @@ See [Authentication - Cannot Find the Setup Token](AUTHENTICATION.md#cannot-find
 **Solution**:
 
 **Method 1: Using Environment Variables (Recommended)**
-1. Stop Youtarr:
+1. Stop Tributary:
    ```bash
    ./stop.sh
    ```
@@ -38,7 +38,7 @@ See [Authentication - Cannot Find the Setup Token](AUTHENTICATION.md#cannot-find
    AUTH_PRESET_PASSWORD=your-new-password
    ```
 
-3. Start Youtarr:
+3. Start Tributary:
    ```bash
    ./start.sh
    ```
@@ -46,19 +46,19 @@ See [Authentication - Cannot Find the Setup Token](AUTHENTICATION.md#cannot-find
 4. Log in with the new credentials. Once logged in, you can remove these variables from `.env` if desired (credentials will persist in `config/config.json`)
 
 **Method 2: Reset via config.json (Requires localhost access)**
-1. Stop Youtarr:
+1. Stop Tributary:
    ```bash
    ./stop.sh
    ```
 
 2. Edit `./config/config.json` and delete both the `username` and `passwordHash` lines
 
-3. Start Youtarr:
+3. Start Tributary:
    ```bash
    ./start.sh
    ```
 
-4. Open Youtarr in any browser. You will be prompted to create a new admin account using the one-time setup token from `docker logs youtarr` or `config/setup-token`.
+4. Open Tributary in any browser. You will be prompted to create a new admin account using the one-time setup token from `docker logs youtarr` or `config/setup-token`.
 
 ### Session Expired
 
@@ -87,7 +87,7 @@ See [Authentication - Cannot Find the Setup Token](AUTHENTICATION.md#cannot-find
    - Save configuration
 
 3. **If you have an invalid/old key**:
-   - Stop Youtarr: `./stop.sh`
+   - Stop Tributary: `./stop.sh`
    - Edit `config/config.json` and clear the key: `"plexApiKey": ""`
    - Restart: `./start.sh`
    - Get a new key using method 1 or 2 above
@@ -129,11 +129,11 @@ See [Authentication - Cannot Find the Setup Token](AUTHENTICATION.md#cannot-find
 **Problem**: New downloads are refused (HTTP 409 from the API), scheduled downloads show as skipped, and a "Downloads are paused" banner appears.
 
 **Solution**:
-- If the banner says the downloads folder is empty, does not exist, could not be read, or that most downloaded videos are not where Youtarr saved them, the downloads folder looks unavailable: a drive or network share is not mounted, or the container's volume mapping points at a different folder than your library. Youtarr holds downloads so new files do not land outside your library. See [Every Video Shows as Missing After I Moved the Library](#every-video-shows-as-missing-after-i-moved-the-library). Downloads resume on their own once the folder is back.
+- If the banner says the downloads folder is empty, does not exist, could not be read, or that most downloaded videos are not where Tributary saved them, the downloads folder looks unavailable: a drive or network share is not mounted, or the container's volume mapping points at a different folder than your library. Tributary holds downloads so new files do not land outside your library. See [Every Video Shows as Missing After I Moved the Library](#every-video-shows-as-missing-after-i-moved-the-library). Downloads resume on their own once the folder is back.
 - If you moved files around inside the downloads folder yourself, the stored paths are out of date: run **Settings -> Maintenance & Rescan -> Rescan files on disk**. Downloads resume as soon as the rescan finishes.
 - A storage limit on **Settings -> Storage Limits** was reached. The banner and the notification say which one and by how much.
 - Usage further past the limit than one video is expected: limits are checked between download jobs, so a job that was already running when the limit was crossed finishes all of its videos first.
-- Free space or remove videos (manually, or with Auto Removal), or raise or clear the limit. Downloads resume on their own: Youtarr re-checks after deletions, on settings changes, and every 5 minutes while paused. Queued downloads then start automatically.
+- Free space or remove videos (manually, or with Auto Removal), or raise or clear the limit. Downloads resume on their own: Tributary re-checks after deletions, on settings changes, and every 5 minutes while paused. Queued downloads then start automatically.
 - If downloads stay paused after an Auto Removal run, check that the pause limits are not stricter than the Auto Removal limits (the Storage Limits page shows a warning when they are).
 
 ### Nightly Cleanup Didn't Delete Anything
@@ -153,7 +153,7 @@ See [Authentication - Cannot Find the Setup Token](AUTHENTICATION.md#cannot-find
 
 **Problem**: After moving downloaded files to a new location, renaming a folder, or restoring from backup, videos display with a cloud-off icon as if they were deleted.
 
-**Solution**: Open **Settings -> Maintenance & Rescan** and click **Rescan files on disk**. Youtarr walks the downloads folder, matches files by the `[<youtube-id>]` segment in each filename, and updates the stored paths and "missing" flags. The same scan also runs daily on a schedule and at server startup.
+**Solution**: Open **Settings -> Maintenance & Rescan** and click **Rescan files on disk**. Tributary walks the downloads folder, matches files by the `[<youtube-id>]` segment in each filename, and updates the stored paths and "missing" flags. The same scan also runs daily on a schedule and at server startup.
 
 The rescan recognizes `.mp4`, `.webm`, `.mkv`, `.m4v`, `.avi`, and `.mp3`. Files that no longer have the `[<youtube-id>]` segment in their name (for example, if you renamed `Channel - Video [abc123XYZ01].mp4` to `My Movie.mp4`) cannot be matched and will continue to show as missing.
 
@@ -163,27 +163,27 @@ On a large library on a network share, the scan can take a while (most of an hou
 
 **Problem**: After moving the whole library to another folder on the host (or changing the compose file), the rescan says the downloads folder is empty, or that most downloaded videos were not found, and downloads are paused.
 
-**Cause**: Youtarr only sees the host folder that the container's volume mapping points at (the line ending in `:/usr/src/app/data` in your compose file). The `YOUTUBE_OUTPUT_DIR` variable in the `environment:` section is only the label Youtarr shows for it. If you moved the library and changed only `YOUTUBE_OUTPUT_DIR`, Youtarr is still looking at the old, now empty, folder.
+**Cause**: Tributary only sees the host folder that the container's volume mapping points at (the line ending in `:/usr/src/app/data` in your compose file). The `YOUTUBE_OUTPUT_DIR` variable in the `environment:` section is only the label Tributary shows for it. If you moved the library and changed only `YOUTUBE_OUTPUT_DIR`, Tributary is still looking at the old, now empty, folder.
 
 **Solution**:
-1. Point the volume mapping at the folder that now holds your library (in our `docker-compose.yml` that is `YOUTUBE_OUTPUT_DIR` in `.env`, which feeds both), then restart Youtarr.
+1. Point the volume mapping at the folder that now holds your library (in our `docker-compose.yml` that is `YOUTUBE_OUTPUT_DIR` in `.env`, which feeds both), then restart Tributary.
 2. Let the startup rescan finish, or run **Rescan files on disk**. It finds every video by the `[<youtube-id>]` in its filename and marks it downloaded again; nothing in the database needs editing.
 3. Until the rescan has finished, do not use **Mark all missing as deleted** or **Empty trash**: emptying missing videos from the trash forgets them for good.
 
-Videos that Youtarr downloaded while the mapping pointed at the old folder are still in that old folder on the host. Move them into the library and rescan.
+Videos that Tributary downloaded while the mapping pointed at the old folder are still in that old folder on the host. Move them into the library and rescan.
 
-While the downloads folder looks empty, or most videos are not where they were saved, Youtarr marks nothing missing and holds downloads (see "The downloads folder looks unmounted" under [Deleted vs. Missing Videos, and Emptying the Trash](#deleted-vs-missing-videos-and-emptying-the-trash)). **Rescan anyway...** would mark them all missing, so it says how many videos it would affect and asks you to confirm you removed the files yourself.
+While the downloads folder looks empty, or most videos are not where they were saved, Tributary marks nothing missing and holds downloads (see "The downloads folder looks unmounted" under [Deleted vs. Missing Videos, and Emptying the Trash](#deleted-vs-missing-videos-and-emptying-the-trash)). **Rescan anyway...** would mark them all missing, so it says how many videos it would affect and asks you to confirm you removed the files yourself.
 
 ### Deleted vs. Missing Videos, and Emptying the Trash
 
-Youtarr keeps a record of every video it has downloaded, even after the file is gone, so the video can be re-downloaded and so automatic downloads do not fetch it again. A video without a file is shown in one of two ways:
+Tributary keeps a record of every video it has downloaded, even after the file is gone, so the video can be re-downloaded and so automatic downloads do not fetch it again. A video without a file is shown in one of two ways:
 
-- **Deleted** (neutral grey chip): Youtarr removed the file on purpose, through a delete in the app or automatic cleanup, or you marked a missing video as deleted. Videos removed before Youtarr started recording the reason also show as Deleted ("Removed before Youtarr recorded why"). The Videos page hides deleted videos by default; the **Deleted** filter chip (set to "Hide" unless you change it, which is remembered in your browser) and the "N deleted videos hidden. Show" note bring them back. Channel and playlist pages keep listing them.
-- **Missing** (red chip): Youtarr expected a file on disk and could not find it. Missing videos stay visible so you can look into them. Hover or tap the chip, or open the video, to see the path Youtarr looked at and when.
+- **Deleted** (neutral grey chip): Tributary removed the file on purpose, through a delete in the app or automatic cleanup, or you marked a missing video as deleted. Videos removed before Tributary started recording the reason also show as Deleted ("Removed before Tributary recorded why"). The Videos page hides deleted videos by default; the **Deleted** filter chip (set to "Hide" unless you change it, which is remembered in your browser) and the "N deleted videos hidden. Show" note bring them back. Channel and playlist pages keep listing them.
+- **Missing** (red chip): Tributary expected a file on disk and could not find it. Missing videos stay visible so you can look into them. Hover or tap the chip, or open the video, to see the path Tributary looked at and when.
 
-**The downloads folder looks unmounted**: if your downloads live on a drive or network share and it is not mounted, every file looks gone. Youtarr checks that the downloads folder (and each `__subfolder` in it) exists and is not empty before marking anything missing. Because a bare mount point stops being empty as soon as something is written into it, Youtarr also looks for a random sample of downloaded videos where it saved them, and treats the folder the same way when most of them are not there. The rescan judges by what its walk of the folder finds instead: if it finds fewer than half of a folder's downloaded videos (and at least 25 are gone), it marks none of them missing that run and says how many it found. Neither check counts a video whose channel folder is still there: deleting videos in Plex, Jellyfin or Emby, or by hand, leaves the channel folders in place, while an unmounted share or a wrong volume mapping takes them away. So you can delete most of your library outside Youtarr without pausing downloads, and the next rescan marks those videos missing. Youtarr's own cleanup of empty channel folders leaves such a folder in place until a rescan has marked its videos missing.
+**The downloads folder looks unmounted**: if your downloads live on a drive or network share and it is not mounted, every file looks gone. Tributary checks that the downloads folder (and each `__subfolder` in it) exists and is not empty before marking anything missing. Because a bare mount point stops being empty as soon as something is written into it, Tributary also looks for a random sample of downloaded videos where it saved them, and treats the folder the same way when most of them are not there. The rescan judges by what its walk of the folder finds instead: if it finds fewer than half of a folder's downloaded videos (and at least 25 are gone), it marks none of them missing that run and says how many it found. Neither check counts a video whose channel folder is still there: deleting videos in Plex, Jellyfin or Emby, or by hand, leaves the channel folders in place, while an unmounted share or a wrong volume mapping takes them away. So you can delete most of your library outside Tributary without pausing downloads, and the next rescan marks those videos missing. Tributary's own cleanup of empty channel folders leaves such a folder in place until a rescan has marked its videos missing.
 
-While a check fails, the Videos page shows a warning instead of marking videos missing, the scheduled rescan records a partial run that names the folder, automatic cleanup records a skipped run instead of stamping videos it cannot reach as deleted, deleting a video in the app is refused with the same message, and downloads are paused (only for the downloads folder itself, not a single `__subfolder`) so new files do not land outside your library. A video that finishes downloading is also checked before Youtarr creates a new channel folder for it: if the downloads folder, or the `__subfolder` the video is headed for, looks unmounted, the video fails instead of being saved there, and Download History gives "The destination folder looks unmounted" as the reason. This covers a download that was already running when a share went away, and a single `__subfolder` whose share is down. An empty downloads folder, or a `__subfolder` that is empty or gone, only pauses or stops downloads while videos Youtarr still counts as downloaded are stored there: Youtarr removes a channel folder and a `__subfolder` itself once the last video in it is deleted, so a library or category that was emptied keeps downloading even with videos already marked missing on record. If that check takes longer than 10 seconds, as it can on a stalled share, Youtarr logs the warning "The check of a download's destination folder did not answer in time; moving the video anyway" and tries the move. If missing videos are stored in the failing folder, **Empty trash** cannot remove them, and **Mark all missing as deleted** is disabled, or, when the folder is only empty or most videos are not found (not gone or unreadable), asks you to confirm that you removed the files yourself. Failing `__subfolders` only affect the videos stored in them (every subfolder is checked, so two shares down at once are both covered), and an empty one that no video is stored in (for example one a channel was moved out of) is ignored. Mount the share (or fix the volume mapping) and the warning goes away on its own; nothing was changed in the meantime.
+While a check fails, the Videos page shows a warning instead of marking videos missing, the scheduled rescan records a partial run that names the folder, automatic cleanup records a skipped run instead of stamping videos it cannot reach as deleted, deleting a video in the app is refused with the same message, and downloads are paused (only for the downloads folder itself, not a single `__subfolder`) so new files do not land outside your library. A video that finishes downloading is also checked before Tributary creates a new channel folder for it: if the downloads folder, or the `__subfolder` the video is headed for, looks unmounted, the video fails instead of being saved there, and Download History gives "The destination folder looks unmounted" as the reason. This covers a download that was already running when a share went away, and a single `__subfolder` whose share is down. An empty downloads folder, or a `__subfolder` that is empty or gone, only pauses or stops downloads while videos Tributary still counts as downloaded are stored there: Tributary removes a channel folder and a `__subfolder` itself once the last video in it is deleted, so a library or category that was emptied keeps downloading even with videos already marked missing on record. If that check takes longer than 10 seconds, as it can on a stalled share, Tributary logs the warning "The check of a download's destination folder did not answer in time; moving the video anyway" and tries the move. If missing videos are stored in the failing folder, **Empty trash** cannot remove them, and **Mark all missing as deleted** is disabled, or, when the folder is only empty or most videos are not found (not gone or unreadable), asks you to confirm that you removed the files yourself. Failing `__subfolders` only affect the videos stored in them (every subfolder is checked, so two shares down at once are both covered), and an empty one that no video is stored in (for example one a channel was moved out of) is ignored. Mount the share (or fix the volume mapping) and the warning goes away on its own; nothing was changed in the meantime.
 
 If you moved files inside the downloads folder yourself, run **Rescan files on disk** instead: it finds them by their `[<youtube-id>]` and updates the stored paths, and the warnings and the download pause clear when it finishes.
 
@@ -191,25 +191,25 @@ If you really removed the files yourself and the checks still fail (for example 
 
 **Mark as deleted**: when a missing video's file really is gone, select it on the Videos page and choose **Mark as deleted** (the video's window has the same button on every page), or use **Settings -> Maintenance & Rescan -> Mark all missing as deleted**. The record is kept (the video can still be re-downloaded, and a file that turns up again is marked downloaded by the rescan); only how the Videos page treats it changes.
 
-**Empty trash** (`Settings -> Maintenance & Rescan -> Empty trash...`) forgets deleted and/or missing videos entirely. You choose which videos (Deleted, Missing, or both) and what happens to the download archive (`complete.list`): keeping the entries (recommended) means automatic channel and playlist downloads keep skipping those videos; removing them means automatic downloads treat the videos as new and may download them again at the next run. Emptying the trash removes the videos from the Videos page and Download History, makes their channel and playlist pages show them as not downloaded, and removes the watch history Youtarr synced for them from your media servers. No files in your downloads folder are touched, and if a missing video's file turns up later Youtarr will not know about it. This cannot be undone.
+**Empty trash** (`Settings -> Maintenance & Rescan -> Empty trash...`) forgets deleted and/or missing videos entirely. You choose which videos (Deleted, Missing, or both) and what happens to the download archive (`complete.list`): keeping the entries (recommended) means automatic channel and playlist downloads keep skipping those videos; removing them means automatic downloads treat the videos as new and may download them again at the next run. Emptying the trash removes the videos from the Videos page and Download History, makes their channel and playlist pages show them as not downloaded, and removes the watch history Tributary synced for them from your media servers. No files in your downloads folder are touched, and if a missing video's file turns up later Tributary will not know about it. This cannot be undone.
 
 If you choose to remove download archive entries, wait for active downloads to finish before emptying the trash. Downloads queued during that purge wait for it to finish. If a purge fails partway, earlier batches remain purged; a batch whose archive cleanup failed stays in the trash so you can fix the error and retry.
 
-### I Converted Videos to a Different Format and Youtarr Lost Them
+### I Converted Videos to a Different Format and Tributary Lost Them
 
-**Problem**: You used ffmpeg or another tool to convert downloaded `.mp4` videos to `.mkv` (or another container), and Youtarr now lists those videos as missing.
+**Problem**: You used ffmpeg or another tool to convert downloaded `.mp4` videos to `.mkv` (or another container), and Tributary now lists those videos as missing.
 
-**Solution**: Run **Settings -> Maintenance & Rescan -> Rescan files on disk**. As long as the converted file kept the original `[<youtube-id>]` segment in its filename and uses one of the supported extensions (`.mp4`, `.webm`, `.mkv`, `.m4v`, `.avi`, `.mp3`), Youtarr will detect the new file, update the stored path, and clear the "missing" flag. See [Rescan Files on Disk](USAGE_GUIDE.md#rescan-files-on-disk) for full details on supported formats and limitations.
+**Solution**: Run **Settings -> Maintenance & Rescan -> Rescan files on disk**. As long as the converted file kept the original `[<youtube-id>]` segment in its filename and uses one of the supported extensions (`.mp4`, `.webm`, `.mkv`, `.m4v`, `.avi`, `.mp3`), Tributary will detect the new file, update the stored path, and clear the "missing" flag. See [Rescan Files on Disk](USAGE_GUIDE.md#rescan-files-on-disk) for full details on supported formats and limitations.
 
 ### Video Downloads Fine but Never Appears in Plex (Windows Path Length)
 
-**Problem**: A video downloads successfully, shows as downloaded in Youtarr, and exists on disk, but it never appears in Plex; if the video belongs to a synced playlist, the logs show `Unable to sync item <id> for playlist "..." to <server>: not found on server, skipping`.
+**Problem**: A video downloads successfully, shows as downloaded in Tributary, and exists on disk, but it never appears in Plex; if the video belongs to a synced playlist, the logs show `Unable to sync item <id> for playlist "..." to <server>: not found on server, skipping`.
 
-**Cause**: When Plex runs on Windows, its scanner silently skips any file whose full path is 260 characters or longer (the Win32 MAX_PATH limit). Youtarr's filename template is used for both the per-video folder and the filename; with the channel folder on top, the channel name appears three times in the full path and the title twice. Combined with your Windows drive and folder prefix, a long channel name plus a long title can cross the limit. The current default template caps titles at 64 bytes (`%(title).64B`) to keep typical paths well clear of the limit, but installs that saved settings under an older default keep their persisted `.74B`/`.76B` value, which can cross it. The file itself is fine: NTFS and File Explorer handle long paths, but Plex's scanner does not. Note that Windows' `LongPathsEnabled` registry setting does not help, because Plex does not declare itself long-path aware.
+**Cause**: When Plex runs on Windows, its scanner silently skips any file whose full path is 260 characters or longer (the Win32 MAX_PATH limit). Tributary's filename template is used for both the per-video folder and the filename; with the channel folder on top, the channel name appears three times in the full path and the title twice. Combined with your Windows drive and folder prefix, a long channel name plus a long title can cross the limit. The current default template caps titles at 64 bytes (`%(title).64B`) to keep typical paths well clear of the limit, but installs that saved settings under an older default keep their persisted `.74B`/`.76B` value, which can cross it. The file itself is fine: NTFS and File Explorer handle long paths, but Plex's scanner does not. Note that Windows' `LongPathsEnabled` registry setting does not help, because Plex does not declare itself long-path aware.
 
 **Diagnosis**: Measure the full path as Plex sees it (drive letter through `.mp4`). At 260 characters or more, this is your problem.
 
-**Solution**: Shorten the video's folder and file names on disk, keeping the `[<youtube-id>]` segment in the filename. Then run **Settings -> Maintenance & Rescan -> Rescan files on disk** so Youtarr picks up the new path, let Plex scan the library, and (for playlists) run **Sync now**. To prevent recurrence, shorten the filename template under **Settings -> Core -> Naming -> Video filename template**: reduce the title truncation to the current recommended `%(title).64B` (or smaller), or use a preset without the channel-name prefix; see [Video Filename Template](CONFIG.md#video-filename-template). Only new downloads are affected; existing files keep their names.
+**Solution**: Shorten the video's folder and file names on disk, keeping the `[<youtube-id>]` segment in the filename. Then run **Settings -> Maintenance & Rescan -> Rescan files on disk** so Tributary picks up the new path, let Plex scan the library, and (for playlists) run **Sync now**. To prevent recurrence, shorten the filename template under **Settings -> Core -> Naming -> Video filename template**: reduce the title truncation to the current recommended `%(title).64B` (or smaller), or use a preset without the channel-name prefix; see [Video Filename Template](CONFIG.md#video-filename-template). Only new downloads are affected; existing files keep their names.
 
 ## Docker Issues
 
@@ -284,10 +284,10 @@ This is a known Docker Desktop issue on Windows where mount points become corrup
 
 ### "EMFILE: too many open files, watch" or "Cannot watch config.json" {#config-file-watcher-limit}
 
-**Problem**: Youtarr logs this warning on startup:
+**Problem**: Tributary logs this warning on startup:
 
 ```
-Cannot watch config.json for changes; Youtarr will keep running, but hand edits to config.json will not be picked up until restart ...
+Cannot watch config.json for changes; Tributary will keep running, but hand edits to config.json will not be picked up until restart ...
 ```
 
 Older versions crashed on startup instead, with:
@@ -296,9 +296,9 @@ Older versions crashed on startup instead, with:
 Error: EMFILE: too many open files, watch '/app/config/config.json'
 ```
 
-**Cause**: Youtarr watches `config.json` so it can pick up changes you make to the file by hand. Linux limits how many file watchers (inotify instances) each user can create, and the default is 128. On hosts running many containers as the same user (on Unraid most containers run as `nobody`), the other containers can use up that shared limit, leaving none for Youtarr. A related limit, `fs.inotify.max_user_watches`, produces an `ENOSPC` "System limit for number of file watchers reached" error instead.
+**Cause**: Tributary watches `config.json` so it can pick up changes you make to the file by hand. Linux limits how many file watchers (inotify instances) each user can create, and the default is 128. On hosts running many containers as the same user (on Unraid most containers run as `nobody`), the other containers can use up that shared limit, leaving none for Tributary. A related limit, `fs.inotify.max_user_watches`, produces an `ENOSPC` "System limit for number of file watchers reached" error instead.
 
-Youtarr keeps running without the watcher. Settings saved from the web UI still work; the only thing lost is auto-reload of hand edits to `config.json`, which take effect after a restart instead.
+Tributary keeps running without the watcher. Settings saved from the web UI still work; the only thing lost is auto-reload of hand edits to `config.json`, which take effect after a restart instead.
 
 **Solution**: Raise the limit on the host (not inside the container):
 
@@ -308,39 +308,39 @@ sysctl -w fs.inotify.max_user_instances=512
 sysctl -w fs.inotify.max_user_watches=524288
 ```
 
-Then restart Youtarr. `sysctl -w` doesn't survive a reboot. To make it permanent:
+Then restart Tributary. `sysctl -w` doesn't survive a reboot. To make it permanent:
 
 - **Unraid**: install the **Tips and Tweaks** plugin and raise the inotify limits there, or add the `sysctl -w ...` line(s) to `/boot/config/go` so they run at every boot.
 - **Other Linux hosts**: create `/etc/sysctl.d/99-inotify.conf` containing `fs.inotify.max_user_instances=512` (and `fs.inotify.max_user_watches=524288` if needed), then run `sysctl --system`.
 
 ### Asustor App Central: Stuck on an Old Version
 
-**Problem**: You installed Youtarr from App Central on an Asustor NAS, a newer Youtarr release exists, but pulling images via Docker or Portainer doesn't update anything.
+**Problem**: You installed Tributary from App Central on an Asustor NAS, a newer Tributary release exists, but pulling images via Docker or Portainer doesn't update anything.
 
-**Solution**: This is expected. The App Central package pins the exact Youtarr version in its docker-compose file, so the image tag doesn't change until the package maintainer publishes an updated package and Asustor approves it. That usually happens within a few days of a [GitHub release](https://github.com/DialmasterOrg/Youtarr/releases). Update through App Central when the new version appears there; your config, database, and videos are preserved. See the [Asustor guide](platforms/asustor.md) for details.
+**Solution**: This is expected. The App Central package pins the exact Tributary version in its docker-compose file, so the image tag doesn't change until the package maintainer publishes an updated package and Asustor approves it. That usually happens within a few days of a [GitHub release](https://github.com/DialmasterOrg/Youtarr/releases). Update through App Central when the new version appears there; your config, database, and videos are preserved. See the [Asustor guide](platforms/asustor.md) for details.
 
 ## Database Issues
 
-### Table Corruption After Simultaneous Database and Youtarr Update
+### Table Corruption After Simultaneous Database and Tributary Update
 
-**Problem**: After updating both your external MariaDB/MySQL and Youtarr at the same time, logs show errors like:
+**Problem**: After updating both your external MariaDB/MySQL and Tributary at the same time, logs show errors like:
 ```
 SequelizeDatabaseError: Table 'youtarr.Jobs' doesn't exist in engine
 ```
 (errno 1932), and/or tables appear empty despite having data before the update.
 
-**Cause**: When MariaDB upgrades to a new version, it performs internal data file upgrades on startup. If a Youtarr migration runs before that process completes, the combination of a database engine upgrade and an ALTER TABLE happening back-to-back can corrupt tables or cause data loss. This is a MariaDB/InnoDB limitation that affects any application running migrations during a database version change.
+**Cause**: When MariaDB upgrades to a new version, it performs internal data file upgrades on startup. If a Tributary migration runs before that process completes, the combination of a database engine upgrade and an ALTER TABLE happening back-to-back can corrupt tables or cause data loss. This is a MariaDB/InnoDB limitation that affects any application running migrations during a database version change.
 
 **Solution**:
-Restart Youtarr. In most cases the table corruption is transient and the health check will recover automatically on restart. The error in the logs may look severe, but the database typically self-heals once MariaDB finishes its internal upgrade. Job/download history may be lost, but channels, videos, and settings are unaffected.
+Restart Tributary. In most cases the table corruption is transient and the health check will recover automatically on restart. The error in the logs may look severe, but the database typically self-heals once MariaDB finishes its internal upgrade. Job/download history may be lost, but channels, videos, and settings are unaffected.
 
-**Prevention**: Never update your database server and Youtarr at the same time. Update MariaDB first, confirm it is fully running (check its logs for "ready for connections"), then update Youtarr. See the [External Database Guide](platforms/external-db.md) for details.
+**Prevention**: Never update your database server and Tributary at the same time. Update MariaDB first, confirm it is fully running (check its logs for "ready for connections"), then update Tributary. See the [External Database Guide](platforms/external-db.md) for details.
 
 ### UTF-8 Character Errors
 
 **Problem**: Errors like `Incorrect string value: '\\xF0\\x9F\\xA7\\xA1'` when channel names or video titles contain emojis.
 
-By default Youtarr creates the database and tables as utf8mb4, so this shouldn't happen
+By default Tributary creates the database and tables as utf8mb4, so this shouldn't happen
 unless you are using an external DB. If so, see [External Database Guide](platforms/external-db.md)
 for how to create your DB with the correct character set.
 
@@ -399,7 +399,7 @@ the conversion fails right there. It only happens when the database was created 
 first place. The bundled MariaDB is created as `utf8mb4`, so it skips the conversion entirely and
 never runs into this.
 
-**Solution**: Update Youtarr. The migration now turns foreign key checks off while it converts the
+**Solution**: Update Tributary. The migration now turns foreign key checks off while it converts the
 tables and turns them back on afterward. It also checks each table on its own instead of trusting the
 database default, so it'll finish the job on a database that an earlier failed run left half-converted
 (database default already on `utf8mb4`, some tables still on `utf8mb3`).
@@ -443,7 +443,7 @@ database default charset), so its original tables stayed on `utf8mb4_general_ci`
 compare string columns across the two, and the playlist following migration is the first to join
 `videos` to `playlistvideos` in SQL.
 
-**Solution**: Update Youtarr. The `20260907000000-normalize-utf8mb4-unicode-collation` migration
+**Solution**: Update Tributary. The `20260907000000-normalize-utf8mb4-unicode-collation` migration
 converts every table and the database default to `utf8mb4_unicode_ci` before the playlist migration
 runs, and restores `utf8mb4_bin` on the UUID foreign key columns that the conversion coerces. It is safe
 to re-run and changes collations only, never data. Expect it to take a while on large `videos` and
@@ -485,7 +485,7 @@ for your database, keep yours. The three `MODIFY` lines are required: `CONVERT T
 `utf8mb4_unicode_ci`, and the `jobvideos` foreign key stops working until they are back on `utf8mb4_bin`.
 The foreign keys have to come off before the conversion and go back after it: MariaDB 10.4.31, 10.5.22,
 10.6.15, 10.11.5, 11.x, 12.x and later refuse to change the collation of a foreign key column even with
-`FOREIGN_KEY_CHECKS = 0`. Restart Youtarr afterward and the pending migrations complete.
+`FOREIGN_KEY_CHECKS = 0`. Restart Tributary afterward and the pending migrations complete.
 
 ### Collation Migration Fails with "Cannot change column 'job_id'"
 
@@ -504,7 +504,7 @@ column that takes part in a foreign key, even with `FOREIGN_KEY_CHECKS = 0`. The
 normalization migration relied on that setting to convert the `jobs`, `jobvideos` and
 `jobvideodownloads` tables in place.
 
-**Solution**: Update Youtarr. The migration now reads the foreign keys on the jobs UUID chain from
+**Solution**: Update Tributary. The migration now reads the foreign keys on the jobs UUID chain from
 `information_schema`, drops them before converting, and recreates them with their original names and
 rules once the UUID columns are back on `utf8mb4_bin`. Because the migration never got recorded, it
 re-runs on the next start and picks up where it stopped: tables it already converted are left alone.
@@ -526,7 +526,7 @@ or a MariaDB service running without the compose file's `--character-set-server=
 them to `utf8mb4_unicode_ci`. The `JobVideoDownloads` migration then creates its `job_id` column as
 `utf8mb4_bin`, and InnoDB refuses the foreign key because the collations on the two sides no longer match.
 
-**Solution**: Update Youtarr. The migrations now restore the binary collation automatically - the utf8mb4
+**Solution**: Update Tributary. The migrations now restore the binary collation automatically - the utf8mb4
 conversion re-applies it right after converting, and the `JobVideoDownloads` migration repairs it before
 creating the table, so a restart on the latest image finishes the job.
 
@@ -537,7 +537,7 @@ ALTER TABLE Jobs MODIFY id CHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NO
 ALTER TABLE JobVideos MODIFY job_id CHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL;
 SET FOREIGN_KEY_CHECKS = 1;
 ```
-then restart the Youtarr container; the remaining migrations will complete.
+then restart the Tributary container; the remaining migrations will complete.
 
 **Prevention**: Same as the previous section - create your own database as `utf8mb4` from the start, or
 keep the charset arguments from the bundled `docker-compose.yml`.
@@ -581,12 +581,12 @@ a stack keeps its database volume, so the old password is still in place. See
 
 ### Database Empty After a Reboot or Redeploy {#database-empty-after-reboot-or-redeploy}
 
-**Problem**: After a server reboot, re-creating a stack, or moving Youtarr to a new folder, your channels
-and download history are gone. Some videos may still be listed: when the config folder survives, Youtarr
+**Problem**: After a server reboot, re-creating a stack, or moving Tributary to a new folder, your channels
+and download history are gone. Some videos may still be listed: when the config folder survives, Tributary
 refills up to 300 recent videos from its download record (`config/complete.list`) on startup, so the
 Videos page can look partly filled while the Channels page is empty.
 
-**Cause**: Youtarr started on a new, empty database because the database storage it used before is no
+**Cause**: Tributary started on a new, empty database because the database storage it used before is no
 longer the one mounted. Common ways this happens:
 - **A stack manager with the repository's compose file.** Portainer and similar tools run each stack from
   their own folder, so `./database` lives somewhere like `/data/compose/<stack id>/database` on the host.
@@ -603,7 +603,7 @@ docker inspect youtarr-db --format '{{range .Mounts}}{{if .Name}}{{.Name}}{{else
 ```
 
 To see when the current database was created (a date matching the day your data disappeared means
-Youtarr started from scratch then):
+Tributary started from scratch then):
 ```bash
 docker exec youtarr-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" youtarr -e "SELECT MIN(migration_date) AS created FROM _charset_migration_log"'
 ```
@@ -614,7 +614,7 @@ docker exec youtarr-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" youtarr
    the stack back at it (the [Portainer guide](platforms/portainer.md#moving-an-existing-install-out-of-datacompose)
    shows how to move it to a permanent place).
 2. If it's gone, restore from a backup if you have one (see [Backup and Restore](BACKUP_RESTORE.md)).
-3. Otherwise, re-add your channels. As long as `config/complete.list` survived, Youtarr won't download
+3. Otherwise, re-add your channels. As long as `config/complete.list` survived, Tributary won't download
    videos it already downloaded.
 
 **Prevention**: Store the database at a fixed, absolute path or in a volume with a fixed `name:`, and
@@ -630,7 +630,7 @@ youtarr-db  | 2025-11-22  6:28:19 8 [Warning] Access denied for user '<DB_USER>'
 **Cause**: When using the bundled MariaDB container, you changed `DB_USER` and `DB_PASSWORD` in `.env` but forgot to uncomment the corresponding `MYSQL_USER` and `MYSQL_PASSWORD` environment variables in `docker-compose.yml`. MariaDB needs these variables to create the custom user during initialization.
 
 **Solution**:
-1. Stop Youtarr:
+1. Stop Tributary:
    `./stop.sh` or `docker compose down`
 
 2. Edit `docker-compose.yml` and uncomment the `MYSQL_USER` and `MYSQL_PASSWORD` lines under the `youtarr-db` service:
@@ -653,7 +653,7 @@ youtarr-db  | 2025-11-22  6:28:19 8 [Warning] Access denied for user '<DB_USER>'
    docker volume rm youtarr_youtarr-db-data
    ```
 
-4. Start Youtarr again:
+4. Start Tributary again:
    `./start.sh` or `docker compose up -d`
 
 **Note**: This only applies when using the bundled MariaDB container. External database setups don't need the `MYSQL_USER`/`MYSQL_PASSWORD` variables.
@@ -726,7 +726,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.arm.yml
 ```
 
 **Alternatives**:
-- Point Youtarr at an external MariaDB/MySQL instance via `./start-with-external-db.sh`.
+- Point Tributary at an external MariaDB/MySQL instance via `./start-with-external-db.sh`.
 - Run the stack on Linux/WSL, which uses a native filesystem for bind mounts.
 
 ## Download Issues
@@ -755,7 +755,7 @@ Update yt-dlp. Most download failures are extractor breakage that a newer yt-dlp
 
 - The fastest fix is in-app: go to **Settings -> YT-DLP** and update yt-dlp manually. With **Automatically update yt-dlp** enabled, this happens on the schedule configured in **Settings -> Scheduling** (daily at 04:00 by default).
 - If the latest stable yt-dlp still fails, switch the **Update Channel** to **Nightly** on the same page. Nightly gets extractor fixes days earlier than stable.
-- Youtarr's Docker image also bundles the latest yt-dlp at release time, so pulling a new image updates it too:
+- Tributary's Docker image also bundles the latest yt-dlp at release time, so pulling a new image updates it too:
   - Via docker compose:
       ```bash
       docker compose down
@@ -779,9 +779,9 @@ YouTube is blocking your downloads.
 
 ### Downloads Fail with HTTP 403: Forbidden
 
-**Problem**: A video (or every video) fails with `unable to download video data: HTTP Error 403: Forbidden`, even after Youtarr's automatic retry. Metadata, thumbnails, and subtitles often download fine; only the video itself fails.
+**Problem**: A video (or every video) fails with `unable to download video data: HTTP Error 403: Forbidden`, even after Tributary's automatic retry. Metadata, thumbnails, and subtitles often download fine; only the video itself fails.
 
-Youtarr detects this pattern and shows a "Likely cause" diagnosis on the Downloads page, in Download History (expand the failed job's row), and in notifications. The right fix depends on whether cookies are enabled:
+Tributary detects this pattern and shows a "Likely cause" diagnosis on the Downloads page, in Download History (expand the failed job's row), and in notifications. The right fix depends on whether cookies are enabled:
 
 **If cookies are enabled** (Settings -> Cookies):
 
@@ -808,7 +808,7 @@ The cookie file no longer belongs to a signed-in YouTube session. The cookies ex
 
 If the test reports a bot check instead, sign into YouTube in your browser, solve any challenge it shows, then re-export. A network or timeout failure means YouTube could not be reached; check the server's internet connection and the proxy setting in Settings.
 
-Youtarr runs this test on a schedule and notifies you when the cookies stop working, so you do not have to check by hand. See [Cookie Check and Notification](CONFIG.md#cookie-check-and-notification).
+Tributary runs this test on a schedule and notifies you when the cookies stop working, so you do not have to check by hand. See [Cookie Check and Notification](CONFIG.md#cookie-check-and-notification).
 
 ### Downloads Are Only 360p With Cookies Enabled
 
@@ -816,10 +816,10 @@ Youtarr runs this test on a schedule and notifies you when the cookies stop work
 
 This is a YouTube-side change, not stale cookies. With logged-in cookies, yt-dlp uses a different set of YouTube player clients, and YouTube has been moving those clients to "SABR-only" streaming on a per-account basis (tracked upstream in yt-dlp issues 12482 and 17666). For an affected account the logged-in clients return stream formats with no download URL, so the only stream left is the old progressive 360p one. The logs show `Some ... client https formats have been skipped as they are missing a URL. YouTube may have enabled the SABR-only streaming experiment for your account.`
 
-Youtarr works around this by asking yt-dlp for two additional player clients whenever cookies are enabled (`mweb` and `web_safari`, on top of yt-dlp's defaults), and shows a "SABR-only" warning on the Downloads page when YouTube strips formats for your account. What you get then depends on the account:
+Tributary works around this by asking yt-dlp for two additional player clients whenever cookies are enabled (`mweb` and `web_safari`, on top of yt-dlp's defaults), and shows a "SABR-only" warning on the Downloads page when YouTube strips formats for your account. What you get then depends on the account:
 
 - **YouTube Premium account**: full-quality separate video and audio streams, same as without cookies.
-- **Free account**: the HLS stream, which tops out at 1080p (H.264 with AAC audio). YouTube requires a Proof-of-Origin token for the higher-quality streams on free logged-in sessions, which Youtarr does not currently generate.
+- **Free account**: the HLS stream, which tops out at 1080p (H.264 with AAC audio). YouTube requires a Proof-of-Origin token for the higher-quality streams on free logged-in sessions, which Tributary does not currently generate.
 
 If you only enabled cookies to get past a "Sign in to confirm you're not a bot" check, try disabling them (Settings -> Cookies) and see whether downloads still work; without cookies yt-dlp uses a client that is not affected. If you need cookies and want more than 1080p on a free account, the upstream SABR downloader (yt-dlp pull request 13515) is the eventual fix.
 
@@ -829,13 +829,13 @@ If you only enabled cookies to get past a "Sign in to confirm you're not a bot" 
 
 **Problem**: With subtitles enabled, downloads log `[download] Got error: HTTPSConnectionPool(host='www.youtube.com', port=443): Read timed out` right after `Writing video subtitles to: ...`, and each affected video takes a couple of extra minutes.
 
-This is the subtitle request (YouTube's timedtext endpoint), not the video: video streams come from `googlevideo.com`. YouTube throttles or hangs subtitle requests that don't look like they come from a browser, so yt-dlp sends them with browser impersonation, which needs the `curl_cffi` library. Youtarr's Docker image includes it; if you see `WARNING: The extractor specified to use impersonation for this download, but no impersonate target is available` in the logs, you are on an older image and should pull the latest.
+This is the subtitle request (YouTube's timedtext endpoint), not the video: video streams come from `googlevideo.com`. YouTube throttles or hangs subtitle requests that don't look like they come from a browser, so yt-dlp sends them with browser impersonation, which needs the `curl_cffi` library. Tributary's Docker image includes it; if you see `WARNING: The extractor specified to use impersonation for this download, but no impersonate target is available` in the logs, you are on an older image and should pull the latest.
 
-Even with impersonation, YouTube's subtitle endpoint is flaky at times. When the subtitle fetch fails, yt-dlp still downloads the video; Youtarr keeps the video, does not count it as a failed download, and marks the job "Complete with Warnings". The same applies when YouTube sends back an empty subtitle file, which logs `ERROR: Did not get any data blocks` after `Writing video subtitles to: ...`. If the extra retry time bothers you, disable subtitles in **Settings -> Core** until it settles.
+Even with impersonation, YouTube's subtitle endpoint is flaky at times. When the subtitle fetch fails, yt-dlp still downloads the video; Tributary keeps the video, does not count it as a failed download, and marks the job "Complete with Warnings". The same applies when YouTube sends back an empty subtitle file, which logs `ERROR: Did not get any data blocks` after `Writing video subtitles to: ...`. If the extra retry time bothers you, disable subtitles in **Settings -> Core** until it settles.
 
 ### SponsorBlock Lookup Fails
 
-If a download logs `ERROR: Unable to communicate with SponsorBlock API`, the video can still download successfully without SponsorBlock segment processing. Youtarr keeps successfully downloaded videos in the archive and marks the job "Complete with Warnings", and the download's completion message says how many videos couldn't reach SponsorBlock. A failed SponsorBlock lookup alone does not cause the video to be downloaded again on the next run.
+If a download logs `ERROR: Unable to communicate with SponsorBlock API`, the video can still download successfully without SponsorBlock segment processing. Tributary keeps successfully downloaded videos in the archive and marks the job "Complete with Warnings", and the download's completion message says how many videos couldn't reach SponsorBlock. A failed SponsorBlock lookup alone does not cause the video to be downloaded again on the next run.
 
 An error starting with `Preprocessing: Unable to communicate with SponsorBlock API` still counts as a video failure because yt-dlp abandons that video. Other video download failures are also reported normally.
 
@@ -843,7 +843,7 @@ An error starting with `Preprocessing: Unable to communicate with SponsorBlock A
 
 **Problem**: A video (usually a large one) downloads completely and then fails with `Conversion failed!`, or a job stops with `Out of disk space in the temporary folder`. If the disk is completely full you may also see every list in the app come up empty (no channels, no videos) until space is freed.
 
-`Conversion failed!` is what ffmpeg reports when it cannot write the merged file. Merging the video and audio streams needs a second copy of the video, so the folder downloads are staged in needs free space of about **twice the video's size**. When Youtarr measures that this is what happened, the failed job shows a "Not enough disk space to finish the download" diagnosis (Downloads page, Download History, and notifications) and the log has a `Download failed because the temporary download folder is out of space` line with the folder and its free space. Youtarr normally removes the failed video's leftover files when that download run ends, so the space comes back on its own; anything left is cleared when the next download job starts.
+`Conversion failed!` is what ffmpeg reports when it cannot write the merged file. Merging the video and audio streams needs a second copy of the video, so the folder downloads are staged in needs free space of about **twice the video's size**. When Tributary measures that this is what happened, the failed job shows a "Not enough disk space to finish the download" diagnosis (Downloads page, Download History, and notifications) and the log has a `Download failed because the temporary download folder is out of space` line with the folder and its free space. Tributary normally removes the failed video's leftover files when that download run ends, so the space comes back on its own; anything left is cleared when the next download job starts.
 
 Which disk is full depends on **External temp directory** (Settings -> Core -> **Advanced**):
 
@@ -882,15 +882,15 @@ A channel video that failed this way is retried by each scheduled download for a
 
 **Problem**: Downloads complete successfully, but the **Downloads -> Activity** page never updates live: progress percentages stay frozen (or the page shows "Waiting for progress updates...") until you refresh the page or switch back to the tab. Other real-time updates (channel refresh status, download complete notifications) are also missing.
 
-**Cause**: Youtarr delivers all real-time updates over a WebSocket connection that shares the same host and port as the web UI. Regular page loads and downloads use plain HTTP, so everything else works - but if something between your browser and Youtarr (most commonly a reverse proxy) doesn't forward WebSocket upgrade requests, the progress display never gets live updates.
+**Cause**: Tributary delivers all real-time updates over a WebSocket connection that shares the same host and port as the web UI. Regular page loads and downloads use plain HTTP, so everything else works - but if something between your browser and Tributary (most commonly a reverse proxy) doesn't forward WebSocket upgrade requests, the progress display never gets live updates.
 
 **How to confirm**:
-1. Open your browser devtools (F12) -> **Network** tab -> filter by "WS", then reload the Youtarr page. A working setup shows a WebSocket connection with status `101 Switching Protocols`. A `401` status means the connection reached Youtarr but was refused because the page has no valid login: reload the page (a tab left open across an upgrade still runs the old page) or log in again. If it fails in any other way or keeps retrying, the WebSocket is being blocked.
+1. Open your browser devtools (F12) -> **Network** tab -> filter by "WS", then reload the Tributary page. A working setup shows a WebSocket connection with status `101 Switching Protocols`. A `401` status means the connection reached Tributary but was refused because the page has no valid login: reload the page (a tab left open across an upgrade still runs the old page) or log in again. If it fails in any other way or keeps retrying, the WebSocket is being blocked.
 2. While a download is running, watch the Activity page. It seeds its state over plain HTTP, so it will show the running job and catch up whenever you refresh or refocus the tab - but live progress between refreshes only arrives over the WebSocket. If the page stays frozen until you refresh, the WebSocket is the problem.
 
-**Solution**: Enable WebSocket support for the Youtarr host in your reverse proxy:
+**Solution**: Enable WebSocket support for the Tributary host in your reverse proxy:
 - **Nginx Proxy Manager**: edit the proxy host and enable the **Websockets Support** toggle.
-- **nginx**: add to the Youtarr `location` block:
+- **nginx**: add to the Tributary `location` block:
   ```nginx
   proxy_http_version 1.1;
   proxy_set_header Upgrade $http_upgrade;
@@ -909,7 +909,7 @@ If you aren't using a reverse proxy, check for browser extensions, VPN software,
 
 **Problem**: Adding a new channel or refreshing channel metadata takes around 15 seconds longer than expected.
 
-**Cause**: Youtarr first attempts direct HTTP requests for thumbnails and RSS feeds. When you're using a SOCKS5 or HTTP proxy, these direct requests cannot reach YouTube and must wait for a 15-second timeout before falling back to yt-dlp, which correctly uses your configured proxy.
+**Cause**: Tributary first attempts direct HTTP requests for thumbnails and RSS feeds. When you're using a SOCKS5 or HTTP proxy, these direct requests cannot reach YouTube and must wait for a 15-second timeout before falling back to yt-dlp, which correctly uses your configured proxy.
 
 **Solution**: This is expected behavior and no action is needed. The operations will complete successfully after the brief timeout. If operations are taking significantly longer than 15-20 seconds, verify your proxy is correctly configured in **Configuration > Advanced Settings**.
 
@@ -934,7 +934,7 @@ If you aren't using a reverse proxy, check for browser extensions, VPN software,
 
 ### Cannot Connect to Plex
 
-**Problem**: Youtarr cannot communicate with Plex server.
+**Problem**: Tributary cannot communicate with Plex server.
 
 **Solution**:
 1. Verify the Plex IP and port settings:
@@ -955,7 +955,7 @@ For how playlist sync works across Plex, Jellyfin, and Emby, see [Media Server P
 **Problem**: A playlist syncs, but some videos aren't in it.
 
 **Checklist**:
-1. Confirm the videos are actually downloaded. Youtarr only adds videos that exist on disk; a video still showing as "Tracked" on the playlist page hasn't downloaded yet.
+1. Confirm the videos are actually downloaded. Tributary only adds videos that exist on disk; a video still showing as "Tracked" on the playlist page hasn't downloaded yet.
 2. A video has to be indexed in your media server's library before it can be added. Trigger a library scan and use **Sync now** on the playlist page.
 3. Check that the video isn't marked **Ignored** on the playlist page.
 4. Check the item's format matches the playlist's **Download Type**: an MP3 Only playlist syncs only items that have an mp3, and a video playlist syncs only items with a video file, so items downloaded in the other format (for example via a per-video override) are left out. The playlist page shows a notice with the count of affected items; see [Switching a playlist's download type](MEDIA_SERVER_PLAYLISTS.md#switching-a-playlists-download-type).
@@ -967,35 +967,35 @@ For how playlist sync works across Plex, Jellyfin, and Emby, see [Media Server P
 **Checklist**:
 1. Open **Settings -> Jellyfin Integration** (or **Settings -> Emby Integration**) and click **Test Connection**. A stale API key or changed server URL is the usual cause.
 2. Confirm the configured **User** still exists on the server.
-3. Youtarr won't create the playlist until at least one of its videos is downloaded and indexed. Download a video, then **Sync now**.
+3. Tributary won't create the playlist until at least one of its videos is downloaded and indexed. Download a video, then **Sync now**.
 
 ### Playlist Not Visible to Other Users (Plex)
 
-This is by design. Plex playlists are owned by a single account, and Youtarr can't grant per-user access. To share one, open the playlist in Plex Web and share it (playlist menu -> Share), or use **Settings -> Manage Library Access -> [user] -> Media** to grant playlists to a user. See the [Plex playlist visibility scope](MEDIA_SERVER_PLAYLISTS.md#plex) notes for unclaimed-server setups.
+This is by design. Plex playlists are owned by a single account, and Tributary can't grant per-user access. To share one, open the playlist in Plex Web and share it (playlist menu -> Share), or use **Settings -> Manage Library Access -> [user] -> Media** to grant playlists to a user. See the [Plex playlist visibility scope](MEDIA_SERVER_PLAYLISTS.md#plex) notes for unclaimed-server setups.
 
 ### Shared Playlists Don't Appear for Other Users (Plex)
 
 **Problem**: You shared a Youtarr-created playlist with another Plex user (the share shows up correctly under **Settings -> Manage Library Access -> [user] -> Media**), but when that user opens the server's **Playlists** section it says "Playlists is empty" - on every client (Web, iOS, Apple TV, etc.).
 
-This is Plex behavior, not a Youtarr bug, and nothing needs to be reconfigured. In Plex, the **Playlists** source only lists playlists the user created themselves. Playlists shared by another account appear under a separate sidebar source named **Media**, at the same level as Playlists and Libraries. Have the recipient open **Media** in the server's sidebar; the shared playlists are listed there.
+This is Plex behavior, not a Tributary bug, and nothing needs to be reconfigured. In Plex, the **Playlists** source only lists playlists the user created themselves. Playlists shared by another account appear under a separate sidebar source named **Media**, at the same level as Playlists and Libraries. Have the recipient open **Media** in the server's sidebar; the shared playlists are listed there.
 
 Related gotchas when sharing playlists with other users:
 
-1. **Sharing a playlist does not grant access to the underlying library.** The recipient also needs the Youtarr library shared with them, or the playlist's items will be hidden.
+1. **Sharing a playlist does not grant access to the underlying library.** The recipient also needs the Tributary library shared with them, or the playlist's items will be hidden.
 2. **Content-rating restrictions hide YouTube videos.** Downloaded YouTube videos have no content rating, so rating-based parental restrictions filter them out. For kid accounts, use label-based restrictions instead.
-3. **Smart playlists can't be shared** - but Youtarr creates standard playlists, so this doesn't affect Youtarr-created playlists.
+3. **Smart playlists can't be shared** - but Tributary creates standard playlists, so this doesn't affect Youtarr-created playlists.
 
 ## Watch Status Issues
 
 ### Videos Not Showing as Watched
 
-**Problem**: You've watched videos on your media server, but Youtarr never shows the Watched chip for them.
+**Problem**: You've watched videos on your media server, but Tributary never shows the Watched chip for them.
 
 **Solutions**:
 1. Confirm the sync is on and has run: open **Settings -> Watch Status**, click **Sync Now**, and check the per-server results for the last run. A server that errors here is usually a connection or API-key problem; fix that first.
-2. Watching in Youtarr's built-in player doesn't count. Watch status only comes from your media servers.
+2. Watching in Tributary's built-in player doesn't count. Watch status only comes from your media servers.
 3. All three servers only mark a video played once playback passes a configurable percentage threshold (90% by default), so a video you stopped partway through may genuinely not count as watched yet. See [What determines if a video is "watched"](USAGE_GUIDE.md#what-determines-if-a-video-is-watched) for where to change the threshold on each server.
-4. Check for a path mismatch. Youtarr matches watch state to videos by filename, so if the server is indexing files from a different copy of your library (or files renamed to drop the `[<youtube-id>]` segment), nothing will match. Run a [rescan](USAGE_GUIDE.md#rescan-files-on-disk) if you've moved or renamed files.
+4. Check for a path mismatch. Tributary matches watch state to videos by filename, so if the server is indexing files from a different copy of your library (or files renamed to drop the `[<youtube-id>]` segment), nothing will match. Run a [rescan](USAGE_GUIDE.md#rescan-files-on-disk) if you've moved or renamed files.
 5. For non-owner Plex users specifically: their state comes from the server's play history, and that pull is incremental. If a path mismatch prevented matching for a while, plays from that period may have been scanned already and won't be picked up on later syncs. After fixing the mismatch, delete the `plex` row from the `watch_status_sync_cursors` table to force a full history re-scan on the next sync (see the [Configuration Reference](CONFIG.md#watch-status-sync)).
 
 ## Channel Import Issues
@@ -1061,10 +1061,10 @@ The cookies preview endpoint is rate-limited to 3 requests per minute because ea
 
 ### High Memory/CPU Usage
 
-**Problem**: Youtarr consuming excessive resources.
+**Problem**: Tributary consuming excessive resources.
 
 **Solution**:
-1. Check for stuck download jobs (these can be cleared by restarting Youtarr)
+1. Check for stuck download jobs (these can be cleared by restarting Tributary)
 2. Restart containers:
    ```bash
    ./stop.sh
@@ -1076,7 +1076,7 @@ The cookies preview endpoint is rate-limited to 3 requests per minute because ea
 
 ### Cannot Access from Other Devices
 
-**Problem**: Can't access Youtarr from other computers on the network.
+**Problem**: Can't access Tributary from other computers on the network.
 
 **Solution**:
 1. Configure firewall to allow port 3087
@@ -1126,11 +1126,11 @@ The cookies preview endpoint is rate-limited to 3 requests per minute because ea
 **Problem**: Titles with $, &, or other special characters display incorrectly.
 
 **Solution**:
-- Youtarr properly escapes XML characters in NFO files
+- Tributary properly escapes XML characters in NFO files
 - For Plex: Embedded metadata handles special characters automatically
 - If issues persist:
   - Check media server logs for XML parsing errors
-  - Verify you're running the latest version of Youtarr
+  - Verify you're running the latest version of Tributary
   - Report specific character issues on GitHub
 
 ### NFO Files Not Being Created

@@ -1,6 +1,6 @@
 # Environment Variables Reference
 
-This document provides a comprehensive reference for all environment variables supported by Youtarr.
+This document provides a comprehensive reference for all environment variables supported by Tributary.
 
 ## Table of Contents
 - [Required Variables](#required-variables)
@@ -29,14 +29,14 @@ This document provides a comprehensive reference for all environment variables s
 **Important Notes**:
 - This path must exist on your host system before starting the containers
 - Ensure the directory has appropriate write permissions for the configured UID/GID
-- For network storage, mount the storage before starting Youtarr
+- For network storage, mount the storage before starting Tributary
 
 ## Application Access
 
 ### YOUTARR_HOST_PORT
 **Required**: No
 **Default**: `3087`
-**Description**: Host port mapped to the Youtarr web interface. The container still listens on port `3011`.
+**Description**: Host port mapped to the Tributary web interface. The container still listens on port `3011`.
 **Example**: `YOUTARR_HOST_PORT=8087`
 **Note**: The bundled start scripts use this value when polling `/setup/status` and printing first-time setup URLs.
 
@@ -55,7 +55,7 @@ When using the bundled MariaDB container, these variables typically use their de
 **Required**: No
 **Default**: `3321` for the internal database (docker-compose.yml), `3306` for external databases (docker-compose.external-db.yml)
 **Description**: Database port number
-**Note**: The bundled MariaDB container listens on 3321 inside the Docker network only and is not published to the host. When pointing Youtarr at an external MariaDB/MySQL instance, the default drops to the standard 3306; override it in `.env` if your external database listens elsewhere.
+**Note**: The bundled MariaDB container listens on 3321 inside the Docker network only and is not published to the host. When pointing Tributary at an external MariaDB/MySQL instance, the default drops to the standard 3306; override it in `.env` if your external database listens elsewhere.
 
 ### DB_USER
 **Required**: No
@@ -72,7 +72,7 @@ When using the bundled MariaDB container, these variables typically use their de
 ### DB_NAME
 **Required**: No
 **Default**: `youtarr`
-**Description**: Database name for Youtarr DB
+**Description**: Database name for Tributary DB
 
 ### DB_ROOT_PASSWORD
 **Required**: Only for internal database setup
@@ -96,7 +96,7 @@ To use an external database:
 **Warning**: Never set to `false` when exposed to the internet
 
 **Use Cases for Disabling**:
-- When only using Youtarr in an environment that is not exposed to the internet
+- When only using Tributary in an environment that is not exposed to the internet
 - When behind a VPN
 - When using reverse proxy with authentication
 - Platform deployments with external auth (e.g., Cloudflare Access)
@@ -114,10 +114,10 @@ Set this to `true` only after the external trust boundary, key policy, and
 reverse-proxy rules have been reviewed. The namespace is disabled by default.
 The routes remain protected until an administrator has assigned an API key an
 external role and policy. Existing API keys migrate as `legacy_download` and
-cannot use the versioned API. For endpoint-only public access, keep the Youtarr
+cannot use the versioned API. For endpoint-only public access, keep the Tributary
 origin port private and publish only the exact v1 path through a TLS reverse
 proxy. Exposing the complete port also exposes unrelated application routes; see
-[Youtarr External API](EXTERNAL_API.md).
+[Tributary External API](EXTERNAL_API.md).
 
 ### EXTERNAL_API_WORK_CONCURRENCY
 **Required**: No
@@ -125,7 +125,7 @@ proxy. Exposing the complete port also exposes unrelated application routes; see
 **Options**: `1` or `2` (larger values are capped at `2`)
 **Description**: How many expensive External API tasks run at once: video-detail
 lookups, channel provisioning, and video deletion. Download jobs are queued
-separately through Youtarr's normal download queue.
+separately through Tributary's normal download queue.
 
 ### EXTERNAL_API_WORK_QUEUE
 **Required**: No
@@ -159,9 +159,9 @@ queue is full, video-detail lookups return 503 and approved requests stay
 **Description**: Controls whether Express trusts proxy headers such as `X-Forwarded-For`
 
 **Recommendations**:
-- Set `TRUST_PROXY=false` when Youtarr is exposed directly without a reverse proxy
-- Leave unset only if you want the historical Express proxy-header trust behavior; Youtarr's rate-limit, session, and setup audit IPs will still key on the direct peer IP until `TRUST_PROXY` is explicitly configured
-- Set `TRUST_PROXY=1` only when Youtarr is behind exactly one trusted reverse
+- Set `TRUST_PROXY=false` when Tributary is exposed directly without a reverse proxy
+- Leave unset only if you want the historical Express proxy-header trust behavior; Tributary's rate-limit, session, and setup audit IPs will still key on the direct peer IP until `TRUST_PROXY` is explicitly configured
+- Set `TRUST_PROXY=1` only when Tributary is behind exactly one trusted reverse
   proxy and you want per-client rate limits
 - Prefer the exact proxy IP/subnet over broad `true`; the origin must not be
   reachable in a way that lets a client bypass the trusted proxy
@@ -189,13 +189,13 @@ in `.env` to use the existing mount without editing Compose. See
 **Required**: No
 **Default**: `0` (root)
 **Recommended**: `1000` (typical first user on Linux)
-**Description**: User ID for running Youtarr inside the container
+**Description**: User ID for running Tributary inside the container
 
 ### YOUTARR_GID
 **Required**: No
 **Default**: `0` (root)
 **Recommended**: `1000`
-**Description**: Group ID for running Youtarr inside the container
+**Description**: Group ID for running Tributary inside the container
 
 **Important Setup Steps**:
 
@@ -223,7 +223,7 @@ Note: *The `/path/to/youtube/videos` is just an example. Use the path you have c
 **Required**: No
 **Default**: `10`
 **Format**: A whole number of seconds from `1` to `3600`, such as `45`.
-**Description**: Before each download, Youtarr writes and deletes a small probe file in the output directory, so a stale or unmounted share fails the job right away instead of hanging it. This is how long that check may take before the job fails with "Output directory health check timed out". The default is enough for local disks and most network shares. If the output directory is on a slow but healthy share (for example NFS backed by disks that spin up on demand), raise it. Only this check is affected, and a larger value also means a truly dead mount takes that much longer to fail each job in a sweep. A value outside the range, or one that is not a whole number, logs a warning and uses the default.
+**Description**: Before each download, Tributary writes and deletes a small probe file in the output directory, so a stale or unmounted share fails the job right away instead of hanging it. This is how long that check may take before the job fails with "Output directory health check timed out". The default is enough for local disks and most network shares. If the output directory is on a slow but healthy share (for example NFS backed by disks that spin up on demand), raise it. Only this check is affected, and a larger value also means a truly dead mount takes that much longer to fail each job in a sweep. A value outside the range, or one that is not a whole number, logs a warning and uses the default.
 **Note**: See [NFS Output Directory Considerations](CONFIG.md#nfs-output-directory-considerations) for mount options that help with stale shares.
 
 ## Platform Deployment
@@ -268,13 +268,13 @@ or, for a standard install, set [`plexUrl`](CONFIG.md#plex-url-override) in `con
 - `warn`: Minimal logging, errors and warnings only
 - `info`: Standard logging for production
 - `debug`: Verbose logging for troubleshooting
-**Note**: **Settings -> Logging** can override this while Youtarr runs, without a restart. Its **Default** option uses `LOG_LEVEL`.
+**Note**: **Settings -> Logging** can override this while Tributary runs, without a restart. Its **Default** option uses `LOG_LEVEL`.
 
 ### LOG_FILE_MAX_SIZE
 **Required**: No
 **Default**: `10MB`
 **Format**: A whole number of MB or GB, such as `25MB` or `1GB`. A number without a unit means MB.
-**Description**: Youtarr writes its log to rolling files in `config/logs/` (`youtarr.1.log`, `youtarr.2.log`, ...; the highest number is the current file) as well as to the console. When the current file reaches this size, a new one starts. An invalid value logs a warning and uses the default.
+**Description**: Tributary writes its log to rolling files in `config/logs/` (`youtarr.1.log`, `youtarr.2.log`, ...; the highest number is the current file) as well as to the console. When the current file reaches this size, a new one starts. An invalid value logs a warning and uses the default.
 
 ### LOG_FILE_MAX_COUNT
 **Required**: No
@@ -290,7 +290,7 @@ or, for a standard install, set [`plexUrl`](CONFIG.md#plex-url-override) in `con
 
 ### YOUTARR_IMAGE
 **Required**: No
-**Default**: `dialmaster/youtarr:latest`
+**Default**: `ghcr.io/iamprivacy/tributary:latest`
 **Description**: Docker image selection
 **Development**: Set to `youtarr-dev:latest` for local builds
 **Note**: Development scripts handle this automatically
@@ -343,8 +343,8 @@ Only `docker-compose.gluetun.yml`, the optional VPN override, reads these variab
 
 ### FIREWALL_OUTBOUND_SUBNETS
 
-**Required**: No, unless Youtarr needs to reach Plex, Jellyfin, Emby or an external database outside the VPN
-**Description**: Comma-separated subnets that Youtarr can reach directly instead of through the VPN (like Plex, Jellyfin, & Emby on your LAN). `host.docker.internal` is the Docker bridge gateway, so include `172.17.0.0/16` (or your bridge subnet) if you use it. They can't overlap the VPN tunnel's address range.
+**Required**: No, unless Tributary needs to reach Plex, Jellyfin, Emby or an external database outside the VPN
+**Description**: Comma-separated subnets that Tributary can reach directly instead of through the VPN (like Plex, Jellyfin, & Emby on your LAN). `host.docker.internal` is the Docker bridge gateway, so include `172.17.0.0/16` (or your bridge subnet) if you use it. They can't overlap the VPN tunnel's address range.
 **Format**: CIDR, comma-separated (e.g., `192.168.1.0/24,172.17.0.0/16`)
 **Note**: See https://github.com/qdm12/gluetun-wiki/blob/main/setup/options/firewall.md for more info.
 
@@ -361,9 +361,9 @@ Only `docker-compose.gluetun.yml`, the optional VPN override, reads these variab
 1. **Always change default passwords** in production
 2. **Never disable AUTH_ENABLED** for internet-exposed instances
 3. **Use HTTPS/VPN for remote access**; plain HTTP is intended for localhost and trusted LAN access only
-4. **Set TRUST_PROXY=false** when directly exposing Youtarr without a reverse proxy
+4. **Set TRUST_PROXY=false** when directly exposing Tributary without a reverse proxy
 5. **Use non-root UID/GID** (set YOUTARR_UID=1000)
-    - Existing Youtarr users that were previously using the default root GID/UID (0:0) will need to completely stop Youtarr and ensure that directory permissions are updated if they want to switch from root UID/GID to non-root
+    - Existing Tributary users that were previously using the default root GID/UID (0:0) will need to completely stop Tributary and ensure that directory permissions are updated if they want to switch from root UID/GID to non-root
 6. **Secure your .env file** with appropriate permissions:
    ```bash
    chmod 600 .env
@@ -402,8 +402,8 @@ For the bundled database:
 3. Confirm credentials from inside the container: `docker compose exec youtarr-db mysql -u ${DB_USER:-root} -p ${DB_NAME:-youtarr}`
 
 For an external database:
-1. Verify `DB_HOST` is reachable from the Youtarr container
-2. Check `DB_PORT` is open between Youtarr and the database host
+1. Verify `DB_HOST` is reachable from the Tributary container
+2. Check `DB_PORT` is open between Tributary and the database host
 3. Confirm credentials with: `mysql -h ${DB_HOST} -P ${DB_PORT} -u ${DB_USER} -p`
 
 ### Authentication Problems

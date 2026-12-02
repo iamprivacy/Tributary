@@ -1,6 +1,6 @@
-# Youtarr on Synology NAS
+# Tributary on Synology NAS
 
-This guide provides Synology-specific installation instructions for Youtarr. Synology NAS devices running DSM 7+ can run Youtarr using Container Manager (Docker).
+This guide provides Synology-specific installation instructions for Tributary. Synology NAS devices running DSM 7+ can run Tributary using Container Manager (Docker).
 
 ## Why Synology Needs Special Instructions
 
@@ -24,7 +24,7 @@ This guide provides a manual configuration approach that works reliably on Synol
 
 ## Installation Steps
 
-> **Installation Overview**: This guide walks you through installing Youtarr on Synology. The most critical step for Synology users is **Step 4.5** where you must configure the database volume before first start. Unlike standard installations, Synology requires either named volumes or the LinuxServer MariaDB image to avoid permission issues.
+> **Installation Overview**: This guide walks you through installing Tributary on Synology. The most critical step for Synology users is **Step 4.5** where you must configure the database volume before first start. Unlike standard installations, Synology requires either named volumes or the LinuxServer MariaDB image to avoid permission issues.
 
 **VPN (Gluetun):** this guide uses the repository's compose files with `COMPOSE_FILE`, so the [Gluetun guide](../GLUETUN_INTEGRATION.md) applies here too. If your `.env` already has a `COMPOSE_FILE` line (Step 4.5 adds one), add `:docker-compose.gluetun.yml` to the end of it instead of adding a second line, then start with `docker compose up -d`.
 
@@ -74,13 +74,13 @@ cd /volume1/docker
 
 ---
 
-### Step 3: Clone Youtarr Repository
+### Step 3: Clone Tributary Repository
 
 **Option A: Using Git** (recommended):
 ```bash
 cd /volume1/docker
 git clone https://github.com/DialmasterOrg/Youtarr.git
-cd Youtarr
+cd Tributary
 ```
 
 **Option B: Manual Download**:
@@ -125,7 +125,7 @@ mkdir -p /volume1/docker/Youtarr/data/youtube
 
 ### Step 4.5: Configure Database Volume (IMPORTANT!)
 
-> **Critical for Synology**: The official MariaDB Docker image runs as UID 999, which does not exist on Synology systems. Using a bind mount (like `./database:/var/lib/mysql`) **will fail with permission errors** on Synology. You MUST configure the database volume before starting Youtarr for the first time.
+> **Critical for Synology**: The official MariaDB Docker image runs as UID 999, which does not exist on Synology systems. Using a bind mount (like `./database:/var/lib/mysql`) **will fail with permission errors** on Synology. You MUST configure the database volume before starting Tributary for the first time.
 
 Choose one of the following options:
 
@@ -133,7 +133,7 @@ Choose one of the following options:
 
 Named volumes are managed by Docker internally and avoid all permission issues. This is the simplest and most reliable option for Synology users.
 
-Youtarr ships a named-volume override, `docker-compose.arm.yml`, that swaps the database's `./database` bind mount for a Docker-managed volume. You enable it through `.env`, so you never edit the tracked `docker-compose.yml` (local edits there conflict with `git pull` when you update).
+Tributary ships a named-volume override, `docker-compose.arm.yml`, that swaps the database's `./database` bind mount for a Docker-managed volume. You enable it through `.env`, so you never edit the tracked `docker-compose.yml` (local edits there conflict with `git pull` when you update).
 
 **Pin the override in `.env` before first start:**
 
@@ -276,7 +276,7 @@ After configuring the database, proceed to Step 5 to configure environment varia
 
 #### Create .env file
 
-Youtarr includes a `.env.example` template that you can use as a starting point:
+Tributary includes a `.env.example` template that you can use as a starting point:
 
 ```bash
 cd /volume1/docker/Youtarr
@@ -324,7 +324,7 @@ Ensure `YOUTUBE_OUTPUT_DIR` matches the directory you created in Step 4.
 
 ---
 
-### Step 6: Start Youtarr
+### Step 6: Start Tributary
 
 > **⚠️ IMPORTANT**: Before starting, ensure you completed **Step 4.5** to configure the database volume! Skipping Step 4.5 will cause MariaDB to fail with permission errors on Synology.
 
@@ -359,7 +359,7 @@ docker compose logs -f
 
 ---
 
-### Step 7: Access Youtarr
+### Step 7: Access Tributary
 
 Open your web browser and navigate to:
 
@@ -383,7 +383,7 @@ http://your-nas-ip:3087
 
 ### Container Manager GUI (Alternative to SSH)
 
-While SSH is recommended for initial setup, you can also manage Youtarr through Container Manager:
+While SSH is recommended for initial setup, you can also manage Tributary through Container Manager:
 
 1. Open **Container Manager** from DSM Package Center
 2. Go to **Project** tab
@@ -396,9 +396,9 @@ While SSH is recommended for initial setup, you can also manage Youtarr through 
 
 ### File Permissions
 
-Youtarr runs as root by default inside the container, which should work with Synology's default permissions. If you encounter permission issues with the **app container** (not database):
+Tributary runs as root by default inside the container, which should work with Synology's default permissions. If you encounter permission issues with the **app container** (not database):
 
-First stop Youtarr, then:
+First stop Tributary, then:
 
 **1. Find your Synology user UID/GID**
 
@@ -431,7 +431,7 @@ YOUTARR_UID=1026
 YOUTARR_GID=100
 ```
 
-Then restart Youtarr
+Then restart Tributary
 
 **Important**: The `YOUTARR_UID` and `YOUTARR_GID` environment variables only affect the **youtarr app container**, not the database container.
 
@@ -454,7 +454,7 @@ Then restart Youtarr
 **Recommended directory structure**:
 ```
 /volume1/docker/Youtarr/          # Application files
-├── config/                        # Youtarr configuration
+├── config/                        # Tributary configuration
 ├── database/                      # MariaDB data
 ├── jobs/                          # Job processing data
 ├── server/                        # Server assets
@@ -476,19 +476,19 @@ See [YOUTARR_DOWNLOADS_FOLDER_STRUCTURE.md](../YOUTARR_DOWNLOADS_FOLDER_STRUCTUR
 - Add library as "Movies" type
 - Enable NFO metadata reader
 - Point to your `YOUTUBE_OUTPUT_DIR`
-- For native playlist sync, also connect Jellyfin in Youtarr (Settings -> Jellyfin Integration: URL, API key, user). See [Media Server Playlists](../MEDIA_SERVER_PLAYLISTS.md).
+- For native playlist sync, also connect Jellyfin in Tributary (Settings -> Jellyfin Integration: URL, API key, user). See [Media Server Playlists](../MEDIA_SERVER_PLAYLISTS.md).
 
 #### Emby
 - Similar to Jellyfin setup
 - Use NFO metadata format
 - Configure as Movies library
-- For native playlist sync, also connect Emby in Youtarr (Settings -> Emby Integration). See [Media Server Playlists](../MEDIA_SERVER_PLAYLISTS.md).
+- For native playlist sync, also connect Emby in Tributary (Settings -> Emby Integration). See [Media Server Playlists](../MEDIA_SERVER_PLAYLISTS.md).
 
 ---
 
-## Updating Youtarr
+## Updating Tributary
 
-To update Youtarr to the latest version:
+To update Tributary to the latest version:
 
 ```bash
 cd /volume1/docker/Youtarr
@@ -508,19 +508,19 @@ docker compose logs -f
 
 ## Stopping and Starting
 
-**Stop Youtarr**:
+**Stop Tributary**:
 ```bash
 cd /volume1/docker/Youtarr
 docker compose down
 ```
 
-**Start Youtarr**:
+**Start Tributary**:
 ```bash
 cd /volume1/docker/Youtarr
 docker compose up -d
 ```
 
-**Restart Youtarr**:
+**Restart Tributary**:
 ```bash
 cd /volume1/docker/Youtarr
 docker compose restart
@@ -706,9 +706,9 @@ docker compose up -d
 
 **Root Cause**:
 - Most Synology failures are straight permission issues: the official MariaDB image runs as UID 999, which often lacks ownership rights on `/volume1/...` bind mounts. MariaDB can't even open the files and surfaces error 13. **This is why Step 4.5 instructs you to configure database volumes BEFORE first start**.
-- If you actually have a duplicate-column error (for example after restoring a database backup), all Youtarr migrations now check for existing schema and skip work they have already performed. A simple restart usually clears the error automatically; if not, drop the duplicate column manually (per the main Troubleshooting guide) and rerun.
+- If you actually have a duplicate-column error (for example after restoring a database backup), all Tributary migrations now check for existing schema and skip work they have already performed. A simple restart usually clears the error automatically; if not, drop the duplicate column manually (per the main Troubleshooting guide) and rerun.
 
-**If you already started Youtarr and are seeing permission errors:**
+**If you already started Tributary and are seeing permission errors:**
 
 **Option A: Switch to Named Volume (Recommended - Fresh Start)**
 
@@ -789,7 +789,7 @@ If you have existing data in `./database/` that you want to preserve:
 
 **Prevention for new installations:**
 
-✅ **Always follow Step 4.5** before starting Youtarr for the first time to avoid these issues entirely!
+✅ **Always follow Step 4.5** before starting Tributary for the first time to avoid these issues entirely!
 
 ### High CPU Usage
 
@@ -798,7 +798,7 @@ If you have existing data in `./database/` that you want to preserve:
 **Cause**: yt-dlp and ffmpeg are CPU-intensive during video processing.
 
 **Solutions**:
-- Schedule downloads during off-peak hours (configure via Youtarr UI)
+- Schedule downloads during off-peak hours (configure via Tributary UI)
 - Lower **Videos per channel tab and playlist** in Settings -> Core -> **Downloads**, or set a **Download Rate Limit** in Settings -> YT-DLP
 - Lower video quality settings to reduce processing time
 - Disable SponsorBlock integration (if enabled)
@@ -813,7 +813,7 @@ If you have existing data in `./database/` that you want to preserve:
    df -h /volume1
    ```
 
-2. Enable automatic cleanup in Youtarr:
+2. Enable automatic cleanup in Tributary:
    - Settings -> Auto Removal
    - Set age threshold (e.g., remove videos older than 90 days)
    - Set free space threshold (e.g., maintain 100 GB free)
@@ -954,15 +954,15 @@ If your NAS has SSD cache:
 
 ### Schedule Downloads During Low-Activity Periods
 
-Configure Youtarr's download schedule for late night:
+Configure Tributary's download schedule for late night:
 - Settings -> **Scheduling**, the **Automatic downloads** schedule (a daily time, or a custom cron expression)
 - Example: `0 2 * * *` (runs at 2 AM daily)
 
 ---
 
-## Uninstalling Youtarr
+## Uninstalling Tributary
 
-To completely remove Youtarr:
+To completely remove Tributary:
 
 ```bash
 # Stop and remove containers
@@ -971,7 +971,7 @@ docker compose down -v
 
 # Remove application files
 cd /volume1/docker
-rm -rf Youtarr
+rm -rf Tributary
 
 # Optional: Remove downloaded videos
 # rm -rf /volume1/media/youtube

@@ -1,6 +1,6 @@
-# Youtarr on Portainer
+# Tributary on Portainer
 
-Portainer can run Youtarr as a stack, but **don't paste the repository's `docker-compose.yml` into Portainer as it is.** That file keeps the database and settings in folders next to the compose file (`./database`, `./config`), and in Portainer those folders end up somewhere you can't easily see, that Portainer doesn't back up, and that can come back empty. See [Why not the repository's docker-compose.yml?](#why-not-the-repositorys-docker-composeyml) for the details. Use the stack on this page instead: it puts everything in folders you choose.
+Portainer can run Tributary as a stack, but **don't paste the repository's `docker-compose.yml` into Portainer as it is.** That file keeps the database and settings in folders next to the compose file (`./database`, `./config`), and in Portainer those folders end up somewhere you can't easily see, that Portainer doesn't back up, and that can come back empty. See [Why not the repository's docker-compose.yml?](#why-not-the-repositorys-docker-composeyml) for the details. Use the stack on this page instead: it puts everything in folders you choose.
 
 These steps were tested on Portainer Community Edition 2.27 with a local Docker environment. Other versions may label things a little differently.
 
@@ -8,14 +8,14 @@ These steps were tested on Portainer Community Edition 2.27 with a local Docker 
 
 Pick two folders on the Docker host:
 
-- **Videos**: where Youtarr saves downloads, for example a folder on your media share. Your media server needs to be able to read it.
-- **App data**: where Youtarr keeps its settings, its record of downloaded videos, and its images, for example `/srv/appdata/youtarr`, or `/mnt/user/appdata/youtarr` on Unraid.
+- **Videos**: where Tributary saves downloads, for example a folder on your media share. Your media server needs to be able to read it.
+- **App data**: where Tributary keeps its settings, its record of downloaded videos, and its images, for example `/srv/appdata/youtarr`, or `/mnt/user/appdata/youtarr` on Unraid.
 
 Both should be on the host's real disks and included in your backups. On Unraid, folders outside `/mnt/` live in memory and are wiped on reboot; also see the [Unraid notes](#unraid-notes).
 
 The database is stored in a Docker volume named `youtarr-db-data`, so you don't need a folder for it.
 
-**VPN (Gluetun):** the [Gluetun guide](../GLUETUN_INTEGRATION.md) is written for the git-clone setup, where `docker-compose.gluetun.yml` is added through `COMPOSE_FILE`. A Portainer stack can't do that, so running Youtarr through Gluetun means adding the `gluetun` service to this stack yourself and moving Youtarr's port mapping and `network_mode` the way that file shows. This guide doesn't cover it.
+**VPN (Gluetun):** the [Gluetun guide](../GLUETUN_INTEGRATION.md) is written for the git-clone setup, where `docker-compose.gluetun.yml` is added through `COMPOSE_FILE`. A Portainer stack can't do that, so running Tributary through Gluetun means adding the `gluetun` service to this stack yourself and moving Tributary's port mapping and `network_mode` the way that file shows. This guide doesn't cover it.
 
 ## Create the stack
 
@@ -48,7 +48,7 @@ services:
       start_period: 30s
 
   youtarr:
-    image: dialmaster/youtarr:latest
+    image: ghcr.io/iamprivacy/tributary:latest
     container_name: youtarr
     restart: unless-stopped
     depends_on:
@@ -63,7 +63,7 @@ services:
       DB_NAME: youtarr
       YOUTUBE_OUTPUT_DIR: /path/to/youtube  # CHANGE: same folder as the first volume below
     ports:
-      - "3087:3011"  # Web UI on port 3087. Leave 3011 alone; it's Youtarr's port inside the container
+      - "3087:3011"  # Web UI on port 3087. Leave 3011 alone; it's Tributary's port inside the container
     volumes:
       - /path/to/youtube:/usr/src/app/data  # CHANGE: where your videos are saved
       - /path/to/appdata/youtarr/config:/app/config  # CHANGE: settings and download history
@@ -77,17 +77,17 @@ volumes:
 
 A few things in this file look like they should be changed but shouldn't:
 
-- In `3087:3011`, only the `3087` is yours to change (it's the port you open in the browser). `3011` is the port Youtarr listens on inside the container, so `3087:3087` gives you a page that never loads.
-- `/usr/src/app/data`, `/app/config`, `/app/jobs`, and `/app/server/images` are paths inside the container. Change only the part before the colon. If videos are mounted anywhere other than `/usr/src/app/data`, Youtarr saves them inside the container and they disappear when the container is recreated.
-- Youtarr ignores `PUID` and `PGID`. To run it as a non-root user, see [Running as a non-root user](#running-as-a-non-root-user).
+- In `3087:3011`, only the `3087` is yours to change (it's the port you open in the browser). `3011` is the port Tributary listens on inside the container, so `3087:3087` gives you a page that never loads.
+- `/usr/src/app/data`, `/app/config`, `/app/jobs`, and `/app/server/images` are paths inside the container. Change only the part before the colon. If videos are mounted anywhere other than `/usr/src/app/data`, Tributary saves them inside the container and they disappear when the container is recreated.
+- Tributary ignores `PUID` and `PGID`. To run it as a non-root user, see [Running as a non-root user](#running-as-a-non-root-user).
 
-If you started from a compose file you found somewhere else (a blog post, a generic template, an AI answer), compare it with this one. `PUID`/`PGID`, a `3087:3087` port, and an `/app/data` mount are all signs it wasn't written for Youtarr.
+If you started from a compose file you found somewhere else (a blog post, a generic template, an AI answer), compare it with this one. `PUID`/`PGID`, a `3087:3087` port, and an `/app/data` mount are all signs it wasn't written for Tributary.
 
 ## First login
 
-Open `http://<your-server-ip>:3087` (or the port you used in place of 3087). On first start, Youtarr asks for a one-time setup token:
+Open `http://<your-server-ip>:3087` (or the port you used in place of 3087). On first start, Tributary asks for a one-time setup token:
 
-- In Portainer, go to **Containers** -> **youtarr** -> **Logs** and look for the `Youtarr initial setup required` line. It includes the token as `setupToken`.
+- In Portainer, go to **Containers** -> **youtarr** -> **Logs** and look for the `Tributary initial setup required` line. It includes the token as `setupToken`.
 - The token is also saved in the `setup-token` file in your config folder.
 
 To skip the token, add `AUTH_PRESET_USERNAME` and `AUTH_PRESET_PASSWORD` to the `youtarr` service's `environment:` before the first deploy. See [Authentication](../AUTHENTICATION.md) for both options.
@@ -109,27 +109,27 @@ If any path starts with `/data/compose/`, that stack is using relative paths. Se
 
 ## Why not the repository's docker-compose.yml?
 
-The repository's compose file is written for a cloned Youtarr folder and `./start.sh`, so it uses paths relative to the compose file: `./database`, `./config`, `./jobs`, and `./server/images`. Portainer runs each stack's compose file from its own folder, so on the Docker host those paths become `/data/compose/<stack id>/database` and so on. That causes three problems:
+The repository's compose file is written for a cloned Tributary folder and `./start.sh`, so it uses paths relative to the compose file: `./database`, `./config`, `./jobs`, and `./server/images`. Portainer runs each stack's compose file from its own folder, so on the Docker host those paths become `/data/compose/<stack id>/database` and so on. That causes three problems:
 
 - **Portainer's backups don't include it.** Portainer keeps its own copy of your compose file in its data volume. Your database and settings are in a different `/data/compose` folder on the host, which most people never look at.
-- **A re-created stack starts empty.** Deleting a stack leaves its folder behind, and a new stack gets a new ID even if you give it the same name. The new stack then uses a new, empty folder, so Youtarr starts with an empty database and default settings.
+- **A re-created stack starts empty.** Deleting a stack leaves its folder behind, and a new stack gets a new ID even if you give it the same name. The new stack then uses a new, empty folder, so Tributary starts with an empty database and default settings.
 - **On Unraid, it's wiped on reboot.** `/data` is outside `/mnt`, so it lives in memory, and the database disappears the next time the server restarts.
 
 The same thing happens with the **Upload** and **Repository** build methods. Portainer's relative path support for Git stacks is a Business Edition feature.
 
 The repository's file also needs `YOUTUBE_OUTPUT_DIR` set. Without it, Portainer refuses to deploy with `invalid spec: :/usr/src/app/data: empty section between colons`.
 
-## Updating Youtarr
+## Updating Tributary
 
 1. Go to **Stacks** -> **youtarr** and open the **Editor** tab.
 2. Click **Update the stack**.
 3. Turn on **Re-pull image and redeploy** and click **Update**.
 
-This works while Youtarr is running, so you don't need to stop the stack first: Portainer only replaces the containers whose image changed. Your videos, settings, and database are kept, and there's no need to delete the stack to update.
+This works while Tributary is running, so you don't need to stop the stack first: Portainer only replaces the containers whose image changed. Your videos, settings, and database are kept, and there's no need to delete the stack to update.
 
 ## Changing the database password
 
-MariaDB only sets its password the first time it starts with an empty database. If you change `DB_PASSWORD` after that, Youtarr uses the new password while the database still expects the old one. Youtarr then repeats `Waiting for database...`, gives up after about a minute, and restarts to try again, while the **youtarr-db** container's logs show `Access denied for user 'root'`.
+MariaDB only sets its password the first time it starts with an empty database. If you change `DB_PASSWORD` after that, Tributary uses the new password while the database still expects the old one. Tributary then repeats `Waiting for database...`, gives up after about a minute, and restarts to try again, while the **youtarr-db** container's logs show `Access denied for user 'root'`.
 
 Deleting and re-creating the stack doesn't fix it, because Portainer keeps the `youtarr-db-data` volume when you delete a stack. To fix it, put the old password back.
 
@@ -160,7 +160,7 @@ If you deployed the repository's compose file in Portainer, your data is in `/da
    Copy only what is actually in `$OLD`. If your old stack already used full paths for some folders (for example `config`), skip those and point the new stack at the paths you already use. If your old stack's `YOUTUBE_OUTPUT_DIR` started with `./`, your videos are in `$OLD` too, so move them to your videos folder as well.
 4. Open the **Editor** tab, replace the whole file with the stack from [Create the stack](#create-the-stack), and fill in your folders. If you set `DB_PASSWORD` under **Environment variables** before, leave it there.
 5. Click **Update the stack**.
-6. Open Youtarr and check that your channels and download history are there, then [check where your data is stored](#check-where-your-data-is-stored).
+6. Open Tributary and check that your channels and download history are there, then [check where your data is stored](#check-where-your-data-is-stored).
 
 Once everything looks right, you can delete the old folder with `sudo rm -rf /data/compose/4` (using your stack folder).
 
@@ -168,7 +168,7 @@ Once everything looks right, you can delete the old folder with `sudo rm -rf /da
 
 Back up three things:
 
-- **Your app data folder.** `config` holds your settings and `complete.list`, Youtarr's record of every video it has downloaded. Without that file, re-adding your channels downloads everything again.
+- **Your app data folder.** `config` holds your settings and `complete.list`, Tributary's record of every video it has downloaded. Without that file, re-adding your channels downloads everything again.
 - **The database.** It lives in a Docker volume, so backups of your host's folders don't include it. Save a copy with:
 
   ```bash
@@ -189,16 +189,16 @@ docker exec -i youtarr-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" yout
 
 - Use folders under `/mnt/` for everything. Folders anywhere else, such as `/data`, `/opt`, or `/srv`, live in memory and are wiped on reboot.
 - The `youtarr-db-data` volume lives inside Unraid's `docker.img`. If you ever delete or rebuild `docker.img`, the database goes with it. Either keep regular [database backups](#backups), or store the database in a folder on your pool instead: replace `youtarr-db-data:/var/lib/mysql` with a pool path such as `/mnt/cache/appdata/youtarr/database:/var/lib/mysql`. Unraid's usual advice is to give databases a pool path like this rather than a `/mnt/user/...` path.
-- Use `99:100` (`nobody:users`) if you [run Youtarr as a non-root user](#running-as-a-non-root-user).
-- If Youtarr logs `Cannot watch config.json for changes` or `EMFILE: too many open files`, see [Config file watcher limit](../TROUBLESHOOTING.md#config-file-watcher-limit).
+- Use `99:100` (`nobody:users`) if you [run Tributary as a non-root user](#running-as-a-non-root-user).
+- If Tributary logs `Cannot watch config.json for changes` or `EMFILE: too many open files`, see [Config file watcher limit](../TROUBLESHOOTING.md#config-file-watcher-limit).
 
 ## Running as a non-root user
 
-By default Youtarr runs as root, so the files it creates are owned by root. To run it as another user, add a `user:` line to the `youtarr` service, for example:
+By default Tributary runs as root, so the files it creates are owned by root. To run it as another user, add a `user:` line to the `youtarr` service, for example:
 
 ```yaml
   youtarr:
-    image: dialmaster/youtarr:latest
+    image: ghcr.io/iamprivacy/tributary:latest
     container_name: youtarr
     user: "1000:1000"
 ```
@@ -217,6 +217,6 @@ Use the same numbers in both places. The `youtarr-db` container manages its own 
 - **`empty section between colons` when deploying**: you deployed the repository's compose file without `YOUTUBE_OUTPUT_DIR`. Use the stack on this page instead.
 - **The page doesn't load, but the containers are running**: the port mapping must end in `:3011`, for example `"3087:3011"`.
 - **Channels are gone after a reboot or after re-creating the stack**: the database was probably stored in `/data/compose`. See [Database Empty After a Reboot or Redeploy](../TROUBLESHOOTING.md#database-empty-after-reboot-or-redeploy).
-- **Scheduled downloads or cleanup run at the wrong time**: check `TZ`. It must be a valid Area/City name such as `Australia/Melbourne`; with anything else, Youtarr runs on UTC.
+- **Scheduled downloads or cleanup run at the wrong time**: check `TZ`. It must be a valid Area/City name such as `Australia/Melbourne`; with anything else, Tributary runs on UTC.
 
 For anything else, see the [Troubleshooting guide](../TROUBLESHOOTING.md), or ask on [Discord](https://discord.gg/68rvWnYMtD) or in [GitHub issues](https://github.com/DialmasterOrg/Youtarr/issues).

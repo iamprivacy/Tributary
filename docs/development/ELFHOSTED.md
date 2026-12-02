@@ -1,6 +1,6 @@
 # Elfhosted Developer Guide
 
-This guide is for developers working on Youtarr changes that interact with the Elfhosted platform deployment. It covers what makes a deployment "Elfhosted" from the code's perspective, the environment variables that toggle the related behavior, and how to spoof Elfhosted locally for testing.
+This guide is for developers working on Tributary changes that interact with the Elfhosted platform deployment. It covers what makes a deployment "Elfhosted" from the code's perspective, the environment variables that toggle the related behavior, and how to spoof Elfhosted locally for testing.
 
 End-user, customer-facing Elfhosted documentation lives at https://docs.elfhosted.com/app/youtarr.
 
@@ -16,12 +16,12 @@ End-user, customer-facing Elfhosted documentation lives at https://docs.elfhoste
 
 ## Why Elfhosted is Special
 
-Elfhosted runs Youtarr as a managed app inside a Kubernetes-style platform. That means a few baseline assumptions normal self-hosters can rely on do not hold:
+Elfhosted runs Tributary as a managed app inside a Kubernetes-style platform. That means a few baseline assumptions normal self-hosters can rely on do not hold:
 
-- Authentication is handled by the platform (Cloudflare Access, Authelia, etc.), so Youtarr's built-in login flow gets in the way.
+- Authentication is handled by the platform (Cloudflare Access, Authelia, etc.), so Tributary's built-in login flow gets in the way.
 - The video output directory is on slow rclone-backed remote storage, so downloads must be staged to fast local temp space first.
 - Persistent data needs to live under a single `/app/config/` mount instead of being scattered across `./config`, `./jobs`, and `./server/images`.
-- The yt-dlp binary is provisioned by the platform's image build, so Youtarr must not try to self-update it (the in-container update path lacks write permission and would silently fail).
+- The yt-dlp binary is provisioned by the platform's image build, so Tributary must not try to self-update it (the in-container update path lacks write permission and would silently fail).
 
 The codebase encodes these assumptions through four orthogonal environment variables. None of them are exclusive to Elfhosted, but Elfhosted is the canonical deployment that sets all four together.
 
@@ -36,7 +36,7 @@ When `PLATFORM=elfhosted`:
 - **Backend, on every config save and reload:** `useTmpForDownloads` is forced to `true` and `tmpFilePath` is forced to `/app/config/temp_downloads` (`configModule.js:61, 322, 429`). These overrides are runtime-only; they are stripped from the persisted `config.json` so they do not survive a platform switch (`configModule.js:343`).
 - **Backend, on startup with `DATA_PATH` also set:** the temp downloads directory `/app/config/temp_downloads` is auto-created (`configModule.js:295`).
 - **Backend, nightly cron (4:00 AM):** the yt-dlp auto-update job no-ops, regardless of the `autoUpdateYtdlp` config toggle (`server/modules/cronJobs.js:116`).
-- **Backend, manual update route:** `POST /api/ytdlp/update` returns `403` with `{ success: false, message: 'yt-dlp is managed by the platform and cannot be updated from Youtarr.' }` (`server/routes/health.js:248-252`).
+- **Backend, manual update route:** `POST /api/ytdlp/update` returns `403` with `{ success: false, message: 'yt-dlp is managed by the platform and cannot be updated from Tributary.' }` (`server/routes/health.js:248-252`).
 - **Backend, `/getconfig` response:** the `isPlatformManaged` object exposes `useTmpForDownloads: true` and `ytdlpUpdates: true` so the frontend can disable the corresponding controls (`server/routes/config.js:123-124`).
 - **Frontend:** the Youtarr-version-update banner is suppressed (`client/src/App.tsx:91, 95`). When the `/tmp` directory warning fires, an Elfhosted setup-guide link is appended (`App.tsx:576-588`). In Settings, the "External temp directory" control (Settings -> Core -> **Advanced**) and the yt-dlp card (Settings -> YT-DLP) show "Managed by Elfhosted" chips and platform-managed messages (`client/src/components/Configuration/sections/CoreSettingsSection.tsx:640-652`, `client/src/components/Configuration/sections/YtdlpUpdateSection.tsx:104-116`).
 
@@ -49,7 +49,7 @@ Independent of `PLATFORM`. When `AUTH_ENABLED=false`:
 - All API endpoints accept requests without a token. The bypass is implemented in two places: `verifyToken` short-circuits when `AUTH_ENABLED === 'false'` (`server/server.js:395`), and the local-login route does the same (`server/routes/auth.js:101`).
 - Login and logout buttons are hidden in the UI; `isPlatformManaged.authEnabled` is `false` in `/getconfig` (`server/routes/config.js:122`). The frontend logout button gates on the App-level `isPlatformManaged` boolean (`client/src/components/layout/NavHeaderActions.tsx:157`), and the Youtarr-version-update tooltip is suppressed by the same flag (`NavHeaderActions.tsx:43`).
 
-This is the standard way Elfhosted bypasses Youtarr's local-account flow. It can also be enabled in dev with the `--no-auth` flag to `start-dev.sh` (`scripts/_shared_start_tasks.sh:90-94`).
+This is the standard way Elfhosted bypasses Tributary's local-account flow. It can also be enabled in dev with the `--no-auth` flag to `start-dev.sh` (`scripts/_shared_start_tasks.sh:90-94`).
 
 ### `DATA_PATH`
 
@@ -70,7 +70,7 @@ Independent of `PLATFORM`. When set:
 - The value seeds `config.plexUrl` on first-run config creation (`configModule.js:228-231`).
 - `config.plexUrl` takes precedence over `plexIP`/`plexPort`/`plexViaHttps` everywhere it is consulted (see `docs/CONFIG.md`).
 
-Used by Elfhosted to point Youtarr at the bundled Plex instance.
+Used by Elfhosted to point Tributary at the bundled Plex instance.
 
 ## Behavior Matrix
 
@@ -129,9 +129,9 @@ The flag picks up `DATA_PATH` and `PLEX_URL` from `.env` automatically (because 
 
 Even with all four env vars set, the local spoof cannot stand in for everything Elfhosted handles:
 
-- **Cloudflare Access / Authelia / external auth** - Elfhosted relies on an upstream auth proxy. `AUTH_ENABLED=false` only tells Youtarr to trust the upstream; there is no upstream in dev.
+- **Cloudflare Access / Authelia / external auth** - Elfhosted relies on an upstream auth proxy. `AUTH_ENABLED=false` only tells Tributary to trust the upstream; there is no upstream in dev.
 - **rclone-backed remote storage** - the production `DATA_PATH` points at network storage with its own latency profile. The dev mount is local disk.
-- **The platform's own yt-dlp build** - Elfhosted ships yt-dlp via its container image, not via Youtarr's update path. Locally you still have whatever `yt-dlp` is in the dev container.
+- **The platform's own yt-dlp build** - Elfhosted ships yt-dlp via its container image, not via Tributary's update path. Locally you still have whatever `yt-dlp` is in the dev container.
 
 These limitations are by design. If you need to verify behavior under those conditions, do it on a real Elfhosted deployment.
 
@@ -142,10 +142,10 @@ After `./scripts/start-dev.sh --as-elfhosted`:
 - The startup log includes a `yt-warn` line "Spoofing Elfhosted deployment for this run." followed by what is and is not spoofed.
 - No login screen - the app auto-authenticates with the synthetic `'platform-managed-auth'` token (from the `AUTH_ENABLED=false` half of the spoof).
 - The logout button is hidden in the nav header (`NavHeaderActions.tsx:157`).
-- The Youtarr self-update banner does not appear, even when a newer Youtarr version is published to Docker Hub (suppressed via `isElfHosted` in `client/src/App.tsx:91, 95`).
+- The Tributary self-update banner does not appear, even when a newer Tributary version is published to Docker Hub (suppressed via `isElfHosted` in `client/src/App.tsx:91, 95`).
 - Settings -> Core -> **Advanced**, in the **External temp directory** row: "Managed by Elfhosted" chip, the switch is disabled and forced on.
 - Settings -> Core -> **Folders**, the **Downloads folder** row's description reads "This path is configured by your platform deployment and cannot be changed here." It follows `PLATFORM`, not `DATA_PATH` (`CoreFoldersSection.tsx:17-18, 61`).
-- Settings -> YT-DLP, in the **yt-dlp Version & Updates** card: "Managed by Elfhosted" chip, no Update button, no release-channel picker, no auto-update toggle, replacement caption: "yt-dlp is managed by Elfhosted and cannot be updated from Youtarr. Updates are applied automatically by the platform."
+- Settings -> YT-DLP, in the **yt-dlp Version & Updates** card: "Managed by Elfhosted" chip, no Update button, no release-channel picker, no auto-update toggle, replacement caption: "yt-dlp is managed by Elfhosted and cannot be updated from Tributary. Updates are applied automatically by the platform."
 - `curl -i -X POST http://localhost:3087/api/ytdlp/update` returns `403` with the platform-managed message body.
 - Downloads still work; they stage in `./config/temp_downloads/` on the host (auto-created on first download).
 - If the `/tmp` warning fires (e.g., your `YOUTUBE_OUTPUT_DIR` resolves to a `/tmp` path), the warning Snackbar gets an extra "Elfhosted setup guide" link (`App.tsx:576-588`).

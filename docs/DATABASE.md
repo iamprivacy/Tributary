@@ -1,6 +1,6 @@
 # Database Configuration and Management
 
-This document provides comprehensive information about Youtarr's database setup, configuration, troubleshooting, and management.
+This document provides comprehensive information about Tributary's database setup, configuration, troubleshooting, and management.
 
 ## Table of Contents
 - [Overview](#overview)
@@ -12,7 +12,7 @@ This document provides comprehensive information about Youtarr's database setup,
 
 ## Overview
 
-Youtarr uses MariaDB/MySQL for storing:
+Tributary uses MariaDB/MySQL for storing:
 - Channel subscriptions and metadata
 - Playlist subscriptions and per-server sync state
 - Video information and download history
@@ -41,8 +41,8 @@ Youtarr uses MariaDB/MySQL for storing:
 | `media_server_users` | `MediaServerUser` | Media-server account directory populated during watch status sync: `server_type`, `server_user_id`, `server_user_name`. Unique index on `(server_type, server_user_id)`. Used to display which users watched a video. |
 | `watch_status_sync_cursors` | `WatchStatusSyncCursor` | Durable per-server watch-status sync cursor (unique `server_type`, `cursor` DATETIME). Today only Plex uses it: the newest play-history event scanned, so incremental pulls never permanently skip events. Deleting a row forces a full history re-scan on the next sync. |
 | `scheduled_task_runs` | `ScheduledTaskRun` | Bounded run history (the last 20 runs per task, plus any row still running and the newest row of each outcome) for the configurable schedules: `task_key` (the schedule's config key), `trigger_type` (`scheduled`/`manual`/`startup`, and `download` on the cookie check's rows written by a download run that reported rejected cookies), `status` (`running`/`success`/`error`/`skipped`/`interrupted`), task-specific `outcome`, `message`, JSON `details`, `started_at`, `finished_at`. Index on `(task_key, started_at)`. Rows still `running` when the server starts are marked `interrupted`. Feeds `GET /api/schedules` and the last-run displays on the Scheduling, Maintenance, and YT-DLP settings pages. |
-| `video_members_access` | `VideoMembersAccess` | One row per members-only video Youtarr has seen (a row marks the video members-only even when its channel is not tracked): `youtube_id` (primary key), `access` (`confirmed`/`denied`, or NULL when no verdict was recorded), `cookie_key` (SHA-256 of the cookie file the verdict was made with), `checked_at`. A verdict counts for 24 hours and only while the same cookie file is configured. Index on `(access, checked_at)`. Feeds the members-only match filter for downloads and `members_access` on the channel and playlist listings. |
-| `arr_bridge_grabs` | `ArrBridgeGrab` | One row per release Sonarr or Radarr grabbed through the Sonarr/Radarr bridge: `id` (UUID; also the SABnzbd `nzo_id`), `youtube_id`, `kind` (`tv`/`movie`), `category` (the SABnzbd category the app sent), `release_title` (also the staging folder and file name), `status` (`pending`/`queued`/`completed`/`failed`/`removed`), `job_id` (the Youtarr download job of the current attempt; no foreign key; follows automatic retries), `staged_path`, `bytes`, `estimated_bytes`, `fail_message` (kept after removal, so a failed video is not offered again for 7 days), `library_copy` (for the "remove after import" setting: `owned` when Youtarr downloaded the video for the grab, `remove` while the import is being confirmed, then `removed` or `kept`; NULL when the video was already in the library), `blocked_at` (when YouTube first blocked this grab's download; set while the grab waits to be tried again, and the grab fails once it is a day old and the download is blocked still), `created_at`, `updated_at`, `completed_at`, `removed_at`. Indexes on `(status, updated_at)` and `youtube_id`. Empty unless the bridge is switched on. |
+| `video_members_access` | `VideoMembersAccess` | One row per members-only video Tributary has seen (a row marks the video members-only even when its channel is not tracked): `youtube_id` (primary key), `access` (`confirmed`/`denied`, or NULL when no verdict was recorded), `cookie_key` (SHA-256 of the cookie file the verdict was made with), `checked_at`. A verdict counts for 24 hours and only while the same cookie file is configured. Index on `(access, checked_at)`. Feeds the members-only match filter for downloads and `members_access` on the channel and playlist listings. |
+| `arr_bridge_grabs` | `ArrBridgeGrab` | One row per release Sonarr or Radarr grabbed through the Sonarr/Radarr bridge: `id` (UUID; also the SABnzbd `nzo_id`), `youtube_id`, `kind` (`tv`/`movie`), `category` (the SABnzbd category the app sent), `release_title` (also the staging folder and file name), `status` (`pending`/`queued`/`completed`/`failed`/`removed`), `job_id` (the Tributary download job of the current attempt; no foreign key; follows automatic retries), `staged_path`, `bytes`, `estimated_bytes`, `fail_message` (kept after removal, so a failed video is not offered again for 7 days), `library_copy` (for the "remove after import" setting: `owned` when Tributary downloaded the video for the grab, `remove` while the import is being confirmed, then `removed` or `kept`; NULL when the video was already in the library), `blocked_at` (when YouTube first blocked this grab's download; set while the grab waits to be tried again, and the grab fails once it is a day old and the download is blocked still), `created_at`, `updated_at`, `completed_at`, `removed_at`. Indexes on `(status, updated_at)` and `youtube_id`. Empty unless the bridge is switched on. |
 | `arr_bridge_searches` | `ArrBridgeSearch` | One row per search Sonarr or Radarr sent through the Sonarr/Radarr bridge, for the Settings page: `id`, `at` (when the request arrived), `first_at` and `count` (the no-query requests of an RSS sync share one row per kind, counted), `kind` (`tv`/`movie`), `shape` (`episode`/`season`/`daily`/`movie`/`rss`/`empty`), `outcome` (`offered`/`nothing`/`not-searched`/`failed`), `offered`, `note`, `title_stage_skipped`, `search_text` (what the list's filter box matches), `asked` and `stages` (JSON stored as text: what was asked, and every YouTube search with what became of each result). Index on `at`. Rows older than 30 days are never listed; they, and rows past the newest 2,000, are removed after a later search is stored. It never holds a key or a feed link. Empty unless the bridge is switched on. |
 | `SequelizeMeta`    | NA                | Sequelize ORM migration tracking  |
 
@@ -84,11 +84,11 @@ volumes:
 - Avoids the virtualized-filesystem write semantics problem that can affect bind-mounted MariaDB
 - Used automatically for fresh installs started with `./start.sh` on every platform (Linux included, since v1.69)
 - Recommended for Docker Desktop on Windows/macOS, ARM systems, and NAS setups
-- Not easily visible on host: data lives under `/var/lib/docker/volumes/<project>_youtarr-db-data/_data` rather than `./database/`. To back it up, stop Youtarr with `docker stop youtarr`, then run `./scripts/backup.sh`. Keep the database container in place; the script can start it if needed. Use `docker stop` rather than `./stop.sh`, which removes containers. See [Backup and Restore](BACKUP_RESTORE.md).
+- Not easily visible on host: data lives under `/var/lib/docker/volumes/<project>_youtarr-db-data/_data` rather than `./database/`. To back it up, stop Tributary with `docker stop youtarr`, then run `./scripts/backup.sh`. Keep the database container in place; the script can start it if needed. Use `docker stop` rather than `./stop.sh`, which removes containers. See [Backup and Restore](BACKUP_RESTORE.md).
 
 ### Migrating from Bind Mount to Named Volume
 
-If you already have Youtarr data in `./database/`, do **not** switch the compose mount by hand unless you intentionally want to start with an empty database. Use the migration helper instead:
+If you already have Tributary data in `./database/`, do **not** switch the compose mount by hand unless you intentionally want to start with an empty database. Use the migration helper instead:
 
 ```bash
 ./scripts/migrate-to-named-volume.sh
@@ -96,19 +96,19 @@ If you already have Youtarr data in `./database/`, do **not** switch the compose
 
 What the script does (in this order, so any failure leaves the simplest possible recovery state):
 1. Runs a pre-flight permissions check so it fails fast (instead of stalling on an interactive `sudo` prompt) if it cannot write to the project directory.
-2. Stops Youtarr.
+2. Stops Tributary.
 3. Starts the existing bind-mounted MariaDB long enough to run `mysqldump` and to capture per-table row counts.
 4. Renames `./database/` to `./database.bind-mount-backup.<timestamp>/` so the original files are preserved.
 5. Starts a fresh named-volume MariaDB and imports the dump.
 6. Verifies that the table set matches the source **and** that every table has the same row count as the source.
 7. **Only after verification succeeds**, snapshots `.env` to `./.env.bak.<timestamp>` and pins `COMPOSE_PATH_SEPARATOR=:` and `COMPOSE_FILE=docker-compose.yml:docker-compose.arm.yml` in `.env`. This means a failure during step 5 or 6 leaves `.env` untouched, and recovery is just `mv ./database.bind-mount-backup.<timestamp> ./database` plus removing the partial named volume.
-8. Brings the full stack (app + database) back up so Youtarr is immediately usable.
+8. Brings the full stack (app + database) back up so Tributary is immediately usable.
 
 **If you use `docker-compose.override.yml`** (for example, to mount a NAS share): once `COMPOSE_FILE` is pinned, Compose no longer loads the override automatically, and the script does not add it. Add it to `COMPOSE_FILE` before `docker-compose.arm.yml` right after the migration, or whatever the override configured (such as your video share) disappears from the containers. See [Keeping docker-compose.override.yml](DOCKER.md#keeping-docker-composeoverrideyml).
 
-**What the migration does *not* copy**: `mysqldump` runs with `--single-transaction --routines --triggers --events`. Schema, data, stored routines, triggers, and events all migrate. MariaDB users and `GRANT` statements (anything in `mysql.user` / `mysql.db`) do **not**. The default Youtarr install only uses the bundled `root` user, so this is a no-op for almost everyone. If you have created additional database users on the bundled MariaDB, recreate them after the migration completes.
+**What the migration does *not* copy**: `mysqldump` runs with `--single-transaction --routines --triggers --events`. Schema, data, stored routines, triggers, and events all migrate. MariaDB users and `GRANT` statements (anything in `mysql.user` / `mysql.db`) do **not**. The default Tributary install only uses the bundled `root` user, so this is a no-op for almost everyone. If you have created additional database users on the bundled MariaDB, recreate them after the migration completes.
 
-**Password note**: for the bundled `root` database user, `DB_ROOT_PASSWORD` seeds the root password when a fresh MariaDB data directory is initialized, while Youtarr connects with `DB_PASSWORD`. The migration requires those two values to match before it creates the new named-volume database.
+**Password note**: for the bundled `root` database user, `DB_ROOT_PASSWORD` seeds the root password when a fresh MariaDB data directory is initialized, while Tributary connects with `DB_PASSWORD`. The migration requires those two values to match before it creates the new named-volume database.
 
 After it completes, the stack is already running. Subsequent restarts can use any of:
 
@@ -139,7 +139,7 @@ The migration is reversible:
    ```bash
    mv ./database.bind-mount-backup.<timestamp> ./database
    ```
-5. Start Youtarr:
+5. Start Tributary:
    ```bash
    ./start.sh
    ```
@@ -190,7 +190,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.arm.yml
 - MariaDB 10.3+ or MySQL 8.0+
 - Database with `utf8mb4` character set
 - User with full privileges on the database
-- Network connectivity from Youtarr container
+- Network connectivity from Tributary container
 
 ### Step 1: Prepare External Database
 
@@ -214,7 +214,7 @@ FLUSH PRIVILEGES;
 
 Replace `'%'` with specific IP/network if restricting access.
 
-### Step 2: Configure Youtarr
+### Step 2: Configure Tributary
 
 Edit `.env` file:
 ```bash

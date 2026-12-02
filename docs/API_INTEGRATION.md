@@ -1,6 +1,6 @@
 # API Integration Guide
 
-This guide covers how to use Youtarr's API for external integrations, including bookmarklets, mobile shortcuts, dashboards, and automation tools.
+This guide covers how to use Tributary's API for external integrations, including bookmarklets, mobile shortcuts, dashboards, and automation tools.
 
 ## Table of Contents
 - [Overview](#overview)
@@ -16,7 +16,7 @@ This guide covers how to use Youtarr's API for external integrations, including 
 
 ## Overview
 
-Youtarr provides an API endpoint that allows you to add YouTube videos to your download queue from external tools. This enables workflows like:
+Tributary provides an API endpoint that allows you to add YouTube videos to your download queue from external tools. This enables workflows like:
 
 - **Browser Bookmarklet**: One-click download while browsing YouTube
 - **Apple Shortcuts**: Share videos from the YouTube app on iOS
@@ -50,7 +50,7 @@ A key of one type is refused on the other endpoint with a 403, so a status key s
 
 #### Creating an API Key
 
-1. Navigate to **Settings -> API Keys & Bookmarklet** in Youtarr
+1. Navigate to **Settings -> API Keys & Bookmarklet** in Tributary
 2. Click **Create Key**
 3. Enter a descriptive name (e.g., "iPhone Shortcut", "Bookmarklet")
 4. For a dashboard or monitoring tool, tick **Read-only status key**
@@ -187,17 +187,17 @@ curl https://your-youtarr-server.com/api/status/summary \
 
 | Field | Description |
 |-------|-------------|
-| `version` | The running Youtarr version |
+| `version` | The running Tributary version |
 | `ytDlp.version` | The installed yt-dlp version, or `null` before it is known |
 | `library.channels` | Subscribed channels |
 | `library.videos` | Downloaded videos that are still on disk |
-| `library.storageBytes` | Size of those videos, from the file sizes Youtarr recorded (thumbnails, subtitles and other sidecar files are not counted) |
+| `library.storageBytes` | Size of those videos, from the file sizes Tributary recorded (thumbnails, subtitles and other sidecar files are not counted) |
 | `downloads.paused` | `true` while a storage limit, or a downloads folder that looks unavailable, is holding downloads |
 | `downloads.activeJob` | The job that is running, or `null` |
 | `downloads.queuedJobs` | Jobs waiting behind it |
 | `downloads.videosDownloading` | Videos being downloaded now |
-| `downloads.videosQueued` | Videos waiting in the queue that Youtarr already knows by ID (manual and API downloads; a channel check does not know its videos in advance) |
-| `lastRun` | The last finished run that downloaded or failed something. `status` is `success`, `warning` or `error`. `lastCheckedAt` is later than `finishedAt` when a newer check found nothing to download. After Youtarr restarts it is rebuilt from the newest finished job in the download history, with `finishedAt` set to `null`, until a run finishes. `null` only when there is no such run at all |
+| `downloads.videosQueued` | Videos waiting in the queue that Tributary already knows by ID (manual and API downloads; a channel check does not know its videos in advance) |
+| `lastRun` | The last finished run that downloaded or failed something. `status` is `success`, `warning` or `error`. `lastCheckedAt` is later than `finishedAt` when a newer check found nothing to download. After Tributary restarts it is rebuilt from the newest finished job in the download history, with `finishedAt` set to `null`, until a run finishes. `null` only when there is no such run at all |
 | `recentDownloads` | Up to ten videos, newest first |
 
 Library figures and `recentDownloads` are cached for up to 30 seconds; the queue and last-run fields are current. The response never contains filesystem paths. Treat fields you do not recognize as additions, not errors.
@@ -211,7 +211,7 @@ Library figures and `recentDownloads` are cached for up to 30 seconds; the queue
 | 429 | `{"error": "Rate limit exceeded. Try again later."}` | More than 60 requests in a minute from one status key |
 | 500 | `{"error": "Failed to build status summary"}` | The database could not be read |
 
-**Note:** With `AUTH_ENABLED=false` every Youtarr endpoint is open, this one included, so a dashboard that insists on a key can be given any placeholder value.
+**Note:** With `AUTH_ENABLED=false` every Tributary endpoint is open, this one included, so a dashboard that insists on a key can be given any placeholder value.
 
 ### API Key Management Endpoints
 
@@ -270,19 +270,19 @@ The response includes standard rate limit headers:
 
 ## Bookmarklet Setup
 
-A bookmarklet is a browser bookmark that runs JavaScript when clicked. Youtarr generates a ready-to-use bookmarklet when you create an API key.
+A bookmarklet is a browser bookmark that runs JavaScript when clicked. Tributary generates a ready-to-use bookmarklet when you create an API key.
 
 ### Installation
 
-1. Create an API key in Youtarr
-2. In the success dialog, drag the **"📥 Send to Youtarr"** button to your bookmarks bar
+1. Create an API key in Tributary
+2. In the success dialog, drag the **"📥 Send to Tributary"** button to your bookmarks bar
 3. Alternatively, copy the bookmarklet code and create a bookmark manually
 
 ### Usage
 
 1. Navigate to any YouTube video page
 2. Click the bookmarklet in your bookmarks bar
-3. An alert will confirm the video was added to Youtarr
+3. An alert will confirm the video was added to Tributary
 
 ### Manual Bookmarklet Code
 
@@ -326,7 +326,7 @@ Replace `YOUR_API_KEY` and `https://your-youtarr-server.com` with your values.
 4. Add **"Show Notification"** to confirm success
 5. Enable "Show in Share Sheet" and select YouTube
 
-Now you can share videos from the YouTube app directly to Youtarr!
+Now you can share videos from the YouTube app directly to Tributary!
 
 ### Android (Tasker/Automate)
 
@@ -340,47 +340,47 @@ Trigger it with a widget or when copying YouTube URLs.
 
 ## Dashboards
 
-Homarr and LobsterBoard can show your Youtarr library and download status. Both read `GET /api/status/summary` with a read-only status key, so the key they store cannot start downloads.
+Homarr and LobsterBoard can show your Tributary library and download status. Both read `GET /api/status/summary` with a read-only status key, so the key they store cannot start downloads.
 
 | Dashboard | Needs | Shows |
 |-----------|-------|-------|
-| [Homarr](https://homarr.dev) | Homarr 2.15.0 or newer | Channels, videos, storage used, the downloaded and failed counts of the last run, and the Youtarr and yt-dlp versions, in its Statistics widget |
+| [Homarr](https://homarr.dev) | Homarr 2.15.0 or newer | Channels, videos, storage used, the downloaded and failed counts of the last run, and the Tributary and yt-dlp versions, in its Statistics widget |
 | [LobsterBoard](https://github.com/Curbob/LobsterBoard) | LobsterBoard 0.9.3 or newer | The same totals, plus what is downloading and queued, the last run result, and recent downloads with thumbnails |
 
-Both need Youtarr 1.94.0 or newer.
+Both need Tributary 1.94.0 or newer.
 
-### Before You Add Youtarr to a Dashboard
+### Before You Add Tributary to a Dashboard
 
 1. **Create a status key.** Follow [Creating an API Key](#creating-an-api-key) and tick **Read-only status key**. Copy the key from the dialog; it is shown only once.
-2. **Find the address the dashboard should use.** Both dashboards want Youtarr's address with no path, for example `http://192.168.1.20:3087`, and add `/api/status/summary` themselves.
+2. **Find the address the dashboard should use.** Both dashboards want Tributary's address with no path, for example `http://192.168.1.20:3087`, and add `/api/status/summary` themselves.
 
-**Note:** The dashboard's server makes the request, not your browser, so an address that works in your browser may not work there. From inside a dashboard's Docker container, `localhost` is that container, not Youtarr. Use the address of the machine Youtarr runs on, or the Youtarr container's name with port 3011 (for example `http://youtarr:3011`) when both containers share a Docker network. 3011 is the port Youtarr listens on inside its container; 3087 is the port published on the host.
+**Note:** The dashboard's server makes the request, not your browser, so an address that works in your browser may not work there. From inside a dashboard's Docker container, `localhost` is that container, not Tributary. Use the address of the machine Tributary runs on, or the Tributary container's name with port 3011 (for example `http://youtarr:3011`) when both containers share a Docker network. 3011 is the port Tributary listens on inside its container; 3087 is the port published on the host.
 
 ### Homarr
 
-1. In Homarr, open **Management -> Integrations** and add a new **Youtarr** integration.
-2. Enter Youtarr's address as the URL and the status key as the API key, then save.
-3. Add a **Statistics** widget to a board, or edit one you have, and pick the Youtarr metrics to show.
+1. In Homarr, open **Management -> Integrations** and add a new **Tributary** integration.
+2. Enter Tributary's address as the URL and the status key as the API key, then save.
+3. Add a **Statistics** widget to a board, or edit one you have, and pick the Tributary metrics to show.
 
-Homarr's Statistics widget shows saved snapshots, not live values, which is why it has no queue metrics. Right-click the widget and choose **Refresh** to fetch new ones. The last-run counts stay empty until Youtarr has a finished run to report.
+Homarr's Statistics widget shows saved snapshots, not live values, which is why it has no queue metrics. Right-click the widget and choose **Refresh** to fetch new ones. The last-run counts stay empty until Tributary has a finished run to report.
 
 If Homarr reports an **Authorization error**, the key is wrong or is a download key. A **Request error** means Homarr could not reach the address. The [Homarr 2.15.0 release notes](https://github.com/homarr-labs/homarr/releases/tag/v2.15.0) link to Homarr's own setup page.
 
 ### LobsterBoard
 
-1. In LobsterBoard's editor, add the **Youtarr** widget from the Media Server section.
-2. Set **Service URL** to Youtarr's address and **API Key** to the status key, then save the layout.
-3. Choose a style: **Visual** shows the current state, what is downloading and queued, the last run, recent downloads as thumbnails, and the library totals; **Numbers** lists the totals, the queue, the last run, the latest download, and the Youtarr and yt-dlp versions.
+1. In LobsterBoard's editor, add the **Tributary** widget from the Media Server section.
+2. Set **Service URL** to Tributary's address and **API Key** to the status key, then save the layout.
+3. Choose a style: **Visual** shows the current state, what is downloading and queued, the last run, recent downloads as thumbnails, and the library totals; **Numbers** lists the totals, the queue, the last run, the latest download, and the Tributary and yt-dlp versions.
 
 The key stays on the LobsterBoard server and is never sent to the browser. The thumbnails are loaded by your browser from YouTube (`i.ytimg.com`).
 
-If the widget says Youtarr rejected the API key, the key is wrong or is a download key. "Unexpected response from Youtarr" means the address is wrong or Youtarr is older than 1.94.0.
+If the widget says Tributary rejected the API key, the key is wrong or is a download key. "Unexpected response from Tributary" means the address is wrong or Tributary is older than 1.94.0.
 
 ### Dashboards Behind a Login Proxy
 
-If Youtarr sits behind Cloudflare Zero Trust, Authelia, or a similar proxy, give the dashboard an internal address that does not pass through the proxy. Where that is not possible, add a bypass for `/api/status/summary` the same way as for the download endpoint (see [Troubleshooting](#cors-error--blocked-by-external-auth-cloudflare-zero-trust-authelia-etc)). The bypass is safe only while Youtarr's own authentication is on.
+If Tributary sits behind Cloudflare Zero Trust, Authelia, or a similar proxy, give the dashboard an internal address that does not pass through the proxy. Where that is not possible, add a bypass for `/api/status/summary` the same way as for the download endpoint (see [Troubleshooting](#cors-error--blocked-by-external-auth-cloudflare-zero-trust-authelia-etc)). The bypass is safe only while Tributary's own authentication is on.
 
-With `AUTH_ENABLED=false` Youtarr does not check keys at all, so enter any placeholder where the dashboard asks for one.
+With `AUTH_ENABLED=false` Tributary does not check keys at all, so enter any placeholder where the dashboard asks for one.
 
 ### Other Dashboards
 
@@ -483,7 +483,7 @@ action:
 3. **Rotate Keys**: If a key is compromised, delete it immediately and create a new one
 4. **Use Descriptive Names**: Name your keys by purpose (e.g., "iPhone", "Work Laptop") so you can identify and revoke specific keys if needed
 5. **Monitor Usage**: Check the "Last Used" column to identify unused or suspicious keys
-6. **External Auth Proxies**: If using Cloudflare Zero Trust, Authelia, or similar, you'll need to bypass authentication for `/api/videos/download`. This is safe only while Youtarr's own authentication is on: with `AUTH_ENABLED=false`, Youtarr skips the API key check entirely, and the bypass leaves the endpoint open to anyone who can reach it. See [Troubleshooting](#cors-error--blocked-by-external-auth-cloudflare-zero-trust-authelia-etc) for setup instructions.
+6. **External Auth Proxies**: If using Cloudflare Zero Trust, Authelia, or similar, you'll need to bypass authentication for `/api/videos/download`. This is safe only while Tributary's own authentication is on: with `AUTH_ENABLED=false`, Tributary skips the API key check entirely, and the bypass leaves the endpoint open to anyone who can reach it. See [Troubleshooting](#cors-error--blocked-by-external-auth-cloudflare-zero-trust-authelia-etc) for setup instructions.
 
 ## Troubleshooting
 
@@ -491,7 +491,7 @@ action:
 The bookmarklet only works on youtube.com or youtu.be pages. Make sure you're on a video page.
 
 ### "Connection failed" Alert
-- Check your Youtarr server is running and accessible
+- Check your Tributary server is running and accessible
 - Verify the server URL in your bookmarklet is correct
 - Check browser console for CORS errors
 
@@ -505,11 +505,11 @@ The bookmarklet only works on youtube.com or youtu.be pages. Make sure you're on
 
 ### CORS Error / Blocked by External Auth (Cloudflare Zero Trust, Authelia, etc.)
 
-If you're running Youtarr behind an authentication proxy like Cloudflare Zero Trust, Authelia, or similar, bookmarklets and external API calls will fail with CORS errors because:
+If you're running Tributary behind an authentication proxy like Cloudflare Zero Trust, Authelia, or similar, bookmarklets and external API calls will fail with CORS errors because:
 
 1. The bookmarklet runs from `youtube.com` (cross-origin)
 2. Browser sends a preflight OPTIONS request (no auth headers)
-3. Your auth proxy blocks the request before it reaches Youtarr
+3. Your auth proxy blocks the request before it reaches Tributary
 
 **Solution for Cloudflare Zero Trust:**
 
@@ -521,9 +521,9 @@ If you're running Youtarr behind an authentication proxy like Cloudflare Zero Tr
    - **Selector**: Everyone
 4. Save the application
 
-The `/api/videos/download` endpoint is still protected by Youtarr's API key authentication, so this bypass is safe **as long as Youtarr's own authentication is enabled**.
+The `/api/videos/download` endpoint is still protected by Tributary's API key authentication, so this bypass is safe **as long as Tributary's own authentication is enabled**.
 
-> **Warning**: If you run Youtarr with `AUTH_ENABLED=false` and rely on the proxy for all authentication (see [Authentication](AUTHENTICATION.md)), Youtarr accepts every request without checking the API key. Bypassing the proxy for this path then lets anyone who can reach your server queue downloads. Keep Youtarr's authentication on if you add this bypass.
+> **Warning**: If you run Tributary with `AUTH_ENABLED=false` and rely on the proxy for all authentication (see [Authentication](AUTHENTICATION.md)), Tributary accepts every request without checking the API key. Bypassing the proxy for this path then lets anyone who can reach your server queue downloads. Keep Tributary's authentication on if you add this bypass.
 
 **Solution for other auth proxies (Authelia, Authentik, etc.):**
 
@@ -534,6 +534,6 @@ The Sonarr/Radarr bridge needs the same kind of bypass for the `/arr/` path, bec
 
 ### Live video status
 
-Authenticated web clients can read `GET /api/jobs/video-activity` for `{ instanceId, revision, videos }`. Each `videos` entry is keyed by YouTube ID and contains `{ jobId, state }`, where state is `queued` or `downloading`. The `videoActivityUpdated` WebSocket event signals that clients should refresh this snapshot. Re-fetch on reconnect; a changed `instanceId` indicates a server restart and resets revision ordering.
+Authenticated web clients can read `GET /api/jobs/video-activity` for `{ instanceId, revision, videos }`. Each `videos` entry is keyed by YouTube ID and contains `{ jobId, state }`, where state is `queued` or `downloading`. The `videoActivityUpdated` WebSocket event signals that clients should refresh this snapshot. Re-fetch on reconnect; a changed `instanceId` indicates a server restart and resets revision ordering (queued jobs resume after a restart, so their videos show as `queued` again).
 
 `POST /api/videos/local-status` accepts `{ "youtubeIds": ["dQw4w9WgXcQ"] }` (up to 500 IDs) and returns `{ results }` containing local download status and file metadata. It does not contact YouTube. Use it to refresh search results after downloads finish.

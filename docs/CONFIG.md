@@ -1,6 +1,6 @@
 # Configuration Reference (config.json)
 
-This document provides a comprehensive reference for all configuration options in Youtarr's `config.json` file.
+This document provides a comprehensive reference for all configuration options in Tributary's `config.json` file.
 These settings can be changed from the Settings pages in the web UI.
 
 ## Table of Contents
@@ -33,7 +33,7 @@ These settings can be changed from the Settings pages in the web UI.
 
 ## Configuration File Location
 
-The configuration file is stored at `./config/config.json` relative to your Youtarr installation directory.
+The configuration file is stored at `./config/config.json` relative to your Tributary installation directory.
 
 ### Auto-Creation
 The `config.json` is automatically created on first startup if it doesn't exist, with sensible defaults from `config.example.json`.
@@ -41,7 +41,7 @@ The `config.json` is automatically created on first startup if it doesn't exist,
 ### Editing Configuration
 Configuration can be modified through:
 1. **Web UI** (recommended) - Settings pages in the application
-2. **Manual editing** - Stop Youtarr, edit the JSON file, restart
+2. **Manual editing** - Stop Tributary, edit the JSON file, restart
 3. **Environment variables** - Some values can be overridden (see [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md))
 
 ## Core Settings
@@ -84,7 +84,7 @@ All ten recurring tasks can be configured in **Settings -> Scheduling**. Schedul
 | `sessionCleanupFrequency` | `0 3 * * *` | Expired and old inactive session cleanup |
 | `videoRescanFrequency` | `30 3 * * *` | Filesystem rescan and metadata backfill |
 | `ytdlpUpdateFrequency` | `0 4 * * *` | Automatic yt-dlp update checks |
-| `channelFeedCheckFrequency` | `30 * * * *` | Read each subscribed channel's YouTube RSS feeds (its public uploads, and its members-only uploads when it has any) and, only when one shows an upload Youtarr has not listed yet, list that channel's tabs with yt-dlp so its video list is current before you open it. At most 60 tab listings per run, one at a time with a pause between them; the rest wait for the next run. A channel that has never had a members-only video is asked for that feed once a day. The feeds do not show everything (a changed title, a live stream that ended), so each tab is still listed in full at least once a day when its channel page is opened. YouTube's feeds are often unavailable for a while (hours at a time on some days). Such a run is recorded as skipped and changes nothing: no video list is altered, and channel pages still refresh themselves when opened. |
+| `channelFeedCheckFrequency` | `30 * * * *` | Read each subscribed channel's YouTube RSS feeds (its public uploads, and its members-only uploads when it has any) and, only when one shows an upload Tributary has not listed yet, list that channel's tabs with yt-dlp so its video list is current before you open it. At most 60 tab listings per run, one at a time with a pause between them; the rest wait for the next run. A channel that has never had a members-only video is asked for that feed once a day. The feeds do not show everything (a changed title, a live stream that ended), so each tab is still listed in full at least once a day when its channel page is opened. YouTube's feeds are often unavailable for a while (hours at a time on some days). Such a run is recorded as skipped and changes nothing: no video list is altered, and channel pages still refresh themselves when opened. |
 | `channelVideoCountsFrequency` | `45 4 * * *` | Look up subscribed channel tabs' public video counts on YouTube for the download percentages. With a YouTube API key every channel is counted each run. Without one, yt-dlp counts up to 200 tabs per run, one at a time with a pause between lookups and without cookies, choosing channels whose counts are at least three days old (oldest attempt first), so a large library fills in over several runs; channel pages you open are counted on demand. A run stops at the next channel while a download is running and continues on a later run. If YouTube rate-limits or bot-checks the lookups, refreshes pause for 6 hours (doubling up to 24 hours while it keeps happening). If cookies are configured and YouTube bot-checks two runs in a row that send no cookies (common on VPS and datacenter IPs), these runs switch to sending your cookies, still one lookup at a time, and try again without them after 30 days; on an IP that always needs cookies, that retry costs about a day of missed counts each month. Startup also counts channels whose counts are missing or old. |
 | `cookieCheckFrequency` | `10 */8 * * *` | Ask YouTube whether the cookies still belong to a signed-in session, and notify you when they stop working. Runs only while cookies are enabled. See [Cookie Check and Notification](#cookie-check-and-notification). |
 
@@ -106,7 +106,7 @@ Automatic downloads can be run now even when automatic downloads are turned off:
 
 Channel video counts, the check for new videos, and the cookie check can't be run again within 15 minutes of their last start, the same spacing schedules must keep; the card says when Run now becomes available. Automatic downloads can run again as soon as the previous sweep has finished, the same as **Download new**. The page-specific buttons (Sync Now, the YT-DLP update button, Download new) keep working while the schedule is turned off. Automatic video cleanup asks for confirmation first, because it deletes files.
 
-Youtarr must be running at the scheduled time; missed occurrences are not replayed. If your server is switched off overnight, choose a time when it is running. Restore default changes the schedule in the form; save to apply it. Valid custom expressions are preserved on upgrade, with one exception: a schedule that ran more often than every 15 minutes, which only a hand-edited `config.json` could produce, is thinned when Youtarr starts. Runs closer than 15 minutes apart are dropped and the hours and days are kept, so `*/5 * * * *` becomes `*/15 * * * *` and `0,5 2 * * 0` becomes `0 2 * * 0`. The change is logged with the old and new expression. If a hand-edited expression is invalid, the old timer remains active until a valid edit; after a restart, that task stays unscheduled. Check server logs for the affected configuration key.
+Tributary must be running at the scheduled time; missed occurrences are not replayed. If your server is switched off overnight, choose a time when it is running. Restore default changes the schedule in the form; save to apply it. Valid custom expressions are preserved on upgrade, with one exception: a schedule that ran more often than every 15 minutes, which only a hand-edited `config.json` could produce, is thinned when Tributary starts. Runs closer than 15 minutes apart are dropped and the hours and days are kept, so `*/5 * * * *` becomes `*/15 * * * *` and `0,5 2 * * 0` becomes `0 2 * * 0`. The change is logged with the old and new expression. If a hand-edited expression is invalid, the old timer remains active until a valid edit; after a restart, that task stays unscheduled. Check server logs for the affected configuration key.
 
 ### Files to Download per Channel
 - **Config Key**: `channelFilesToDownload`
@@ -130,7 +130,21 @@ Youtarr must be running at the scheduled time; missed occurrences are not replay
 - **Options**: `"2160"`, `"1440"`, `"1080"`, `"720"`, `"480"`, `"360"`
 - **Description**: Global setting for preferred download resolution
 - **Note**: Downloads from YouTube at best available quality up to this limit. Other values hand-edited into `config.json` are passed to yt-dlp as-is, but the UI only offers the options above.
-- **Codec implication**: YouTube only provides H.264 in MP4 up to 1080p. Selecting 1440p or 2160p forces Youtarr to pick a VP9 or AV1 source stream (YouTube does not offer H.264 at those resolutions) and remux it into MP4 via `--merge-output-format mp4`. The remux is lossless (no re-encode), but Plex clients without native VP9/AV1 hardware decode (Apple TV HD, older Apple TV 4K, iOS, older Rokus) will transcode at playback. If direct-play compatibility matters more than resolution, keep this at 1080p or set `videoCodec` to `h264`.
+- **Codec implication**: YouTube only provides H.264 in MP4 up to 1080p. Selecting 1440p or 2160p forces Tributary to pick a VP9 or AV1 source stream (YouTube does not offer H.264 at those resolutions) and remux it into MP4 via `--merge-output-format mp4`. The remux is lossless (no re-encode), but Plex clients without native VP9/AV1 hardware decode (Apple TV HD, older Apple TV 4K, iOS, older Rokus) will transcode at playback. If direct-play compatibility matters more than resolution, keep this at 1080p or set `videoCodec` to `h264`.
+
+### Shrink Downloads That Come Only in a Larger Size
+- **Config Key**: `shrinkLargeDownloads`
+- **Type**: `boolean`
+- **Default**: `false`
+- **Description**: Kick clips, Odysee and BitChute offer one format, so the preferred resolution cannot cap them (Kick clips arrive at 1080p). With this on, a finished download from one of those sites that is taller than the resolution chosen for it is re-encoded to that height once, before its `.nfo` is written. YouTube downloads are never re-encoded.
+- **Note**: The re-encode uses the processor, or the graphics chip when `hardwareEncoding` is on and works, and takes time (on a NAS, longer than the download). If it fails, the original file is kept and a warning is logged.
+
+### Default Size When Converting a Video
+- **Config Key**: `convertDefaultResolution`
+- **Type**: `string`
+- **Default**: `"720"`
+- **Options**: `"360"`, `"480"`, `"720"`, `"1080"`, `"1440"`, `"2160"`
+- **Description**: The size the Convert dialog (Videos page and a video's own window) picks first. The dialog always asks, and offers every size below the video's own plus audio only. See [Converting downloaded videos](USAGE_GUIDE.md#converting-downloaded-videos).
 
 ### Preferred Video Codec
 - **Config Key**: `videoCodec`
@@ -178,11 +192,20 @@ Youtarr must be running at the scheduled time; missed occurrences are not replay
 - **Note**: Protection is only ever added. Re-downloading a video that is already Protected with the switch off leaves it Protected, and a video that was skipped because it is already downloaded is not changed. Remove protection from the video itself.
 - **UI**: Settings -> Core -> **Downloads** -> **Protect manual downloads**.
 
+### Keep Download History
+- **Config Key**: `keepDownloadHistory`
+- **Type**: `boolean`
+- **Default**: `false`
+- **Description**: Every downloaded video gets a line in the download archive (`config/complete.list`), and channel and playlist downloads skip anything listed there. When this is off, a video whose file is gone (deleted in the app, marked as deleted, missing from disk, or emptied from the trash) loses its line before the next download starts, so channel downloads and **Download all** fetch it again. When it is on, those videos stay listed and are skipped, as in Youtarr.
+- **Always kept**: videos [auto-removal](#auto-removal-settings) deleted (otherwise cleanup would download them again), ignored videos, and missing videos while the downloads folder looks unmounted.
+- **By hand**: on a channel page, a video still marked as downloaded without a file shows a **Skipped** chip; tap it twice, or select videos and choose **Forget history**. Settings -> Maintenance -> **Forget download history** frees every listed video that has no file, auto-removed ones included.
+- **UI**: Settings -> Core -> **Downloads** -> **Keep download history after files are gone**.
+
 ### Video Filename Template
 - **Config Key**: `videoFilenamePrefix`
 - **Type**: `string`
 - **Default**: `"%(uploader,channel,uploader_id).80B - %(title).64B"`. The title is capped at 64 bytes because the prefix appears twice in the full path (per-video folder + filename) and Plex on Windows silently skips files whose full path reaches 260 characters. Installs that saved settings under an older default keep their persisted value (`.74B`/`.76B`) until the setting is edited.
-- **Description**: User-customizable prefix for downloaded video filenames AND per-video directory names. Youtarr always appends ` [VIDEO_ID].EXT` to filenames and ` - VIDEO_ID` to per-video folder names so it can re-find your videos on disk; those suffixes are not configurable.
+- **Description**: User-customizable prefix for downloaded video filenames AND per-video directory names. Tributary always appends ` [VIDEO_ID].EXT` to filenames and ` - VIDEO_ID` to per-video folder names so it can re-find your videos on disk; those suffixes are not configurable.
 - **Syntax**: Uses [yt-dlp's output template syntax](https://github.com/yt-dlp/yt-dlp#output-template). Common tokens: `%(title)s`, `%(uploader)s`, `%(channel)s`, `%(upload_date>%Y-%m-%d)s`, `%(channel_id)s`, `%(display_id)s`. Use `.NB` to byte-truncate values (e.g. `%(title).64B`) or `.Ns` for character truncation (e.g. `%(title).40s`); recommended to keep paths under Windows' 260-char limit.
 - **Validation**: Empty values, path separators (`/`, `\`), `..`, ASCII control characters, values longer than 160 characters, malformed yt-dlp percent syntax, and invalid truncation like `%(title).40` are rejected. Escape literal percent signs as `%%`. Trailing whitespace is trimmed on save.
 - **Scope**: Global setting. Applies only to NEW downloads; existing files are not renamed.
@@ -205,7 +228,7 @@ Youtarr must be running at the scheduled time; missed occurrences are not replay
 - **Default**: `"en"`
 - **Description**: Preferred subtitle language(s) when downloading subtitle files for videos (ISO 639-1 code)
 - **Examples**: `"en"` (English), `"es"` (Spanish), `"fr"` (French), `"pl"` (Polish)
-- **Variants**: Each selected language also matches YouTube's regional and script variants of it, so `"en"` downloads an uploaded `en-GB` or `en-US` track and `"zh"` downloads `zh-Hans`, `zh-Hant` or `zh-SG`. Each track is written as its own `.srt` file (for example `.en-GB.srt`). yt-dlp requests the auto-generated track for the bare code as well, and YouTube's machine translations include `pt-PT` next to `pt`, so after the download Youtarr prunes per selected language: when the video has uploaded tracks for it, only those are kept; otherwise the auto-generated track for the bare code is kept and other auto-generated variants are dropped (`pt-PT`); when there is no bare track either, everything is kept (Chinese has no bare `zh` auto-generated track, so `zh-Hans` and `zh-Hant` are both kept). Every requested track costs one subtitle request plus a 5-second pause, including the ones pruned afterwards: `pt` fetches `pt-PT` on every video with auto-generated captions, and `zh` fetches both scripts.
+- **Variants**: Each selected language also matches YouTube's regional and script variants of it, so `"en"` downloads an uploaded `en-GB` or `en-US` track and `"zh"` downloads `zh-Hans`, `zh-Hant` or `zh-SG`. Each track is written as its own `.srt` file (for example `.en-GB.srt`). yt-dlp requests the auto-generated track for the bare code as well, and YouTube's machine translations include `pt-PT` next to `pt`, so after the download Tributary prunes per selected language: when the video has uploaded tracks for it, only those are kept; otherwise the auto-generated track for the bare code is kept and other auto-generated variants are dropped (`pt-PT`); when there is no bare track either, everything is kept (Chinese has no bare `zh` auto-generated track, so `zh-Hans` and `zh-Hant` are both kept). Every requested track costs one subtitle request plus a 5-second pause, including the ones pruned afterwards: `pt` fetches `pt-PT` on every video with auto-generated captions, and `zh` fetches both scripts.
 - **Auto-generated captions**: With no uploaded track for a selected language, the auto-generated captions are kept: the video's own when it is spoken in that language, otherwise YouTube's machine translation into it, as before. The original-language auto captions (`en-orig`) are never matched by a bare code; `"en-orig"` is the "English (Original/Uploaded)" option in the UI.
 - **Note**: Only displayed when subtitles are enabled. A value hand-edited into `config.json` that is not a bare language code (such as `"pt-BR"`, yt-dlp's `"all"` alias, an exclusion like `"-live_chat"`, or a yt-dlp regex) is passed to yt-dlp unchanged. Pruning runs only when every entry is a plain language code (`"en"`, `"en-orig"`, `"pt-BR"`) and the custom yt-dlp arguments do not set `--sub-langs`, `--srt-langs` or `--all-subs` (or an abbreviation yt-dlp accepts, such as `--sub-lang`); a code listed verbatim is never pruned.
 
@@ -234,7 +257,7 @@ Youtarr must be running at the scheduled time; missed occurrences are not replay
 ### Plex Subfolder Library Mappings
 - **Config Key**: `plexSubfolderLibraryMappings`
 - **Type**: `Array<{ subfolder: string | null, libraryId: string }>`
-- **Default**: `[]` (empty — all downloads use the default library above)
+- **Default**: `[]` (empty: all downloads use the default library above)
 - **Description**: Maps channel subfolders to specific Plex library IDs, enabling different subfolders to refresh different Plex libraries after a download.
 - **Usage**: Configured via the web UI under **Plex Media Server Integration → Per-Subfolder Library Mappings** once connected to Plex.
 - **Format**: Each entry specifies a `subfolder` (the clean name without the `__` filesystem prefix, or `null` for the root/no-subfolder case) and the target `libraryId`.
@@ -289,7 +312,7 @@ Youtarr must be running at the scheduled time; missed occurrences are not replay
 
 ## Jellyfin Integration
 
-These fields are required only when you want Youtarr to refresh your Jellyfin libraries after downloads, mirror playlists to Jellyfin as native playlists, or sync watch status. Channel downloads work without them.
+These fields are required only when you want Tributary to refresh your Jellyfin libraries after downloads, mirror playlists to Jellyfin as native playlists, or sync watch status. Channel downloads work without them.
 
 ### Enable Jellyfin
 - **Config Key**: `jellyfinEnabled`
@@ -318,11 +341,11 @@ These fields are required only when you want Youtarr to refresh your Jellyfin li
 - **Config Key**: `jellyfinVideoLibraryIds`
 - **Type**: `array<string>`
 - **Default**: `[]`
-- **Description**: Library IDs that contain your Youtarr videos. Optional. When set, Youtarr refreshes only these libraries after a download job adds videos; when blank, it asks Jellyfin to refresh every library. To find an ID, open the library from Jellyfin's home screen and copy the `topParentId` value from the address bar. Playlist and watch status sync ignore this field and match videos across all of your libraries.
+- **Description**: Library IDs that contain your Tributary videos. Optional. When set, Tributary refreshes only these libraries after a download job adds videos; when blank, it asks Jellyfin to refresh every library. To find an ID, open the library from Jellyfin's home screen and copy the `topParentId` value from the address bar. Playlist and watch status sync ignore this field and match videos across all of your libraries.
 
 ## Emby Integration
 
-These fields work like the Jellyfin fields above, with `emby*` names. They're required only when you want Youtarr to refresh your Emby libraries after downloads, mirror playlists to Emby as native playlists, or sync watch status; channel downloads work without them. See [Media Server Playlists](MEDIA_SERVER_PLAYLISTS.md) for setup details.
+These fields work like the Jellyfin fields above, with `emby*` names. They're required only when you want Tributary to refresh your Emby libraries after downloads, mirror playlists to Emby as native playlists, or sync watch status; channel downloads work without them. See [Media Server Playlists](MEDIA_SERVER_PLAYLISTS.md) for setup details.
 
 | Config Key | Type | Default | Description |
 | :--------- | :--- | :------ | :---------- |
@@ -330,20 +353,20 @@ These fields work like the Jellyfin fields above, with `emby*` names. They're re
 | `embyUrl` | `string` | `""` | Base URL of your Emby server (e.g., `http://192.168.1.100:8096`). |
 | `embyApiKey` | `string` | `""` | Created in Emby under **Settings -> Advanced -> API Keys**. Redacted in logs. |
 | `embyUserId` | `string` | `""` | User account that will own Youtarr-managed playlists. Open the **Emby User** dropdown in the UI to load accounts from your server and pick one. |
-| `embyVideoLibraryIds` | `array<string>` | `[]` | Library IDs that contain your Youtarr videos. Optional. When set, Youtarr refreshes only these libraries after a download job adds videos; when blank, it asks Emby to refresh every library. To find an ID, open the library from Emby's home screen and copy the `parentId` value from the address bar (a short number, not the longer `serverId`). Playlist and watch status sync ignore this field. |
+| `embyVideoLibraryIds` | `array<string>` | `[]` | Library IDs that contain your Tributary videos. Optional. When set, Tributary refreshes only these libraries after a download job adds videos; when blank, it asks Emby to refresh every library. To find an ID, open the library from Emby's home screen and copy the `parentId` value from the address bar (a short number, not the longer `serverId`). Playlist and watch status sync ignore this field. |
 
 ## Watch Status Sync
 
 | Config Key | Type | Default | Description |
 | :--------- | :--- | :------ | :---------- |
-| `watchStatusSyncEnabled` | `boolean` | `true` | Periodically pull per-video watch status (watched, percent, last watched) from connected media servers (Plex, Jellyfin, Emby) into Youtarr. No-op when no media server is connected. |
+| `watchStatusSyncEnabled` | `boolean` | `true` | Periodically pull per-video watch status (watched, percent, last watched) from connected media servers (Plex, Jellyfin, Emby) into Tributary. No-op when no media server is connected. |
 | `watchStatusSyncFrequency` | `string` (cron) | `"0 */4 * * *"` | How often the watch status sync runs. |
 | `plexWatchStatusAllUsers` | `boolean` | `true` | Also sync watch status for every Plex account on the server (from the server's play history; the owner keeps full fidelity). When `false`, only the server owner's state is synced. |
 | `jellyfinWatchStatusAllUsers` | `boolean` | `true` | Sync watch status for every Jellyfin user. When `false`, only the configured `jellyfinUserId`. |
 | `embyWatchStatusAllUsers` | `boolean` | `true` | Sync watch status for every Emby user. When `false`, only the configured `embyUserId`. |
 | `watchStatusWatchedRule` | `string` | `"any"` | When a video counts as "Watched" in listings: `"any"` (any synced user watched it) or `"primary"` (only the Plex owner / configured Jellyfin/Emby user). |
 
-Sync is one-way (server -> Youtarr). Non-owner Plex users come from the server's play history, which records plays but not in-progress positions: any play marks the video watched for that user. User names are stored in the `media_server_users` table so the video modal can show who watched what. The history pull is incremental via a durable cursor in the `watch_status_sync_cursors` table; deleting that table's `plex` row forces a full history re-scan on the next sync (useful after repairing a path mismatch that had prevented videos from matching).
+Sync is one-way (server -> Tributary). Non-owner Plex users come from the server's play history, which records plays but not in-progress positions: any play marks the video watched for that user. User names are stored in the `media_server_users` table so the video modal can show who watched what. The history pull is incremental via a durable cursor in the `watch_status_sync_cursors` table; deleting that table's `plex` row forces a full history re-scan on the next sync (useful after repairing a path mismatch that had prevented videos from matching).
 
 ## YouTube Data API (Optional)
 
@@ -351,11 +374,11 @@ Sync is one-way (server -> Youtarr). Non-owner Plex users come from the server's
 - **Config Key**: `youtubeApiKey`
 - **Type**: `string`
 - **Default**: `""` (empty)
-- **Description**: Optional YouTube Data API v3 key. When set, Youtarr uses the API for faster channel metadata, video metadata, and search fetches. On any failure (invalid key, quota exhausted, API disabled, network error), Youtarr silently falls back to yt-dlp with no user-visible error.
+- **Description**: Optional YouTube Data API v3 key. When set, Tributary uses the API for faster channel metadata, video metadata, and search fetches. On any failure (invalid key, quota exhausted, API disabled, network error), Tributary silently falls back to yt-dlp with no user-visible error.
 - **Notes**:
   - API keys do not expire. The Settings -> YouTube API page shows a "last validated" timestamp instead of an expiration.
   - Default quota is 10,000 units per day per Google Cloud project, resetting at midnight Pacific time. Search calls cost 100 units; metadata and channel/playlist calls cost 1 unit per call.
-  - On a 403 `quotaExceeded` response, Youtarr enters an in-memory cooldown until the next Pacific-midnight reset and uses yt-dlp exclusively during that window.
+  - On a 403 `quotaExceeded` response, Tributary enters an in-memory cooldown until the next Pacific-midnight reset and uses yt-dlp exclusively during that window.
   - When a key is configured, channel video listing and tab auto-detection use the API for all three tabs (Videos, Shorts, Streams) via the per-tab auto-generated playlist IDs (`UULF`/`UUSH`/`UULV`). yt-dlp remains the fallback.
   - Search results filter out live/upcoming broadcasts and Shorts under 60s to match yt-dlp's behavior. The Shorts filter requires a follow-up `videos.list` enrichment call to read each result's duration; if that enrichment fails (e.g., quota burned mid-search), the search returns the un-enriched results and a small number of Shorts may slip through. Live/upcoming filtering still applies in that fallback path.
   - Set up instructions and a test button are on the Settings -> YouTube API page.
@@ -446,7 +469,7 @@ Sync is one-way (server -> Youtarr). Non-owner Plex users come from the server's
 - **Type**: `boolean`
 - **Default**: `false`
 - **Description**: Use cookies for YouTube authentication
-- **Note**: May be required in some cases to get around YouTube bot detection. Enable only when needed: logged-in sessions use different YouTube player clients, and YouTube has been restricting stream formats on those for some accounts. When cookies are enabled Youtarr adds the `mweb` and `web_safari` player clients to every video download and metadata fetch; free (non-Premium) accounts affected by the restriction top out at 1080p. See "Downloads Are Only 360p With Cookies Enabled" in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+- **Note**: May be required in some cases to get around YouTube bot detection. Enable only when needed: logged-in sessions use different YouTube player clients, and YouTube has been restricting stream formats on those for some accounts. When cookies are enabled Tributary adds the `mweb` and `web_safari` player clients to every video download and metadata fetch; free (non-Premium) accounts affected by the restriction top out at 1080p. See "Downloads Are Only 360p With Cookies Enabled" in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ### Members-Only Videos
 With cookies enabled, members-only videos are downloaded like any other video
@@ -460,7 +483,7 @@ automated downloads. See the yt-dlp warning in
 
 - Each download, URL check, or first look at a video asks YouTube whether the
   cookies can open the video and remembers the answer for 24 hours. Replacing or
-  editing the cookie file forgets every answer. A video Youtarr has already
+  editing the cookie file forgets every answer. A video Tributary has already
   saved details for is not asked again on its own: once its answer is older
   than 24 hours it shows as **Members: not checked** until the next download or
   until you open it and choose **Check access**.
@@ -474,7 +497,7 @@ automated downloads. See the yt-dlp warning in
   the run. Downloads then skip members-only videos as without cookies, manual
   ones included. Refresh the cookies and try again.
 - When YouTube rejects cookies whose login cookies have not expired yet, the
-  download or check that saw it still tries the video. After that, Youtarr
+  download or check that saw it still tries the video. After that, Tributary
   remembers the rejection for those cookies and skips members-only videos until
   the cookie file changes, 24 hours pass, or a members-only video opens with
   them. A restart forgets the rejection, so the next run tries once more.
@@ -518,7 +541,7 @@ is a config field.
 
 When cookies expire or YouTube rotates them, public videos keep downloading
 without them, so nothing looks wrong, while members-only videos, Watch Later
-and private playlists stop working. Youtarr watches for this in two ways and
+and private playlists stop working. Tributary watches for this in two ways and
 sends one notification through your [notification services](#notifications).
 
 - **Scheduled check**: while cookies are enabled, the **Check YouTube
@@ -528,7 +551,7 @@ sends one notification through your [notification services](#notifications).
   button. The check has to fail twice in a row before it notifies, so a
   one-time change on YouTube's side does not raise an alert.
 - **Downloads**: when a download run that used the cookies gets yt-dlp's
-  "cookies are no longer valid" warning, Youtarr notifies right away, without
+  "cookies are no longer valid" warning, Tributary notifies right away, without
   waiting for the next check. The report appears in the task's history with
   the `download` trigger. A run that also hit a bot check is left to the
   scheduled check, and so is a run that started before you replaced the
@@ -560,7 +583,7 @@ To refresh cookies from an external script or service, set the optional
 `YOUTARR_COOKIES_FILE` environment variable to an absolute path **inside the
 container**. Leave it unset to keep the existing upload workflow.
 
-**Recommended setup — no Compose edits:** the bundled Compose files already
+**Recommended setup: no Compose edits:** the bundled Compose files already
 mount the host's `config` directory at `/app/config` and pass through the
 environment variable from `.env`.
 
@@ -587,24 +610,24 @@ readable permissions when replacing it. Subsequent updates need no restart.
 Each new yt-dlp operation that uses configured cookies reads the current file
 into its own private, writable temporary copy. Running operations finish with
 their existing copy; subsequent operations pick up updates without a restart.
-Youtarr and yt-dlp never modify the external source, and working copies are
+Tributary and yt-dlp never modify the external source, and working copies are
 removed when the process closes. This applies wherever configured cookies are
 already used, including downloads, channel/metadata lookups, and thumbnails;
 one-time subscription imports retain their separate upload workflow.
 
-**Validation and failures.** Youtarr uses the installed yt-dlp cookie loader to
+**Validation and failures.** Tributary uses the installed yt-dlp cookie loader to
 check the private copy locally, without contacting YouTube. It uses the cookies
 yt-dlp successfully loads; malformed entries that yt-dlp skips are left out of
 the working copy and produce a warning. At least one cookie must load.
 
 If the source is missing, unreadable, rejected, or contains no loadable cookies,
 operations **continue without cookies**. The same applies if validation or
-creation of the private copy fails. Settings shows the reason and Youtarr logs
+creation of the private copy fails. Settings shows the reason and Tributary logs
 a warning without cookie contents. Repeated identical warnings are suppressed.
 Downloads requiring authentication or encountering bot challenges may still fail.
 
 A usable replacement automatically restores cookie use for new operations.
-Youtarr checks the current contents each time and reuses validation results
+Tributary checks the current contents each time and reuses validation results
 only while those contents and the installed yt-dlp are unchanged. It does not
 fall back to an older file or to uploaded cookies.
 
@@ -637,14 +660,14 @@ the file and access to the directory; the source mount can be read-only.
 
 ## Notifications
 
-Youtarr uses [Apprise](https://github.com/caronc/apprise) to send notifications when new videos are downloaded, supporting 100+ notification services.
+Tributary uses [Apprise](https://github.com/caronc/apprise) to send notifications when new videos are downloaded, supporting 100+ notification services.
 
 ### Enable Notifications
 - **Config Key**: `notificationsEnabled`
 - **Type**: `boolean`
 - **Default**: `false`
 - **Description**: Enable notifications when new videos are downloaded
-- **Note**: The same switch covers the other notifications Youtarr sends: automatic cleanup, downloads pausing and resuming, and [YouTube cookies that stopped working](#cookie-check-and-notification). None of them has a switch of its own.
+- **Note**: The same switch covers the other notifications Tributary sends: automatic cleanup, downloads pausing and resuming, and [YouTube cookies that stopped working](#cookie-check-and-notification). None of them has a switch of its own.
 
 ### Apprise URLs
 - **Config Key**: `appriseUrls`
@@ -687,9 +710,9 @@ Each entry in the array is an object with the following properties:
 - **Config Key**: `notificationLinkTemplate`
 - **Type**: `string`
 - **Default**: `""` (no links)
-- **Description**: A URL that Youtarr adds to each video in download notifications. The title of each video becomes a link.
+- **Description**: A URL that Tributary adds to each video in download notifications. The title of each video becomes a link.
 
-`{youtubeId}` is the only variable. Youtarr replaces it with the YouTube ID of the video. The template must be a full `http://` or `https://` URL of at most 500 characters. When the setting is empty, notifications do not change.
+`{youtubeId}` is the only variable. Tributary replaces it with the YouTube ID of the video. The template must be a full `http://` or `https://` URL of at most 500 characters. When the setting is empty, notifications do not change.
 
 The link appears in the services with rich formatting: Discord, Slack, Telegram and Email. Services that receive plain text have no link. Auto removal, download pause and cookie notifications have no link, because they do not list videos you can open.
 
@@ -697,14 +720,14 @@ The link appears in the services with rich formatting: Discord, Slack, Telegram 
 
 | Template | Where the link goes |
 |----------|---------------------|
-| `https://youtarr.example.com/videos?video={youtubeId}` | Opens the video in the Videos page of your Youtarr |
+| `https://youtarr.example.com/videos?video={youtubeId}` | Opens the video in the Videos page of your Tributary |
 | `https://www.youtube.com/watch?v={youtubeId}` | Opens the video on YouTube |
 
 The Videos page opens the video named in `?video=` and then removes the parameter from the URL. If no video has that ID, the page shows "Video not found".
 
 ### Rich Formatting
 
-For supported services, Youtarr sends beautifully formatted notifications with embeds, styled text, video cards, and timestamps. Services without rich formatting support receive plain text notifications.
+For supported services, Tributary sends beautifully formatted notifications with embeds, styled text, video cards, and timestamps. Services without rich formatting support receive plain text notifications.
 
 | Service | URL Format | Rich Formatting |
 |---------|------------|-----------------|
@@ -734,7 +757,7 @@ Common services include:
 
 ### Migration from Discord Webhook
 
-If you previously used the `discordWebhookUrl` configuration option, Youtarr automatically migrates it to the new `appriseUrls` format on startup:
+If you previously used the `discordWebhookUrl` configuration option, Tributary automatically migrates it to the new `appriseUrls` format on startup:
 
 **Before (legacy):**
 ```json
@@ -791,8 +814,8 @@ Settings for the private RSS feed of downloaded videos, served at `/feeds/downlo
 ### Download Feed Token
 - **Config Key**: `downloadsFeedToken`
 - **Type**: `string`
-- **Default**: Not set; Youtarr creates it the first time the feed is turned on
-- **Description**: The secret in the feed URL. Youtarr manages it: use **Create new URL** in Settings -> RSS Feeds to replace it. Settings saves never change it.
+- **Default**: Not set; Tributary creates it the first time the feed is turned on
+- **Description**: The secret in the feed URL. Tributary manages it: use **Create new URL** in Settings -> RSS Feeds to replace it. Settings saves never change it.
 
 ## Sonarr / Radarr
 
@@ -809,13 +832,13 @@ Settings for the Sonarr/Radarr bridge, served under `/arr/`. See [Sonarr and Rad
 - **Type**: `array` of `{ "name": string, "subfolder": string | null }`
 - **Default**: `[{ "name": "tv", "subfolder": null }, { "name": "movies", "subfolder": null }]`
 - **Range**: 1 to 10 categories; a name uses letters, digits, `-` and `_` (up to 32 characters) and must be unique
-- **Description**: The download client categories Youtarr answers to. Each Sonarr or Radarr instance uses one. `subfolder` is where that category's videos are downloaded: a subfolder name, `null` for your normal download settings, `"##ROOT##"` for the downloads folder itself, or `"##USE_GLOBAL_DEFAULT##"` for the default subfolder.
+- **Description**: The download client categories Tributary answers to. Each Sonarr or Radarr instance uses one. `subfolder` is where that category's videos are downloaded: a subfolder name, `null` for your normal download settings, `"##ROOT##"` for the downloads folder itself, or `"##USE_GLOBAL_DEFAULT##"` for the default subfolder.
 
 ### Loose Matching
 - **Config Key**: `arrBridgeLooseMatching`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: Accepts an episode number without a season and a movie without its year. It can offer the wrong video, so turn off automatic search for the Youtarr indexer in Sonarr and Radarr while it's on.
+- **Description**: Accepts an episode number without a season and a movie without its year. It can offer the wrong video, so turn off automatic search for the Tributary indexer in Sonarr and Radarr while it's on.
 
 ### Excluded Words
 - **Config Key**: `arrBridgeExcludeTerms`
@@ -835,40 +858,40 @@ Settings for the Sonarr/Radarr bridge, served under `/arr/`. See [Sonarr and Rad
 - **Config Key**: `arrBridgeStagingPath`
 - **Type**: `string`
 - **Default**: `""`
-- **Description**: The staging folder (`.arr-staging` in your downloads folder) as Sonarr and Radarr see it. Leave it empty when it's mounted at the same path as in Youtarr. An absolute path: a Linux or macOS path (`/data/youtube/.arr-staging`), a Windows drive path (`E:\Youtube\.arr-staging`) or a Windows share path (`\\nas\youtube\.arr-staging`).
+- **Description**: The staging folder (`.arr-staging` in your downloads folder) as Sonarr and Radarr see it. Leave it empty when it's mounted at the same path as in Tributary. An absolute path: a Linux or macOS path (`/data/youtube/.arr-staging`), a Windows drive path (`E:\Youtube\.arr-staging`) or a Windows share path (`\\nas\youtube\.arr-staging`).
 
 ### Staged File Retention
 - **Config Key**: `arrBridgeStagingRetentionDays`
 - **Type**: `number`
 - **Default**: `7`
 - **Range**: 1 to 365
-- **Description**: A staged file that Sonarr or Radarr never imported is removed after this many days. The copy in your Youtarr library stays.
+- **Description**: A staged file that Sonarr or Radarr never imported is removed after this many days. The copy in your Tributary library stays.
 
 ### Resolution for Sonarr and Radarr
 - **Config Key**: `arrBridgeResolution`
 - **Type**: `string`
 - **Default**: `""` (use [`preferredResolution`](#preferred-resolution))
 - **Values**: `""`, `"2160"`, `"1080"`, `"720"`, `"480"`
-- **Description**: The resolution Youtarr downloads grabs at, as set when the download starts. It is a ceiling: a video that only exists in a lower resolution downloads at that, and Sonarr or Radarr read the real resolution from the file on import. A release is labeled with the video's real resolution, never more than this one. 1440p and 360p are not offered because Sonarr and Radarr have no quality for them. A video that is already in your Youtarr library is handed over as it is. See [Resolution](SONARR_RADARR.md#resolution).
+- **Description**: The resolution Tributary downloads grabs at, as set when the download starts. It is a ceiling: a video that only exists in a lower resolution downloads at that, and Sonarr or Radarr read the real resolution from the file on import. A release is labeled with the video's real resolution, never more than this one. 1440p and 360p are not offered because Sonarr and Radarr have no quality for them. A video that is already in your Tributary library is handed over as it is. See [Resolution](SONARR_RADARR.md#resolution).
 
 ### Label Limit for Sonarr and Radarr
 - **Config Key**: `arrBridgeLabelLimit`
 - **Type**: `string`
 - **Default**: `""` (no limit: a release is labeled with the video's real resolution)
 - **Values**: `""`, `"1080"`, `"720"`, `"480"`
-- **Description**: The highest resolution a release is labeled with. A lower label makes Sonarr and Radarr pick Youtarr only when nothing better is offered. It only changes the label: the video is still downloaded at [`arrBridgeResolution`](#resolution-for-sonarr-and-radarr), and Sonarr and Radarr read its real quality from the file when they import it. See [Using Youtarr beside other indexers](SONARR_RADARR.md#using-youtarr-beside-other-indexers).
+- **Description**: The highest resolution a release is labeled with. A lower label makes Sonarr and Radarr pick Tributary only when nothing better is offered. It only changes the label: the video is still downloaded at [`arrBridgeResolution`](#resolution-for-sonarr-and-radarr), and Sonarr and Radarr read its real quality from the file when they import it. See [Using Tributary beside other indexers](SONARR_RADARR.md#using-youtarr-beside-other-indexers).
 
 ### Remove After Import
 - **Config Key**: `arrBridgeRemoveAfterImport`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: When on, Youtarr deletes its own copy of a grabbed video once Sonarr or Radarr has imported it. It needs the connection to that Sonarr or Radarr, which is how Youtarr confirms the import; a video whose import is not confirmed is kept. Only a video Youtarr downloaded for the grab is removed, never one that was already in your library. See [Removing Youtarr's copy after the import](SONARR_RADARR.md#removing-youtarrs-copy-after-the-import).
+- **Description**: When on, Tributary deletes its own copy of a grabbed video once Sonarr or Radarr has imported it. It needs the connection to that Sonarr or Radarr, which is how Tributary confirms the import; a video whose import is not confirmed is kept. Only a video Tributary downloaded for the grab is removed, never one that was already in your library. See [Removing Tributary's copy after the import](SONARR_RADARR.md#removing-youtarrs-copy-after-the-import).
 
 ### Bridge Key and Connections
 - **Config Keys**: `arrBridgeApiKey`, `arrBridgeSonarrUrl`, `arrBridgeSonarrApiKey`, `arrBridgeRadarrUrl`, `arrBridgeRadarrApiKey`
 - **Type**: `string`
 - **Default**: Not set
-- **Description**: The key Sonarr and Radarr send to Youtarr, and the optional connections to your own Sonarr and Radarr. Youtarr manages them: use **Create new key** and **Test and save** in Settings -> Sonarr / Radarr. Settings saves never change them.
+- **Description**: The key Sonarr and Radarr send to Tributary, and the optional connections to your own Sonarr and Radarr. Tributary manages them: use **Create new key** and **Test and save** in Settings -> Sonarr / Radarr. Settings saves never change them.
 
 ## Download Performance
 
@@ -945,7 +968,7 @@ Settings for the Sonarr/Radarr bridge, served under `/arr/`. See [Sonarr and Rad
 - **Type**: `string` (one of `"ipv4"`, `"ipv6"`, `"auto"`)
 - **Default**: `"ipv4"`
 - **Description**: IP family preference applied to every yt-dlp invocation.
-  - `"ipv4"` adds `-4` (force IPv4) — recommended for YouTube reliability and the historical default.
+  - `"ipv4"` adds `-4` (force IPv4): recommended for YouTube reliability and the historical default.
   - `"ipv6"` adds `-6` (force IPv6).
   - `"auto"` adds neither flag and lets the OS decide.
 - **Note**: Force IPv6 or Auto can make YouTube downloads less reliable. Use only if your network requires it.
@@ -953,7 +976,7 @@ Settings for the Sonarr/Radarr bridge, served under `/arr/`. See [Sonarr and Rad
 ### Download Rate Limit
 - **Config Key**: `ytdlpDownloadRateLimit`
 - **Type**: `string`
-- **Default**: `""` (empty — no limit)
+- **Default**: `""` (empty: no limit)
 - **Description**: Maximum download rate, passed to yt-dlp as `--limit-rate`. Format: digits with optional decimal and optional `K`/`M`/`G` suffix (e.g. `"5M"`, `"500K"`, `"1.5M"`). Empty disables the limit.
 
 ### Custom yt-dlp Arguments
@@ -963,11 +986,11 @@ Settings for the Sonarr/Radarr bridge, served under `/arr/`. See [Sonarr and Rad
 - **Description**: Free-form yt-dlp arguments appended to every invocation. Tokenized shell-style (single/double quotes and backslash-escapes supported). Maximum length: 2000 characters.
 - **Allowed options**: Each option you enter is resolved to its canonical yt-dlp name (so shortened names and short forms like `-N 4` or `--embed-th` work) and checked against an allowlist in `server/modules/download/ytdlpOptionTable.js`. Options fall into three groups:
   - **Allowed**: safe tuning knobs (format, retries, subtitles, geo-bypass, ffmpeg embeds, etc.) are accepted as entered.
-  - **Allowed with a warning**: safe options that usually break downloads or override something Youtarr manages (e.g. `--simulate`, `--quiet`, `--extract-audio`, `--no-match-filters`), including options that change the file types Youtarr looks for (`.mp4` video, `.mp3` audio, `.jpg` thumbnails), such as `--merge-output-format`, `--recode-video`, `--audio-format`, and `--convert-thumbnails`. They still run; the Settings page shows why they may cause problems.
-  - **Blocked**: options that can run programs or load code (`--exec`, `--use-postprocessor`, `--plugin-dirs`, ...) or pass raw arguments to other programs (`--postprocessor-args`, `--downloader-args`), read or write files on the server (`--batch-file`, `--load-info-json`, `--config-locations`, ...), rewrite the video details Youtarr names files from (`--parse-metadata`, `--replace-in-metadata`), cut the video ID off file names, which Youtarr needs to identify each download (`--trim-filenames`), replace the yt-dlp binary (`--update`, `--update-to`), put credentials or sign-in data in plain text or in the logs (`--username`, `--password`, `--netrc`, `--add-headers`, `--print-traffic`, ...), remove Youtarr's own post-processing (`--no-exec`), or take over a resource Youtarr manages (`--output`/`--paths`, `--cookies`, `--download-archive`, `--proxy`, `-4`/`-6`, `--limit-rate`, `--sleep-requests`). Anything Youtarr does not recognize is blocked too (fail closed).
-- **What happens to a blocked option**: a blocked option (and its values) is skipped; the rest of your options still apply. Options Youtarr cannot read are skipped too: a missing value skips everything after it, and an unclosed quote skips all custom args. The Settings page lists what is skipped and why for the saved args (on load and after each Save), and for unsaved edits when you click Validate. Saving a *changed* value that contains a blocked option is rejected (400); an unchanged value is not re-checked, so saving other settings is never blocked by previously-saved custom args.
-- **Order**: Custom args are appended LAST in the yt-dlp command, after Youtarr's managed flags. Per yt-dlp's last-wins semantics, your flags can override managed ones (e.g. `--retries 5` overrides Youtarr's default `--retries 2`).
-- **Note**: Power-user feature. Incorrect flags can prevent downloads from working entirely or break Youtarr's behavior in unexpected ways. Use the "Validate Arguments" button in the UI to check your args before saving; it reports blocked and risky options and argparse-checks the rest against yt-dlp.
+  - **Allowed with a warning**: safe options that usually break downloads or override something Tributary manages (e.g. `--simulate`, `--quiet`, `--extract-audio`, `--no-match-filters`), including options that change the file types Tributary looks for (`.mp4` video, `.mp3` audio, `.jpg` thumbnails), such as `--merge-output-format`, `--recode-video`, `--audio-format`, and `--convert-thumbnails`. They still run; the Settings page shows why they may cause problems.
+  - **Blocked**: options that can run programs or load code (`--exec`, `--use-postprocessor`, `--plugin-dirs`, ...) or pass raw arguments to other programs (`--postprocessor-args`, `--downloader-args`), read or write files on the server (`--batch-file`, `--load-info-json`, `--config-locations`, ...), rewrite the video details Tributary names files from (`--parse-metadata`, `--replace-in-metadata`), cut the video ID off file names, which Tributary needs to identify each download (`--trim-filenames`), replace the yt-dlp binary (`--update`, `--update-to`), put credentials or sign-in data in plain text or in the logs (`--username`, `--password`, `--netrc`, `--add-headers`, `--print-traffic`, ...), remove Tributary's own post-processing (`--no-exec`), or take over a resource Tributary manages (`--output`/`--paths`, `--cookies`, `--download-archive`, `--proxy`, `-4`/`-6`, `--limit-rate`, `--sleep-requests`). Anything Tributary does not recognize is blocked too (fail closed).
+- **What happens to a blocked option**: a blocked option (and its values) is skipped; the rest of your options still apply. Options Tributary cannot read are skipped too: a missing value skips everything after it, and an unclosed quote skips all custom args. The Settings page lists what is skipped and why for the saved args (on load and after each Save), and for unsaved edits when you click Validate. Saving a *changed* value that contains a blocked option is rejected (400); an unchanged value is not re-checked, so saving other settings is never blocked by previously-saved custom args.
+- **Order**: Custom args are appended LAST in the yt-dlp command, after Tributary's managed flags. Per yt-dlp's last-wins semantics, your flags can override managed ones (e.g. `--retries 5` overrides Tributary's default `--retries 2`).
+- **Note**: Power-user feature. Incorrect flags can prevent downloads from working entirely or break Tributary's behavior in unexpected ways. Use the "Validate Arguments" button in the UI to check your args before saving; it reports blocked and risky options and argparse-checks the rest against yt-dlp.
 
 ### Use External Temporary Directory
 - **Config Key**: `useTmpForDownloads`
@@ -984,23 +1007,23 @@ Settings for the Sonarr/Radarr bridge, served under `/arr/`. See [Sonarr and Rad
 - **Type**: `string`
 - **Default**: `"/tmp/youtarr-downloads"`
 - **Description**: External temporary directory for downloads when `useTmpForDownloads` is `true`
-- **Note**: Only used when `useTmpForDownloads` is enabled. Internal path in Youtarr container.
-- **Cleanup**: Use a directory dedicated to Youtarr. At startup and before each download job, Youtarr recursively deletes all contents, including hidden files and subdirectories, while preserving the directory itself. You can mount a Docker bind mount or volume directly at this path. The same cleanup applies to `.youtarr_tmp/` when external staging is disabled.
+- **Note**: Only used when `useTmpForDownloads` is enabled. Internal path in Tributary container.
+- **Cleanup**: Use a directory dedicated to Tributary. At startup and before each download job, Tributary recursively deletes all contents, including hidden files and subdirectories, while preserving the directory itself. You can mount a Docker bind mount or volume directly at this path. The same cleanup applies to `.youtarr_tmp/` when external staging is disabled.
 
 ### NFS Output Directory Considerations
 
 If your output directory (`YOUTUBE_OUTPUT_DIR`) is on an NFS mount, be aware of the following:
 
-**When `useTmpForDownloads: true`:** Downloads are staged on a different filesystem from the output directory. The move from temp to output is a cross-filesystem copy+delete, which is vulnerable to NFS stale mount errors. If the NFS mount goes stale, downloads succeed to the temp dir but fail during the move phase. Critically, yt-dlp marks the video as "downloaded" in its archive *before* the move, so the video becomes permanently stuck — it won't be retried on the next scheduled run because yt-dlp thinks it already succeeded.
+**When `useTmpForDownloads: true`:** Downloads are staged on a different filesystem from the output directory. The move from temp to output is a cross-filesystem copy+delete, which is vulnerable to NFS stale mount errors. If the NFS mount goes stale, downloads succeed to the temp dir but fail during the move phase. Critically, yt-dlp marks the video as "downloaded" in its archive *before* the move, so the video becomes permanently stuck: it won't be retried on the next scheduled run because yt-dlp thinks it already succeeded.
 
 **Recommended NFS mount options:** If using NFS, mount with options that prevent stale file handles:
 ```
 server:/export /mnt/nfs-output nfs hard,intr,actimeo=3,timeo=300,retrans=5 0 0
 ```
-- `hard` — retries NFS operations indefinitely instead of failing immediately
-- `intr` — allows signals to interrupt hung NFS operations
-- `actimeo=3` — refreshes NFS attribute cache every 3 seconds (default 60s can cause stale metadata)
-- `timeo=300,retrans=5` — longer timeouts before declaring failure
+- `hard`: retries NFS operations indefinitely instead of failing immediately
+- `intr`: allows signals to interrupt hung NFS operations
+- `actimeo=3`: refreshes NFS attribute cache every 3 seconds (default 60s can cause stale metadata)
+- `timeo=300,retrans=5`: longer timeouts before declaring failure
 
 **Docker native NFS volumes (recommended):** Instead of bind-mounting a host NFS directory, let Docker mount NFS directly. This is more resilient because Docker manages the NFS connection rather than inheriting a potentially-stale host mount:
 
@@ -1024,9 +1047,9 @@ volumes:
 
 For an SMB/CIFS share (Synology, QNAP, Windows file shares), see [Letting Docker Mount the Share](DOCKER.md#letting-docker-mount-the-share).
 
-**Simplest workaround:** Set `useTmpForDownloads: false` (the default). Downloads are staged inside the output directory itself, so the move is a same-filesystem rename — atomic and immune to this class of error. Note: if the NFS mount is stale, downloads will still fail, but they will fail *before* yt-dlp marks them as archived — so they'll be automatically retried on the next scheduled run rather than getting permanently stuck.
+**Simplest workaround:** Set `useTmpForDownloads: false` (the default). Downloads are staged inside the output directory itself, so the move is a same-filesystem rename: atomic and immune to this class of error. Note: if the NFS mount is stale, downloads will still fail, but they will fail *before* yt-dlp marks them as archived: so they'll be automatically retried on the next scheduled run rather than getting permanently stuck.
 
-**Health check timeout:** Before each download, Youtarr writes and deletes a probe file in the output directory and fails the job if that takes longer than 10 seconds ("Output directory health check timed out"). On a share that is slow but healthy, set the [`OUTPUT_DIR_HEALTHCHECK_TIMEOUT`](ENVIRONMENT_VARIABLES.md#output_dir_healthcheck_timeout) environment variable to a larger number of seconds. The same value also sets how long a truly stale mount takes to fail each job.
+**Health check timeout:** Before each download, Tributary writes and deletes a probe file in the output directory and fails the job if that takes longer than 10 seconds ("Output directory health check timed out"). On a share that is slow but healthy, set the [`OUTPUT_DIR_HEALTHCHECK_TIMEOUT`](ENVIRONMENT_VARIABLES.md#output_dir_healthcheck_timeout) environment variable to a larger number of seconds. The same value also sets how long a truly stale mount takes to fail each job.
 
 ## Auto-Removal Settings
 
@@ -1083,7 +1106,7 @@ For an SMB/CIFS share (Synology, QNAP, Windows file shares), see [Letting Docker
 - **Config Key**: `autoRemovalUsageLimit`
 - **Type**: `string`
 - **Default**: `""` (off)
-- **Description**: When the videos Youtarr has downloaded total more than this size, the oldest videos are deleted until the total is back under it. Runs after the other strategies, so it only removes what they left over the limit.
+- **Description**: When the videos Tributary has downloaded total more than this size, the oldest videos are deleted until the total is back under it. Runs after the other strategies, so it only removes what they left over the limit.
 - **Examples**: `"500GB"`, `"2TB"` (units: `MB`, `GB`, `TB`)
 - **Note**: The total is the sum of the recorded video and MP3 file sizes of every video not marked removed (updated at download time and by the nightly rescan), not a scan of the disk, so it works on network shares and cloud storage where free space is reported incorrectly. Thumbnails, subtitles and metadata files are not counted. A single cleanup run deletes at most 500 videos per strategy, so a large reduction of the limit can take several runs.
 
@@ -1103,13 +1126,13 @@ While paused:
 - Downloads already queued stay queued and start automatically once storage is back within the limits.
 - A download job already running is allowed to finish, including its remaining videos and channel groups. Usage can therefore go over the limit, or free space can fall below the minimum, by as much as that job downloads. The limits are checked again when it finishes.
 - A banner explains the pause on every page (on the Downloads pages it cannot be dismissed), and a notification is sent through your configured notification services when downloads pause and again when they resume.
-- Youtarr re-checks after each download job completes, after videos are deleted, when the settings change, and every 5 minutes while paused.
+- Tributary re-checks after each download job completes, after videos are deleted, when the settings change, and every 5 minutes while paused.
 
 If a measurement fails (for example, disk space cannot be read), that limit does not pause downloads.
 
-Downloads also pause the same way, with no setting to configure, while the downloads folder looks unavailable and videos are on record there: it does not exist, cannot be read, is empty, or most downloaded videos are not where Youtarr saved them (a share that is not mounted, or a volume mapping that points at a different folder). New files would otherwise land outside your library. A video you deleted outside Youtarr (in your media server, or by hand) does not count as long as its channel folder is still there, so deleting most of your library that way does not pause downloads. An empty downloads folder only pauses them while videos Youtarr still counts as downloaded are on record: a library that automatic cleanup emptied, with only deleted or missing videos left on record, keeps downloading. They resume on their own once the folder is back, or as soon as a rescan repairs the stored paths of files you moved yourself. The folder check is reused for 30 seconds. If a check takes longer than 10 seconds, Youtarr keeps its previous answer until the share responds, so a slow, dead share does not resume downloads; with no previous answer, it does not pause them. See [Every Video Shows as Missing After I Moved the Library](TROUBLESHOOTING.md#every-video-shows-as-missing-after-i-moved-the-library).
+Downloads also pause the same way, with no setting to configure, while the downloads folder looks unavailable and videos are on record there: it does not exist, cannot be read, is empty, or most downloaded videos are not where Tributary saved them (a share that is not mounted, or a volume mapping that points at a different folder). New files would otherwise land outside your library. A video you deleted outside Tributary (in your media server, or by hand) does not count as long as its channel folder is still there, so deleting most of your library that way does not pause downloads. An empty downloads folder only pauses them while videos Tributary still counts as downloaded are on record: a library that automatic cleanup emptied, with only deleted or missing videos left on record, keeps downloading. They resume on their own once the folder is back, or as soon as a rescan repairs the stored paths of files you moved yourself. The folder check is reused for 30 seconds. If a check takes longer than 10 seconds, Tributary keeps its previous answer until the share responds, so a slow, dead share does not resume downloads; with no previous answer, it does not pause them. See [Every Video Shows as Missing After I Moved the Library](TROUBLESHOOTING.md#every-video-shows-as-missing-after-i-moved-the-library).
 
-Size values must be a positive whole number followed by `MB`, `GB` or `TB` (for example `500GB`), or blank for off. Saving any other value from the UI or API is rejected. A malformed value hand-edited into `config.json` is fixed when the file is loaded (at startup, or when Youtarr notices the edit while running): spacing and unit case are corrected where possible (`"500 gb"` becomes `"500GB"`), and anything else, including `0`, is cleared to off, with a warning in the logs. This also applies to `autoRemovalUsageLimit`.
+Size values must be a positive whole number followed by `MB`, `GB` or `TB` (for example `500GB`), or blank for off. Saving any other value from the UI or API is rejected. A malformed value hand-edited into `config.json` is fixed when the file is loaded (at startup, or when Tributary notices the edit while running): spacing and unit case are corrected where possible (`"500 gb"` becomes `"500GB"`), and anything else, including `0`, is cleared to off, with a warning in the logs. This also applies to `autoRemovalUsageLimit`.
 
 When combining these with Auto Removal, set the pause usage limit at or above `autoRemovalUsageLimit`, and the pause free-space minimum at or below `autoRemovalFreeSpaceThreshold`. Otherwise cleanup stops before storage is back within the pause limit and downloads stay paused. The settings page warns about this.
 
@@ -1117,7 +1140,7 @@ When combining these with Auto Removal, set the pause usage limit at or above `a
 - **Config Key**: `downloadPauseUsageLimit`
 - **Type**: `string`
 - **Default**: `""` (off)
-- **Description**: Pause downloads while the videos Youtarr has downloaded total more than this size. Measured the same way as `autoRemovalUsageLimit`, so it works on network shares and cloud storage.
+- **Description**: Pause downloads while the videos Tributary has downloaded total more than this size. Measured the same way as `autoRemovalUsageLimit`, so it works on network shares and cloud storage.
 - **Examples**: `"500GB"`, `"2TB"` (units: `MB`, `GB`, `TB`)
 
 ### Minimum Free Space
@@ -1130,7 +1153,7 @@ When combining these with Auto Removal, set the pause usage limit at or above `a
 
 ## API Keys & Bookmarklet
 
-Settings for API key authentication used by the "Send to Youtarr" bookmarklet, mobile shortcuts, and automation tools. The rate limit field is on Settings -> API Keys & Bookmarklet, below the key list.
+Settings for API key authentication used by the "Send to Tributary" bookmarklet, mobile shortcuts, and automation tools. The rate limit field is on Settings -> API Keys & Bookmarklet, below the key list.
 
 ### API Key Rate Limit
 - **Config Key**: `apiKeyRateLimit`
@@ -1151,24 +1174,24 @@ For detailed information on creating and using API keys, see [API Integration Gu
 
 ## yt-dlp Auto-Update
 
-Youtarr can optionally check for and install yt-dlp updates on a configurable schedule (daily at 04:00 by default). The channel picker, toggle, and status display live with the manual yt-dlp update button on the Settings -> YT-DLP page.
+Tributary can optionally check for and install yt-dlp updates on a configurable schedule (daily at 04:00 by default). The channel picker, toggle, and status display live with the manual yt-dlp update button on the Settings -> YT-DLP page.
 
 ### Update Channel
 - **Config Key**: `ytdlpUpdateChannel`
 - **Type**: `string`
 - **Default**: `'stable'`
 - **Values**: `'stable'` or `'nightly'`
-- **Description**: Which yt-dlp release channel Youtarr keeps the binary on. Every update (manual, automatic, or startup) runs `yt-dlp --update-to <channel>@latest`, so the configured channel is re-applied even after a container recreation resets the binary to the image's baked-in stable build. Switching back to `stable` from `nightly` downgrades to the latest stable release.
+- **Description**: Which yt-dlp release channel Tributary keeps the binary on. Every update (manual, automatic, or startup) runs `yt-dlp --update-to <channel>@latest`, so the configured channel is re-applied even after a container recreation resets the binary to the image's baked-in stable build. Switching back to `stable` from `nightly` downgrades to the latest stable release.
 - **Note**: Nightly builds get extractor fixes days earlier than stable but may occasionally break. On managed platforms (Elfhosted) the channel cannot be changed.
 
 ### Auto-Update Enabled
 - **Config Key**: `autoUpdateYtdlp`
 - **Type**: `boolean`
 - **Default**: `false`
-- **Description**: When `true`, Youtarr runs `yt-dlp --update-to <channel>@latest` on `ytdlpUpdateFrequency` (daily at 04:00 server time by default).
+- **Description**: When `true`, Tributary runs `yt-dlp --update-to <channel>@latest` on `ytdlpUpdateFrequency` (daily at 04:00 server time by default).
 - **Behavior**:
   - Updates run even while downloads are in progress; the in-flight download finishes on the previous version and the next spawned download uses the new one.
-  - If the update process itself fails (e.g., permission denied on managed platforms, network error, timeout), the failure is logged and Youtarr continues to run on the previous yt-dlp version.
+  - If the update process itself fails (e.g., permission denied on managed platforms, network error, timeout), the failure is logged and Tributary continues to run on the previous yt-dlp version.
   - On success, the in-process yt-dlp version cache is refreshed without requiring a server restart.
 
 ### Update History
@@ -1215,7 +1238,7 @@ The Maintenance page's last-run summary comes from the scheduled task run histor
 - **Type**: `string`
 - **Default**: `''`
 - **Values**: `''` (Default), `'warn'`, `'info'`, `'debug'`
-- **Description**: Overrides the `LOG_LEVEL` environment variable while Youtarr runs. `''` uses `LOG_LEVEL`. A saved change (Settings -> Logging, or a hand edit to `config.json`) takes effect immediately, without a restart, including for the per-video post-processor. Settings -> Logging shows whether the current level comes from this setting or from `LOG_LEVEL`.
+- **Description**: Overrides the `LOG_LEVEL` environment variable while Tributary runs. `''` uses `LOG_LEVEL`. A saved change (Settings -> Logging, or a hand edit to `config.json`) takes effect immediately, without a restart, including for the per-video post-processor. Settings -> Logging shows whether the current level comes from this setting or from `LOG_LEVEL`.
 - **Note**: An unsupported value in `config.json` is lowercased or cleared on load, with a warning in the log. `/updateconfig` rejects unsupported values.
 
 Log files are controlled with the [`LOG_FILE_MAX_SIZE` and `LOG_FILE_MAX_COUNT`](ENVIRONMENT_VARIABLES.md#log_file_max_size) environment variables. The **Download logs** button on Settings -> Logging (`GET /api/logs/download`) returns every log file, oldest first, as one text file, with the configured API keys and tokens, token parameters in URLs, and proxy passwords replaced by `[REDACTED]`.
@@ -1249,7 +1272,7 @@ These fields are managed automatically by the application:
 ### supportPromptShownAt
 **Type**: `string | null` (ISO 8601 timestamp)
 **Default**: `null`
-**Description**: When the one-time "support Youtarr" prompt was shown. Youtarr shows that prompt a single time, after at least 200 downloaded videos and 14 days of use, and never on Elfhosted. Once this is set the prompt never appears again. The donation links stay available under Settings > About.
+**Description**: When the one-time "support Tributary" prompt was shown. Tributary shows that prompt a single time, after at least 200 downloaded videos and 14 days of use, and never on Elfhosted. Once this is set the prompt never appears again. The donation links stay available under Settings > About.
 **Note**: Set it back to `null` to let the prompt appear again.
 
 ## Configuration Examples

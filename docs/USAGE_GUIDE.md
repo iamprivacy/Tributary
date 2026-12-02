@@ -1,6 +1,6 @@
-# Youtarr Usage Guide
+# Tributary Usage Guide
 
-This guide provides step-by-step instructions for common tasks in Youtarr. After completing the [Installation Guide](INSTALLATION.md), use this guide to learn how to use Youtarr's features effectively.
+This guide provides step-by-step instructions for common tasks in Tributary. After completing the [Installation Guide](INSTALLATION.md), use this guide to learn how to use Tributary's features effectively.
 
 ## Table of Contents
 
@@ -13,6 +13,7 @@ This guide provides step-by-step instructions for common tasks in Youtarr. After
 - [Enable Download Notifications](#enable-download-notifications)
 - [RSS Feeds](#rss-feeds)
 - [Re-download Missing Videos](#re-download-missing-videos)
+- [Converting Downloaded Videos](#converting-downloaded-videos)
 - [Rescan Files on Disk](#rescan-files-on-disk)
 - [Organize Channels with Multi-Library Support](#organize-channels-with-multi-library-support)
 - [Browse and Filter Channel Videos](#browse-and-filter-channel-videos)
@@ -26,7 +27,7 @@ This guide provides step-by-step instructions for common tasks in Youtarr. After
 
 Download specific YouTube videos manually without subscribing to channels.
 
-To queue videos while you browse YouTube instead, set up the **Send to Youtarr** bookmarklet or a phone shortcut. A tip on the Manual Download page links to its setup page; see [External Access with API Keys](#external-access-with-api-keys).
+To queue videos while you browse YouTube instead, set up the **Send to Tributary** bookmarklet or a phone shortcut. A tip on the Manual Download page links to its setup page; see [External Access with API Keys](#external-access-with-api-keys).
 
 Video listings and the video preview show **Queued…** while a known video is waiting and **Downloading…** while it is being prepared, transferred, or post-processed. Busy videos cannot be selected for another download. Status updates automatically across tabs, including when an individual video finishes within a larger batch.
 
@@ -48,7 +49,9 @@ Scheduled channel sweeps discover videos as they run, so per-video activity appe
 4. **Click "Start Download"**
    - The download will begin immediately
    - Progress is displayed in real-time
-   - You can continue using Youtarr while downloads run in the background
+   - You can continue using Tributary while downloads run in the background
+
+**If Tributary restarts** (an update, a NAS reboot), downloads pick up where they left off. Queued jobs run again in the order they were queued. The job that was running shows as **Terminated** in Download History, with the videos it had finished, and a new job for the videos it had not finished goes first in the queue; a channel update simply runs again and skips what it already has. A video that was half downloaded starts over. Downloads the Sonarr/Radarr bridge or the External API asked for are retried by those, as before.
 
 ## Subscribe to Channels
 
@@ -65,7 +68,7 @@ Subscribe to YouTube channels to automatically download new videos as they're pu
        - `https://www.youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA`
    - The same field searches the channels you already have: type part of a name and the list below narrows as you type. Enter adds only a URL or an @handle; a plain word such as `MrBeast` is treated as a search until you click **Channel**.
    - When a name matches none of your channels, click **Find on YouTube** to search YouTube for it.
-   - Youtarr looks the channel up on YouTube (this can take a few seconds), then opens the **Add channel** dialog with the usual defaults filled in:
+   - Tributary looks the channel up on YouTube (this can take a few seconds), then opens the **Add channel** dialog with the usual defaults filled in:
      - **Auto Downloads**: a toggle for each tab the channel has (**New Videos**, **New Shorts**, **New Live/Streams**)
      - **Video Quality**, **Download Type** (Video Only, Video + MP3, or MP3 Only), and **Subfolder**
    - Click **Continue** to keep the defaults or your changes. The channel joins the list as a pending addition; use its edit (pencil) button to change these settings before saving.
@@ -94,7 +97,7 @@ Subscribe to YouTube channels to automatically download new videos as they're pu
 ### Channel playlist file (.m3u)
 
 Enable "Generate channel playlist file (.m3u)" in a channel's settings to have
-Youtarr write a `<Channel Name>.m3u` playlist at the top of that channel's
+Tributary write a `<Channel Name>.m3u` playlist at the top of that channel's
 folder, listing every downloaded video (oldest first by default, or newest
 first). A channel whose Download Type is **Video + MP3** gets two files:
 `<Channel Name>.m3u` lists the videos and `<Channel Name> (MP3).m3u` lists the
@@ -108,14 +111,14 @@ recommendation) the server ignores the file, though it still opens in any
 [Emby](media-servers/emby.md#channel-playlist-files-m3u) guides for the
 library-type tradeoff. The file updates after downloads and deletions and
 refreshes after the scheduled file rescan; files deleted outside
-Youtarr drop out of the playlist at the next refresh.
+Tributary drop out of the playlist at the next refresh.
 Turning the setting off (or unsubscribing from the channel) deletes the file,
 and the `(MP3)` file with it. Changing the Download Type away from Video + MP3
 removes the `(MP3)` file.
 
 ## Import YouTube Subscriptions
 
-Bulk-import channels from your existing YouTube subscriptions instead of adding them one at a time. Youtarr supports two import methods: a Google Takeout CSV file or a one-time cookies file upload.
+Bulk-import channels from your existing YouTube subscriptions instead of adding them one at a time. Tributary supports two import methods: a Google Takeout CSV file or a one-time cookies file upload.
 
 1. **Open the import page**
    - Go to the Channels & Playlists page
@@ -159,7 +162,7 @@ Fetch your subscription list directly from YouTube using a cookies file. This is
 
 ### Reviewing Channels
 
-After uploading, Youtarr displays a review table with all discovered channels.
+After uploading, Tributary displays a review table with all discovered channels.
 
 - Each channel shows a thumbnail and name
 - Channels you are already subscribed to are marked with an "already subscribed" badge and cannot be selected
@@ -176,7 +179,7 @@ When you are satisfied with your selections, click **Import selected** to begin.
 
 ### Import Progress
 
-Once the import starts, Youtarr processes the selected channels as a background job.
+Once the import starts, Tributary processes the selected channels as a background job.
 
 - A progress bar and per-channel status list update in real time
 - Each channel shows a success, error, or skipped icon as it completes
@@ -189,7 +192,7 @@ Individual channel errors (for example, bot detection or network timeouts) are d
 
 ## Subscribe to Playlists
 
-Subscribe to a YouTube playlist and Youtarr tracks its videos, downloads them, and mirrors the playlist into Plex, Jellyfin, and Emby as a native playlist. It also writes a standard `.m3u` file so any other player can open the list.
+Subscribe to a YouTube playlist and Tributary tracks its videos, downloads them, and mirrors the playlist into Plex, Jellyfin, and Emby as a native playlist. It also writes a standard `.m3u` file so any other player can open the list.
 
 ### Add a playlist
 
@@ -205,18 +208,18 @@ Subscribe to a YouTube playlist and Youtarr tracks its videos, downloads them, a
 3. **Choose settings and subscribe**
    - Below the preview, set **Automatically download new videos**, **Video Quality**, **Download Type**, and **Default Subfolder**. Automatic downloads only pick up videos added to the playlist from now on; choose existing videos to download from the playlist's detail page.
    - The dialog shows which media servers the playlist will sync to. If you haven't connected any, the videos still download and a `.m3u` file is still written; you just won't get a native server playlist.
-   - Click **Subscribe**. Youtarr pulls in the video list and opens the playlist's detail page.
+   - Click **Subscribe**. Tributary pulls in the video list and opens the playlist's detail page.
    - A playlist you subscribed to before is restored with its saved settings, shown read-only in the dialog; change them from the playlist page afterwards. If you're already subscribed, the dialog offers **Go to playlist** instead.
 
 > Click the **?** icon on the Playlists tab for an in-app summary of how playlists work.
 
 ### Private playlists
 
-Public and unlisted playlists need no setup. A private playlist, including **Watch Later** (`https://www.youtube.com/playlist?list=WL`) and **Liked videos**, only works with [cookies](CONFIG.md#cookie-config) from the YouTube account that owns it. With cookies enabled, Youtarr sends them on every playlist refresh, the same way it does for channel listings.
+Public and unlisted playlists need no setup. A private playlist, including **Watch Later** (`https://www.youtube.com/playlist?list=WL`) and **Liked videos**, only works with [cookies](CONFIG.md#cookie-config) from the YouTube account that owns it. With cookies enabled, Tributary sends them on every playlist refresh, the same way it does for channel listings.
 
 YouTube answers "The playlist does not exist" for a private playlist when the request is signed out, and also once the cookies expire. If a private playlist that used to refresh starts failing with that message, run **Test cookies** in Settings and upload fresh cookies if the test fails.
 
-**Note:** Watch Later and Liked videos belong to one account, so they need that account's cookies. YouTube can restrict accounts it sees used with tools like yt-dlp, which is why Youtarr otherwise recommends a throwaway account for cookies. Using your main account is your call.
+**Note:** Watch Later and Liked videos belong to one account, so they need that account's cookies. YouTube can restrict accounts it sees used with tools like yt-dlp, which is why Tributary otherwise recommends a throwaway account for cookies. Using your main account is your call.
 
 Cookies from an account you keep using in a browser can stop working very quickly: YouTube rotates the session as the browser uses it, which leaves the exported copy stale. Export them from a private window that you close right after exporting, and expect to re-export from time to time. See [Test Cookies Says Not Signed In](TROUBLESHOOTING.md#test-cookies-says-not-signed-in).
 
@@ -225,11 +228,11 @@ Cookies from an account you keep using in a browser can stop working very quickl
 Playlists don't get their own folder. Each video is saved under the channel that uploaded it, so a playlist that pulls from five channels lands in five channel folders.
 
 - If you're already subscribed to that channel, the video uses that channel's subfolder and quality settings.
-- If you're not, the video uses the playlist's default subfolder (your global default unless you change it), and Youtarr creates a hidden channel record behind the scenes to keep future downloads organized.
+- If you're not, the video uses the playlist's default subfolder (your global default unless you change it), and Tributary creates a hidden channel record behind the scenes to keep future downloads organized.
 
 The same video never downloads twice just because it shows up in a playlist.
 
-Private and deleted videos can't be accessed, so Youtarr leaves them out of the list and never downloads them. The video count reflects only the videos Youtarr can see. Members-only videos download only when cookies from an account that is a member of the channel are set up; see [Members-Only Videos](CONFIG.md#members-only-videos).
+Private and deleted videos can't be accessed, so Tributary leaves them out of the list and never downloads them. The video count reflects only the videos Tributary can see. Members-only videos download only when cookies from an account that is a member of the channel are set up; see [Members-Only Videos](CONFIG.md#members-only-videos).
 
 ### The playlist detail page
 
@@ -242,7 +245,7 @@ Open a playlist to manage it:
 - **Choose existing videos**: select up to a chosen count by newest publication date, beginning of playlist, or end of playlist. Review the titles and adjust checkboxes before queuing. Videos the download filters skip are not preselected, but you can check them. Missing publication dates require a positional or manual choice. This works for existing playlists too and preserves automatic tracking. Selected older videos remain eligible for retry while auto-download is enabled and a starting point exists.
 - **Follow from now** (in Playlist settings): refreshes the playlist and skips its current undownloaded backlog, including saved batch requests, after confirmation. This preserves whether automatic downloads are running or paused. Files and already queued downloads are kept.
 - **Playlist settings**: set a subfolder, resolution, download type, and default rating for this playlist. A video's own channel settings take precedence; these apply when the channel has no override. The download type also decides whether the playlist syncs to media servers as a video or music playlist (see [Switching a playlist's download type](MEDIA_SERVER_PLAYLISTS.md#switching-a-playlists-download-type)).
-- **Download filters** (in Playlist settings): a minimum and maximum duration and a title filter that decide which videos Youtarr picks by itself. See [Playlist download filters](#playlist-download-filters).
+- **Download filters** (in Playlist settings): a minimum and maximum duration and a title filter that decide which videos Tributary picks by itself. See [Playlist download filters](#playlist-download-filters).
 - **Sync chips**: one per media server. Click to enable or disable sync for that server, or click an unconfigured server to jump to its settings.
 - **Public on media servers**: makes the playlist visible to other users on Jellyfin and Emby. Plex playlists are always created under one account and shared manually, so this setting doesn't affect Plex.
 - **Sync now** and **Rebuild .m3u file**: push the current state to your servers or regenerate the `.m3u` on demand. Sync runs in the background and can take a minute or two while your media server's library scan finishes.
@@ -251,13 +254,13 @@ In the video list you can sort by playlist order, reverse order, discovery time,
 
 An ignored video is skipped by auto-downloads and by **Download all**; you can still download it by selecting it yourself. It is also left out of the playlist's `.m3u` file and synced server playlists, even if you download it later. Ignoring a video that is already downloaded removes it from both and leaves the file on disk, so **Ignore** asks for confirmation when the selection includes videos that are listed there (downloaded ones, and ones whose file has gone missing). The `.m3u` file and server playlists update by themselves about half a minute after your last ignore or unignore, or as soon as you leave the playlist page, so a run of changes costs one sync.
 
-Discovery means when Youtarr first saw a video in this playlist; it is not the date the owner added it on YouTube. Downloading never changes discovery order. Videos discovered in the same refresh share a timestamp and use playlist order as a tie-break. Publication dates stay visible in every sort, including in the existing-video review list. Sorting by discovery or download time shows that date below Published in both the desktop table and cards on narrower screens. The Downloaded line is omitted for videos without a local file. Tap or click a discovery or download date to expand its full timestamp. Missing dates display as Unknown and sort last. Sorting the page or changing media-server playback order never changes automatic download eligibility.
+Discovery means when Tributary first saw a video in this playlist; it is not the date the owner added it on YouTube. Downloading never changes discovery order. Videos discovered in the same refresh share a timestamp and use playlist order as a tie-break. Publication dates stay visible in every sort, including in the existing-video review list. Sorting by discovery or download time shows that date below Published in both the desktop table and cards on narrower screens. The Downloaded line is omitted for videos without a local file. Tap or click a discovery or download date to expand its full timestamp. Missing dates display as Unknown and sort last. Sorting the page or changing media-server playback order never changes automatic download eligibility.
 
 **Upgrade note:** Playlists with an existing tracking cutoff keep it. Older playlists with auto-download enabled but no saved cutoff start following future discoveries on their first successful scheduled refresh; they no longer seed an automatic batch from the old playlist contents. Use **Choose existing videos** to request that backlog or correct an unwanted initial batch. Only an explicit starting-point reset discards outstanding saved batch requests; first-time initialization preserves them. Successful downloads clear their own requests.
 
-Automatic following supports playlists with **up to 5,000 entries**, including unavailable entries YouTube reports. Larger playlists cannot establish a starting point with the current fetch limit; retrying will not remove that limit. New setups never infer recency from playlist position. Youtarr checks a separate playlist metadata total against the fetched entries before saving a starting point. If the total is missing, conflicting, or the listing is incomplete, the starting point stays unchanged and setup can be retried later. Unverified listings also cannot remove previously tracked entries. A refresh already in progress must finish before another setup attempt.
+Automatic following supports playlists with **up to 5,000 entries**, including unavailable entries YouTube reports. Larger playlists cannot establish a starting point with the current fetch limit; retrying will not remove that limit. New setups never infer recency from playlist position. Tributary checks a separate playlist metadata total against the fetched entries before saving a starting point. If the total is missing, conflicting, or the listing is incomplete, the starting point stays unchanged and setup can be retried later. Unverified listings also cannot remove previously tracked entries. A refresh already in progress must finish before another setup attempt.
 
-If an older auto-enabled playlist cannot establish its first starting point, Youtarr still tries to refresh its visible list. An incomplete snapshot leaves automatic downloads waiting with a header notice and retries on scheduled runs. A playlist over the limit has auto-download turned off with a persistent explanation. Neither fallback stamps a starting point or clears saved requests. A successful setup clears the notice.
+If an older auto-enabled playlist cannot establish its first starting point, Tributary still tries to refresh its visible list. An incomplete snapshot leaves automatic downloads waiting with a header notice and retries on scheduled runs. A playlist over the limit has auto-download turned off with a persistent explanation. Neither fallback stamps a starting point or clears saved requests. A successful setup clears the notice.
 
 Subscribing or restoring can succeed even when following setup cannot finish. The subscription is kept and the page shows a warning; size/completeness failures turn auto-download off so you can retry setup deliberately. If another refresh is already running, the saved auto-download setting is kept.
 
@@ -267,7 +270,7 @@ For example, with a limit of **3**, a scheduled playlist run can queue up to **3
 
 ### Playlist download filters
 
-Playlist settings has a **Download Filters** section with a minimum duration, a maximum duration, and a title filter. They apply whenever Youtarr picks the videos: automatic downloads, **Download all**, and the suggested selection in **Choose existing videos**.
+Playlist settings has a **Download Filters** section with a minimum duration, a maximum duration, and a title filter. They apply whenever Tributary picks the videos: automatic downloads, **Download all**, and the suggested selection in **Choose existing videos**.
 
 Filters never hide anything. A video that does not pass stays in the playlist's video list with a **Filtered** status, and it downloads normally when you select it yourself. A video already on disk stays in the `.m3u` file and in synced media server playlists whether or not it passes.
 
@@ -279,7 +282,7 @@ A playlist's filters are separate from channel filters: a channel's filters do n
 
 Changing a filter takes effect on the next run and never deletes or re-downloads anything. Loosening or removing a filter makes videos discovered since the starting point eligible again, so they download over the next automatic runs; the preview tells you how many. To skip them instead, save the filters and then use **Follow from now**.
 
-If a saved title filter cannot be evaluated, the playlist page shows a warning and Youtarr holds automatic downloads and **Download all** for that playlist until the filter is fixed. Videos you select yourself still download.
+If a saved title filter cannot be evaluated, the playlist page shows a warning and Tributary holds automatic downloads and **Download all** for that playlist until the filter is fixed. Videos you select yourself still download.
 
 **Upgrade note:** before this version a playlist's title filter could only be set through the API, where it was a JavaScript regular expression matched without regard to case, and it removed non-matching videos from the list. Existing patterns get `(?i)` added so they keep ignoring case. A pattern that used JavaScript-only syntax, such as a named group written `(?<name>...)`, is not valid in Python: the playlist page shows the warning described above until you rewrite it (`(?P<name>...)` in that case). Python also reads `\d`, `\w` and `\b` as covering every script, where JavaScript covered only unaccented Latin letters and the digits 0-9, so a pattern using them can match a title it used to skip, such as one with full-width digits or accented letters; **Preview filters** shows what an existing pattern matches now. On the next refresh the videos they used to hide appear in the list as **Filtered**.
 
@@ -287,7 +290,7 @@ The header shows how many eligible selected videos are still undownloaded, inclu
 
 ### Playlist files (.m3u)
 
-For every playlist you subscribe to, Youtarr writes a `.m3u` file into a `__playlists__` folder next to your videos. It uses relative paths, so it keeps working if you move your library, and it's written whether or not you've connected a media server. The file lists every item you've actually downloaded, in playlist order: one entry each, using the file that matches the playlist's Download Type (the MP3 for MP3 Only playlists, the video file otherwise) and falling back to the other format so nothing is dropped. Any player that reads `.m3u` (VLC, mpv, Kodi, and most media servers) can open it.
+For every playlist you subscribe to, Tributary writes a `.m3u` file into a `__playlists__` folder next to your videos. It uses relative paths, so it keeps working if you move your library, and it's written whether or not you've connected a media server. The file lists every item you've actually downloaded, in playlist order: one entry each, using the file that matches the playlist's Download Type (the MP3 for MP3 Only playlists, the video file otherwise) and falling back to the other format so nothing is dropped. Any player that reads `.m3u` (VLC, mpv, Kodi, and most media servers) can open it.
 
 A **Video + MP3** playlist gets two files instead, so a music player is not handed video files: `<playlist title>.m3u` lists the videos and `<playlist title> (MP3).m3u` lists the MP3s. Neither falls back to the other format, so an item downloaded as only one of the two appears in just that file. The `(MP3)` file is written once at least one MP3 exists, and it is removed when you change the playlist's Download Type to Video Only or MP3 Only. Both files are rewritten after each download or deletion, and on demand with **Rebuild .m3u file** on the playlist page.
 
@@ -295,13 +298,13 @@ A **Video + MP3** playlist gets two files instead, so a music player is not hand
 
 Connect a media server under Settings first, then turn on sync for the playlists you want. A video has to be in your media server's library before it can be added to the synced playlist, so a fresh download might take a scan cycle to show up.
 
-Playlists set to **MP3 Only** sync as music playlists; your server needs a music-type library that includes the Youtarr output directory. The playlist's Download Type setting decides its media-server playlist type, so changing it later switches the synced playlist too. See [Audio-only playlists](MEDIA_SERVER_PLAYLISTS.md#audio-only-playlists) and [Switching a playlist's download type](MEDIA_SERVER_PLAYLISTS.md#switching-a-playlists-download-type).
+Playlists set to **MP3 Only** sync as music playlists; your server needs a music-type library that includes the Tributary output directory. The playlist's Download Type setting decides its media-server playlist type, so changing it later switches the synced playlist too. See [Audio-only playlists](MEDIA_SERVER_PLAYLISTS.md#audio-only-playlists) and [Switching a playlist's download type](MEDIA_SERVER_PLAYLISTS.md#switching-a-playlists-download-type).
 
-For per-server setup (API keys, user IDs, the Plex playlist visibility scope), the public/private model, and how Youtarr handles playlist changes, see [Media Server Playlists](MEDIA_SERVER_PLAYLISTS.md).
+For per-server setup (API keys, user IDs, the Plex playlist visibility scope), the public/private model, and how Tributary handles playlist changes, see [Media Server Playlists](MEDIA_SERVER_PLAYLISTS.md).
 
 ## Configure Automation
 
-Set up automatic downloads on a schedule so Youtarr checks for new videos periodically.
+Set up automatic downloads on a schedule so Tributary checks for new videos periodically.
 
 1. **Visit the Settings page**
    - Click "Settings" in the navigation menu
@@ -351,7 +354,7 @@ Open **Settings -> Scheduling** to change when automatic video cleanup, library 
 
 For example, if your server is off overnight, change **Automatic video cleanup** from 02:00 to 18:00 and save. This updates future runs; saving does not immediately delete videos. Configure removal rules and preview deletions on **Settings -> Auto Removal** as before.
 
-The page shows the server timezone. Times and interval presets follow that clock, regardless of your browser's timezone. Configure the server timezone through `TZ` and restart the deployment if it needs changing. Youtarr must be running at the scheduled time; missed runs are not replayed. Startup library repair and filesystem rescanning still run independently of their schedules.
+The page shows the server timezone. Times and interval presets follow that clock, regardless of your browser's timezone. Configure the server timezone through `TZ` and restart the deployment if it needs changing. Tributary must be running at the scheduled time; missed runs are not replayed. Startup library repair and filesystem rescanning still run independently of their schedules.
 
 Each task is a row you can expand. The collapsed row shows the task's status, its schedule in words, when it runs next, when it last ran and whether that failed, and how long that run took, so you can check every task at a glance. If the latest run was skipped, the row shows how long the run before it took instead; a run cut short by a server restart shows **Interrupted ... by a server restart**, since there is no end time to measure. For automatic downloads the run covers the whole update, from checking for new videos until the last download (retries included) finishes, and its result counts the videos downloaded, failed, and skipped; any failed video marks the run **Partly failed**. If a storage limit pauses downloads partway, the run ends there and says how many queued jobs will run when downloads resume. A summary line at the top counts running tasks and failures and names the next run. A pulsing dot and a **Running** label mark a task that is running now; **Off** marks one whose feature is switched off, and **Unsaved** a schedule you changed but have not saved yet. Expand a row for its description, the full result of its last run (for example "completed: Deleted 12 videos and freed 8.10 GB" or "failed: Permission denied"), a link to where its feature is turned on, and the schedule editor. **Edit schedule** links from other settings pages open the matching row. If a run is still going when its next time comes around, that occurrence is skipped and recorded as such. Times on this page are in the server timezone, and the page keeps itself up to date while it is open.
 
@@ -394,7 +397,7 @@ Get notified when new videos finish downloading. Notifications are delivered thr
    - Discord example: in Discord, go to Server Settings -> Integrations -> Webhooks, click "New Webhook", choose the channel, and copy the webhook URL. You can paste the `https://discord.com/api/webhooks/...` URL as-is or use the `discord://webhook_id/webhook_token` form.
    - Other services: see the [Apprise URL formats](https://github.com/caronc/apprise/wiki) for your service.
 
-2. **Open Youtarr Settings -> Notifications** and turn on **Enable Notifications**
+2. **Open Tributary Settings -> Notifications** and turn on **Enable Notifications**
 
 3. **Add the service**
    - Optionally enter a **Name** (for example "Discord - Gaming Server")
@@ -408,13 +411,13 @@ Get notified when new videos finish downloading. Notifications are delivered thr
    - Click the test button (paper-plane icon, "Send test notification") next to the service
    - Check the service for the test message
 
-**Note**: Download notifications are sent when a run downloads at least one new video, or when a run fails with a diagnosed cause or stops early. They are batched: a scheduled download run sends one summary covering all of its channels and playlists, not one message per video. Youtarr also sends notifications when automatic cleanup deletes videos, when downloads pause or resume because of a storage limit or because the downloads folder looks unavailable, and once when your YouTube cookies stop working (see [Cookie Check and Notification](CONFIG.md#cookie-check-and-notification)).
+**Note**: Download notifications are sent when a run downloads at least one new video, or when a run fails with a diagnosed cause or stops early. They are batched: a scheduled download run sends one summary covering all of its channels and playlists, not one message per video. Tributary also sends notifications when automatic cleanup deletes videos, when downloads pause or resume because of a storage limit or because the downloads folder looks unavailable, and once when your YouTube cookies stop working (see [Cookie Check and Notification](CONFIG.md#cookie-check-and-notification)).
 
 ## RSS Feeds
 
-Youtarr can publish a private RSS feed of the videos it has downloaded, so you can see what's new in your RSS reader instead of getting a notification for each download run. The feed is off by default, and it doesn't change your notifications.
+Tributary can publish a private RSS feed of the videos it has downloaded, so you can see what's new in your RSS reader instead of getting a notification for each download run. The feed is off by default, and it doesn't change your notifications.
 
-1. **Open Youtarr Settings -> RSS Feeds** and turn on **Enable the download feed**
+1. **Open Tributary Settings -> RSS Feeds** and turn on **Enable the download feed**
 
 2. **Save configuration**
 
@@ -425,15 +428,15 @@ Each downloaded video is one item in the feed, newest first, with its thumbnail,
 You can also choose:
 
 - **Videos in the feed**: how many of the newest downloads the feed lists (50 by default)
-- **Clicking an item opens**: YouTube, this Youtarr, or a custom link such as your media server. A custom link uses `{youtubeId}` for the video ID.
+- **Clicking an item opens**: YouTube, this Tributary, or a custom link such as your media server. A custom link uses `{youtubeId}` for the video ID.
 - **Include**: videos, Shorts and livestreams
 
 **Keep the URL private.** RSS readers can't log in, so the URL contains a long random secret, and anyone with the URL can see your video titles, descriptions and thumbnails (but not the video files). An online reader also stores what it fetches, and a reverse proxy can record the URL in its logs. If the URL gets out, click **Create new URL**: the old URL stops working right away, and you'll need to add the new one to your reader.
 
 **Things to know:**
 
-- Online readers like Feedly need to reach your Youtarr over the internet. A reader on your home network doesn't.
-- If you use a login proxy like Authelia or Cloudflare Access, add an exception for the `/feeds/` path, because a reader can't get past the login page. See [the API key instructions](API_INTEGRATION.md#cors-error--blocked-by-external-auth-cloudflare-zero-trust-authelia-etc) for how to add one, using `/feeds/` as the path. Youtarr checks the secret in the URL even with `AUTH_ENABLED=false`, so this exception is safe in both setups.
+- Online readers like Feedly need to reach your Tributary over the internet. A reader on your home network doesn't.
+- If you use a login proxy like Authelia or Cloudflare Access, add an exception for the `/feeds/` path, because a reader can't get past the login page. See [the API key instructions](API_INTEGRATION.md#cors-error--blocked-by-external-auth-cloudflare-zero-trust-authelia-etc) for how to add one, using `/feeds/` as the path. Tributary checks the secret in the URL even with `AUTH_ENABLED=false`, so this exception is safe in both setups.
 - Re-downloading a video won't show it as new in most readers, because it's still the same feed item.
 - Big "Download all" jobs show up in the feed too. The feed still only lists the newest videos, up to your limit.
 - The feed doesn't contain the video files, so readers won't download them.
@@ -442,14 +445,14 @@ You can also choose:
 
 Videos can become "missing" if they're manually deleted from disk. This feature helps you recover them by fetching the file from YouTube again. The same flow also works for videos still on disk (the new download replaces the existing file, which is handy for upgrading quality); videos that have been removed from YouTube are skipped automatically.
 
-> **Note**: If the file still exists somewhere (you moved it, renamed its folder, or converted it to a different format), use [Rescan Files on Disk](#rescan-files-on-disk) instead. Rescan reconciles Youtarr's database with what's already on disk without re-downloading.
+> **Note**: If the file still exists somewhere (you moved it, renamed its folder, or converted it to a different format), use [Rescan Files on Disk](#rescan-files-on-disk) instead. Rescan reconciles Tributary's database with what's already on disk without re-downloading.
 
-Youtarr tells two kinds of gone-from-disk videos apart. **Deleted** (grey) means Youtarr removed the file itself, through a delete in the app or automatic cleanup, or you marked it as deleted; the Videos page hides these by default behind the **Deleted** filter chip, and remembers it when you turn them back on. **Missing** (red) means Youtarr expected a file and could not find it; these stay visible so you can check on them. Hover over or tap either chip, or open the video, for the reason in plain words. When a missing video really is gone, select it and choose **Mark as deleted** (or use the same button in the video's window, from any page), or mark them all from **Settings -> Maintenance & Rescan**, where **Empty trash...** can also forget deleted and missing videos entirely (see [Troubleshooting](TROUBLESHOOTING.md#deleted-vs-missing-videos-and-emptying-the-trash) for what that removes and how it treats the download archive). Both kinds can be re-downloaded with the steps below.
+Tributary tells two kinds of gone-from-disk videos apart. **Deleted** (grey) means Tributary removed the file itself, through a delete in the app or automatic cleanup, or you marked it as deleted; the Videos page hides these by default behind the **Deleted** filter chip, and remembers it when you turn them back on. **Missing** (red) means Tributary expected a file and could not find it; these stay visible so you can check on them. Hover over or tap either chip, or open the video, for the reason in plain words. When a missing video really is gone, select it and choose **Mark as deleted** (or use the same button in the video's window, from any page), or mark them all from **Settings -> Maintenance & Rescan**, where **Empty trash...** can also forget deleted and missing videos entirely (see [Troubleshooting](TROUBLESHOOTING.md#deleted-vs-missing-videos-and-emptying-the-trash) for what that removes and how it treats the download archive). Both kinds can be re-downloaded with the steps below.
 
 1. **Identify missing videos**
    - Go to "Downloaded Videos" or a specific channel's video page
    - Look for videos marked with a cloud-off icon (missing from disk) or a trash icon (deleted); on the Videos page, turn the **Deleted** filter chip off to see deleted videos
-   - The video metadata is still in Youtarr's database, but the file is gone
+   - The video metadata is still in Tributary's database, but the file is gone
 
 2. **Select videos to re-download**
    - Check the boxes next to the videos you want to fetch
@@ -464,9 +467,26 @@ Youtarr tells two kinds of gone-from-disk videos apart. **Deleted** (grey) means
    - Confirm with **Start Download**; the job will run through the normal downloads queue
    - Original metadata (watch status, etc.) is preserved
 
+## Converting Downloaded Videos
+
+A video you already downloaded can be made smaller afterwards, to save disk space: a lower resolution (say 1080p down to 720p), or audio only. The converted file replaces the original.
+
+1. On the Videos page, select one or more videos and choose **Convert** in the selection bar. For a single video, the same **Convert** button is in the video's window, from any page.
+2. Pick a size. The dialog offers every size below the video's own, with the one from **Settings -> Core -> Default size when converting a video** (720p unless you change it) picked first. **Audio only (MP3)** keeps the sound as a 192 kbps MP3 and removes the video file.
+3. Click **Convert**. The dialog says beforehand which videos it will skip and why: already that size or smaller, no video file, deleted or missing, or busy downloading or converting.
+
+How a smaller size is made:
+
+- **Downloaded again first.** Tributary asks the site for the smaller version, as a normal job in the Download Manager. This gives the best picture and spares your server's processor.
+- **Converted on your server when that is not possible.** Kick clips, Odysee and BitChute offer one size only, and a video may have been taken down. Then Tributary re-encodes the file it has (on the graphics chip when hardware encoding is on and works, otherwise on the processor). Tick **Convert here instead of downloading again** to skip the download.
+- **One at a time.** Conversions on your server run one after another, and a long video can take as long as the video itself, or longer, on a NAS. Waiting and running videos show **Queued** and **Converting** on the Videos page, and a message says when each one is done, with its old and new size.
+- **Kept across restarts.** If Tributary restarts, conversions that were waiting or running start again (a running one from the beginning, its original untouched), and a video being downloaded again at the smaller size carries on with its download job.
+
+The original is replaced only once the new file is in place and plays. If a video's title changed since it was downloaded, the new copy may get a new name; the old file and its own extras (.nfo, thumbnail) are removed then. A video that already has an MP3 keeps it. If a conversion fails, the original stays as it was. A file converted on this server that would come out no smaller (some sites already compress their videos hard) is not used either: the original is kept, and the message says so.
+
 ## Rescan Files on Disk
 
-Use this when you've moved, renamed, or converted downloaded files outside Youtarr and want Youtarr's database to catch up with what's actually on disk. The rescan walks your downloads folder and updates Youtarr's view of which files exist and where; it does not re-download anything. It also probes files for their actual resolution, so on libraries downloaded before that was tracked, the quality chips on video listings fill in gradually as the scheduled rescan works through them.
+Use this when you've moved, renamed, or converted downloaded files outside Tributary and want Tributary's database to catch up with what's actually on disk. The rescan walks your downloads folder and updates Tributary's view of which files exist and where; it does not re-download anything. It also probes files for their actual resolution, so on libraries downloaded before that was tracked, the quality chips on video listings fill in gradually as the scheduled rescan works through them.
 
 Common cases:
 - You converted `.mp4` files to `.mkv` (or another supported container) using ffmpeg.
@@ -479,11 +499,11 @@ Common cases:
 
 You can also start a rescan with **Run now** on the Rescan files on disk card in **Settings -> Scheduling**.
 
-A scan also runs daily on a schedule and once at server startup, so changes you make outside Youtarr will eventually be picked up even if you don't trigger a manual rescan. The scan of the downloads folder and the check of every video always finish, however long a slow share takes. Only the resolution probing is limited (to 5 minutes a run); videos it did not get to are probed on the next run.
+A scan also runs daily on a schedule and once at server startup, so changes you make outside Tributary will eventually be picked up even if you don't trigger a manual rescan. The scan of the downloads folder and the check of every video always finish, however long a slow share takes. Only the resolution probing is limited (to 5 minutes a run); videos it did not get to are probed on the next run.
 
 If the downloads folder is missing or empty when the scan runs, as it is while a drive or network share is unmounted, the scan does not mark anything missing: it records a run that names the folder and asks whether the drive is mounted, and the Videos page shows the same warning. If only some of its `__subfolders` are empty or unreadable, just the videos stored in those subfolders are left alone; an empty subfolder no video is stored in (for example one a channel was moved out of) does not count. The scan also marks nothing missing in a folder where it finds fewer than half of the downloaded videos stored there (when at least 25 are gone): that usually means the volume mapping points at the wrong folder, not that you deleted most of your library. Videos whose channel folder is still there do not count toward this, so deleting videos in Plex, Jellyfin or Emby, or by hand, does not trigger it: the scan marks them missing as usual. Mount the share (or fix the volume mapping) and run it again. If you really removed the files yourself, **Rescan anyway...** on the Deleted and missing videos card runs the scan without these checks. It says how many videos it would mark missing and asks you to confirm first, and **Mark all missing as deleted** then asks you to confirm that you removed the files yourself before marking them.
 
-**Supported file extensions**: `.mp4`, `.webm`, `.mkv`, `.m4v`, `.avi` for video, plus `.mp3` for audio-only downloads. Youtarr only writes `.mp4` (or `.mp3` for audio-only), but the rescan recognizes any of these so transcoding outside Youtarr won't orphan your library. Files must keep the `[<youtube-id>]` segment in their filename (the 11-character ID in brackets that yt-dlp writes by default) for Youtarr to match them back to the database.
+**Supported file extensions**: `.mp4`, `.webm`, `.mkv`, `.m4v`, `.avi` for video, plus `.mp3` for audio-only downloads. Tributary only writes `.mp4` (or `.mp3` for audio-only), but the rescan recognizes any of these so transcoding outside Tributary won't orphan your library. Files must keep the `[<youtube-id>]` segment in their filename (the 11-character ID in brackets that yt-dlp writes by default) for Tributary to match them back to the database.
 
 **When to use this vs. Re-download Missing Videos**:
 - File is **gone** (deleted): use [Re-download Missing Videos](#re-download-missing-videos).
@@ -536,7 +556,7 @@ Explore all videos available from your subscribed channels, even if you haven't 
 
 ### Using the Channel Video Browser
 
-**Note:** *By default Youtarr only fetches the most recent 50 videos data per tab. To fetch ALL video data, click the `Refresh All` button.*
+**Note:** *By default Tributary only fetches the most recent 50 videos data per tab. To fetch ALL video data, click the `Refresh All` button.*
 
 1. **Navigate to a channel**
    - Go to the Channels & Playlists page
@@ -556,7 +576,7 @@ Explore all videos available from your subscribed channels, even if you haven't 
 
 4. **Live status indicators**
    - Videos currently streaming show a **LIVE** indicator
-   - Youtarr won't download live streams until they finish
+   - Tributary won't download live streams until they finish
 
 5. **Download from the browser**
    - Select specific videos you want to download
@@ -589,7 +609,7 @@ Mark specific videos to exclude them from automatic channel downloads.
 
 ## Find Videos on YouTube
 
-Search YouTube from inside Youtarr and see which results you already have, which are missing, and which are new.
+Search YouTube from inside Tributary and see which results you already have, which are missing, and which are new.
 
 1. **Open Find Videos on YouTube**
    - In the sidebar, expand **Videos** and click **Find Videos on YouTube**
@@ -605,7 +625,7 @@ Search YouTube from inside Youtarr and see which results you already have, which
    - If a minimum duration is selected, shorter results are hidden in the browser and the page shows how many results were filtered out
    - A status chip appears only when there is something to know:
      - **Downloaded**: already in your library
-     - **Deleted**: previously downloaded and removed by Youtarr
+     - **Deleted**: previously downloaded and removed by Tributary
      - **Missing**: previously downloaded but gone from disk
      - **Queued** / **Downloading**: on its way
    - Channel names link to the channel page for channels you follow (marked **Subscribed**); other channel names offer to add the channel
@@ -628,11 +648,11 @@ Click any thumbnail on the Videos page or a channel page to open a video detail 
    - Description, tags, view count, likes, resolution, fps, file sizes, and related file paths
    - For downloaded videos, the modal shows the downloaded format's dimensions from the video metadata, with the quality tier alongside when it isn't obvious from the numbers (e.g. `608x1080 (1080p)` for a vertical video); video listings show a small tier chip based on the file's measured on-disk resolution
    - For downloaded videos, data is served from the cached `.info.json`
-   - For videos not yet downloaded, Youtarr fetches metadata on demand via yt-dlp (this can take a few seconds on the first open)
+   - For videos not yet downloaded, Tributary fetches metadata on demand via yt-dlp (this can take a few seconds on the first open)
    - Metadata fetched this way is cached in `jobs/info` for three weeks after it was fetched, then removed by the nightly file rescan; a downloaded video's metadata stays until you empty the trash
 
 3. **In-browser playback**
-   - Downloaded videos stream directly from Youtarr through the built-in player; no media server required
+   - Downloaded videos stream directly from Tributary through the built-in player; no media server required
    - Playback is authenticated via your existing session
 
 4. **Actions from the modal**
@@ -641,15 +661,15 @@ Click any thumbnail on the Videos page or a channel page to open a video detail 
 
 ## Track Watch Status from Media Servers
 
-If you've connected Plex, Jellyfin, or Emby, Youtarr can pull watch status from them: which videos have been played, how far through, and when. The sync is one-way; Youtarr only reads from your servers and never writes anything back.
+If you've connected Plex, Jellyfin, or Emby, Tributary can pull watch status from them: which videos have been played, how far through, and when. The sync is one-way; Tributary only reads from your servers and never writes anything back.
 
 ### How it works
 
-- On a schedule (every 4 hours by default) Youtarr asks each connected server who has watched what and stores the results.
+- On a schedule (every 4 hours by default) Tributary asks each connected server who has watched what and stores the results.
 - Only videos a server actually reports on get recorded. A video with no watch data means "never synced" or "unknown", not "unwatched".
-- By default Youtarr syncs every user account on the server, not just yours. Jellyfin and Emby report full detail (played, percent watched, last watched) for every user. Plex reports full detail for the server owner; other Plex accounts come from the server's play history, which only records completed plays, so those users show as watched or not with no in-progress positions.
-- Videos Youtarr marks as missing still sync. If a file was moved somewhere Youtarr can't see but a media server still has it, its watch status keeps updating; files are recognized by the `[video-id]` at the end of the filename, so this works even if the file was renamed.
-- Watching a video in Youtarr's built-in player doesn't mark it watched. Watch status only comes from your media servers.
+- By default Tributary syncs every user account on the server, not just yours. Jellyfin and Emby report full detail (played, percent watched, last watched) for every user. Plex reports full detail for the server owner; other Plex accounts come from the server's play history, which only records completed plays, so those users show as watched or not with no in-progress positions.
+- Videos Tributary marks as missing still sync. If a file was moved somewhere Tributary can't see but a media server still has it, its watch status keeps updating; files are recognized by the `[video-id]` at the end of the filename, so this works even if the file was renamed.
+- Watching a video in Tributary's built-in player doesn't mark it watched. Watch status only comes from your media servers.
 
 ### Settings
 
@@ -667,31 +687,31 @@ Open **Settings -> Watch Status** to:
 - On the Videos page and channel pages, the **Watched** filter chip cycles through three states: off, show only watched, or hide watched.
 - On a playlist page, use the **Watched** dropdown (All / Watched / Not watched) next to the **Show** control.
 
-When you filter for unwatched videos, the results include videos that have never been synced. Youtarr can't tell "not watched" apart from "no data yet", so it errs on the side of showing them.
+When you filter for unwatched videos, the results include videos that have never been synced. Tributary can't tell "not watched" apart from "no data yet", so it errs on the side of showing them.
 
 ### What determines if a video is "watched"
 
-Youtarr doesn't decide this; it shows whatever your media servers report. All three servers mark a video played once playback passes a percentage threshold (90% by default), and each one lets you change it:
+Tributary doesn't decide this; it shows whatever your media servers report. All three servers mark a video played once playback passes a percentage threshold (90% by default), and each one lets you change it:
 
 - **Plex**: Settings -> Library -> **Video Played Threshold**
 - **Emby**: Emby Server -> Library, edit the library, then **Max resume percentage** at the bottom of the dialog (this one is per-library)
 - **Jellyfin**: Server -> Playback -> Resume -> **Maximum resume percentage**
 
-On Emby and Jellyfin the same setting also controls resume: stop after the threshold and the title counts as fully played instead of resumable. If you finished a video and it isn't showing as watched in Youtarr, check this setting on the server you played it on, then run a sync.
+On Emby and Jellyfin the same setting also controls resume: stop after the threshold and the title counts as fully played instead of resumable. If you finished a video and it isn't showing as watched in Tributary, check this setting on the server you played it on, then run a sync.
 
 ## Common tasks
 
 - Set a per-download override: When downloading manually, use the download/settings dialog to pick a rating or clear it (NR) for that specific download.
 - Configure a channel default: Open a channel, click the settings (gear) and set `Default Rating` to apply to that channel's future downloads.
-- Upgrading from an older Youtarr version: If you upgraded and want ratings populated for existing videos, run the backfill script described below.
+- Upgrading from an older Tributary version: If you upgraded and want ratings populated for existing videos, run the backfill script described below.
 
 ### Backfilling ratings for existing videos
 
 The `backfill-ratings.js` script finds all videos with no `normalized_rating` and fetches ratings from YouTube via yt-dlp.
 
-> **Warning — this can take a very long time for large libraries.** Each video requires a yt-dlp metadata fetch (~5 seconds per video). For example: 1,000 videos ≈ 1.5 hours; 10,000 videos ≈ 14+ hours. Run `--dry-run` first to see how many videos need backfilling, then plan accordingly (e.g., run overnight, use `screen`/`tmux`).
+> **Warning: this can take a very long time for large libraries.** Each video requires a yt-dlp metadata fetch (~5 seconds per video). For example: 1,000 videos ≈ 1.5 hours; 10,000 videos ≈ 14+ hours. Run `--dry-run` first to see how many videos need backfilling, then plan accordingly (e.g., run overnight, use `screen`/`tmux`).
 
-The script must run inside the Docker container, but the Youtarr image does not include the `scripts/` folder. Copy the script in first, from your Youtarr checkout (without a git checkout, download [`scripts/backfill-ratings.js`](https://github.com/DialmasterOrg/Youtarr/blob/main/scripts/backfill-ratings.js) from GitHub and adjust the source path):
+The script must run inside the Docker container, but the Tributary image does not include the `scripts/` folder. Copy the script in first, from your Tributary checkout (without a git checkout, download [`scripts/backfill-ratings.js`](https://github.com/DialmasterOrg/Youtarr/blob/main/scripts/backfill-ratings.js) from GitHub and adjust the source path):
 
 ```bash
 # 1. Copy the script into the running container
@@ -707,28 +727,28 @@ docker exec youtarr node scripts/backfill-ratings.js --dry-run
 docker exec -it youtarr node scripts/backfill-ratings.js
 ```
 
-The copied script lives only in the current container. Recreating the container (for example when updating Youtarr) removes it, so copy it in again if you need to re-run it.
+The copied script lives only in the current container. Recreating the container (for example when updating Tributary) removes it, so copy it in again if you need to re-run it.
 
-**`--dry-run` flag** — Previews changes without modifying the database and shows how many videos need backfilling. Always run this first.
+**`--dry-run` flag**: Previews changes without modifying the database and shows how many videos need backfilling. Always run this first.
 
-**Log file** — A timestamped log is written to `scripts/backfill-ratings-<timestamp>.log` inside the container.
+**Log file**: A timestamped log is written to `scripts/backfill-ratings-<timestamp>.log` inside the container.
 
 **Behavior notes:**
 - Processes in batches of 10 with 500 ms rate limiting between requests
 - Videos that fail metadata fetch are marked `backfill-failed`
 - Videos with no rating data available are marked `backfill-no-rating`
-- Safe to re-run — already-rated videos are skipped, so if interrupted you can just run it again
+- Safe to re-run: already-rated videos are skipped, so if interrupted you can just run it again
 
 ## Content Ratings
 
-Youtarr now supports content ratings for videos and channels. Ratings are normalized to common media-server values (for example `G`, `PG`, `PG-13`, `R`, `NC-17`, and `TV-*`) and surfaced in the UI as badges and in the video metadata. They can also be used to drive automated policies or filter downloads.
+Tributary now supports content ratings for videos and channels. Ratings are normalized to common media-server values (for example `G`, `PG`, `PG-13`, `R`, `NC-17`, and `TV-*`) and surfaced in the UI as badges and in the video metadata. They can also be used to drive automated policies or filter downloads.
 
 How ratings are determined (priority):
 
-1. Manual Override — a rating explicitly set when performing a manual download (or via the download dialog override). This takes highest priority.
-2. Channel Default — a `default_rating` can be configured on a channel and applies to unrated videos for that channel.
-3. Mapped Metadata — ratings parsed and normalized from yt-dlp/YouTube metadata (MPAA, TV-PG, YT age-restrictions, or `age_limit` heuristics).
-4. NR / Not Rated — no rating could be determined; treated as unrated/null.
+1. Manual Override: a rating explicitly set when performing a manual download (or via the download dialog override). This takes highest priority.
+2. Channel Default: a `default_rating` can be configured on a channel and applies to unrated videos for that channel.
+3. Mapped Metadata: ratings parsed and normalized from yt-dlp/YouTube metadata (MPAA, TV-PG, YT age-restrictions, or `age_limit` heuristics).
+4. NR / Not Rated: no rating could be determined; treated as unrated/null.
 
 ### Max Rating filter
 
@@ -737,7 +757,7 @@ The Videos and Channel pages have a **Max Rating** filter that hides videos rate
 Unrated videos are always shown, since most YouTube videos carry no rating. On a Channel page, a video that hasn't been downloaded is judged by the channel's default rating (the rating shown on its badge), so setting a channel default also controls how the filter treats that channel's undownloaded videos.
 
 ## External Access with API Keys
-Send videos to Youtarr from anywhere using API keys. This enables one-click downloads from browser bookmarklets, mobile shortcuts, and automation tools. A separate read-only key lets a dashboard such as Homarr or LobsterBoard show your library and download status; see [Dashboards](API_INTEGRATION.md#dashboards).
+Send videos to Tributary from anywhere using API keys. This enables one-click downloads from browser bookmarklets, mobile shortcuts, and automation tools. A separate read-only key lets a dashboard such as Homarr or LobsterBoard show your library and download status; see [Dashboards](API_INTEGRATION.md#dashboards).
 
 > **Note**: API keys currently support **single video downloads only**. Playlists and channels require the web UI.
 
@@ -761,7 +781,7 @@ Send videos to Youtarr from anywhere using API keys. This enables one-click down
 When the server runs with `EXTERNAL_API_ENABLED=true` (see [External API](EXTERNAL_API.md)), the same settings page gains an **External access keys** section below the bookmarklet keys. These keys use `/external-api/v1` for approved catalog access and approval-backed video, channel, and deletion requests. Bookmarklet keys cannot use `/external-api/v1`, and external keys cannot use the bookmarklet endpoint. With the variable unset, the Requests page is hidden and the section appears only while an external key is still active, so you can revoke it (it still counts toward the 20-key limit); you cannot create, edit or regenerate external keys until the API is turned back on.
 
 1. Click **Create external key**, name it, choose its permissions and content policy, and select the channels it may see.
-2. To change grants later, use the edit action on the key's card. Youtarr asks for confirmation before saving a change that widens what the key can see or request.
+2. To change grants later, use the edit action on the key's card. Tributary asks for confirmation before saving a change that widens what the key can see or request.
 
 Open **Requests** in the main navigation to review what external clients submitted. The page filters by status, requester, and type, and every approval or rejection is confirmed first. The **Show Requests in navigation** switch on the API keys page hides the link without turning the API off; the page stays reachable at `/requests`.
 
@@ -781,14 +801,14 @@ Open **Requests** in the main navigation to review what external clients submitt
   requester by default. Video deletion approval removes only the downloaded
   asset; it never removes the channel subscription.
 
-The Requests page uses your Youtarr login (or no login when `AUTH_ENABLED=false`). External API keys cannot reach the review queue or its actions.
+The Requests page uses your Tributary login (or no login when `AUTH_ENABLED=false`). External API keys cannot reach the review queue or its actions.
 
 ### Install a Browser Bookmarklet
 
 After creating an API key, you can set up a bookmarklet to send videos with one click:
 
 1. **Get the bookmarklet**
-   - In the key creation dialog, drag the "📥 Send to Youtarr" button to your bookmarks bar
+   - In the key creation dialog, drag the "📥 Send to Tributary" button to your bookmarks bar
    - Or copy the bookmarklet code and create a bookmark manually
    - The button is only shown in that dialog. If you close it before saving the button, create another key to get a new one
 
@@ -802,12 +822,12 @@ After creating an API key, you can set up a bookmarklet to send videos with one 
 **Apple Shortcuts (iOS/macOS)**:
 1. Create a new Shortcut
 2. Add "Get URLs from Input" for Share Sheet integration
-3. Add "Get Contents of URL" with your Youtarr server URL and API key
+3. Add "Get Contents of URL" with your Tributary server URL and API key
 4. Enable "Show in Share Sheet" for YouTube
 
 **Android (Tasker/Automate)**:
 1. Create an HTTP Request action
-2. Configure POST to your Youtarr download endpoint
+2. Configure POST to your Tributary download endpoint
 3. Include your API key in the headers
 
 For detailed setup instructions and code examples, see the [API Integration Guide](API_INTEGRATION.md).
@@ -821,7 +841,7 @@ For detailed setup instructions and code examples, see the [API Integration Guid
 
 ## Next Steps
 
-Now that you know how to use Youtarr's features, check out these guides for advanced topics:
+Now that you know how to use Tributary's features, check out these guides for advanced topics:
 
 - [Configuration Reference](CONFIG.md) - Detailed explanation of all settings
 - [API Integration Guide](API_INTEGRATION.md) - Bookmarklets, mobile shortcuts, dashboards, and automation

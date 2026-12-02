@@ -2,7 +2,7 @@
 
 ## Using Development Builds
 
-Want to try features before they hit a stable release? Youtarr publishes a bleeding-edge `dev-latest` image that tracks the `dev` branch. Every merge to `dev` rebuilds it, so it's the fastest way to test unreleased work. It hasn't been through the stabilization pass that `latest` gets, so expect rough edges and occasional breakage. It's best used for testing and feedback, not as a daily driver.
+Want to try features before they hit a stable release? Tributary publishes a bleeding-edge `dev-latest` image that tracks the `dev` branch. Every merge to `dev` rebuilds it, so it's the fastest way to test unreleased work. It hasn't been through the stabilization pass that `latest` gets, so expect rough edges and occasional breakage. It's best used for testing and feedback, not as a daily driver.
 
 The `dev-latest` tag always points at the most recent dev build. Each commit also gets an immutable `dev-rc.<sha>` tag if you want to pin to a specific build.
 
@@ -12,7 +12,7 @@ The `dev-latest` tag always points at the most recent dev build. Each commit als
 ./start.sh --dev --pull-latest
 ```
 
-This pulls `dialmaster/youtarr:dev-latest` and starts the stack. On later runs, drop `--pull-latest` if you want to stay on the image you already have locally.
+This pulls `ghcr.io/iamprivacy/tributary:edge` and starts the stack. On later runs, drop `--pull-latest` if you want to stay on the image you already have locally.
 
 ### Alternative: bypass `./start.sh`
 
@@ -22,8 +22,8 @@ To pull the dev image while managing compose file selection yourself, use docker
 
 ```bash
 ./stop.sh
-docker pull dialmaster/youtarr:dev-latest
-YOUTARR_IMAGE=dialmaster/youtarr:dev-latest docker compose up -d
+docker pull ghcr.io/iamprivacy/tributary:edge
+YOUTARR_IMAGE=ghcr.io/iamprivacy/tributary:edge docker compose up -d
 ```
 
 This uses only `docker-compose.yml` and leaves your MariaDB volume config alone.
@@ -99,7 +99,7 @@ Youtarr/
 
 ```bash
 git clone https://github.com/DialmasterOrg/Youtarr.git
-cd Youtarr
+cd Tributary
 ```
 
 ### 2. Build Development Environment
@@ -124,7 +124,7 @@ The script runs `npm run build` for the client and then invokes `docker build`, 
   - This is optional, if not created manually it will be created by the `./scripts/start-dev.sh`
     script
   - Edit `.env` to configure your YOUTUBE_OUTPUT_DIR
-    - This will be the directory that is mounted by Youtarr where downloaded videos will be placed
+    - This will be the directory that is mounted by Tributary where downloaded videos will be placed
     - It defaults to `./downloads`
   - Leave `AUTH_PRESET_USERNAME` and `AUTH_PRESET_PASSWORD` blank to configure your login via
     UI on first startup (credentials will be saved to `config/config.json`)
@@ -211,7 +211,7 @@ Optional flags:
 - `--no-auth` - Disable authentication (only use behind auth gateway or if not exposed outside your network)
 - `--debug`   - Set logging level to "debug" (defaults to `info`)
 
-**Step 2: Vite Dev Server (Hot Module Reload — optional)**
+**Step 2: Vite Dev Server (Hot Module Reload: optional)**
 
 For faster, iterative frontend development you can run the Vite dev server with HMR. This is optional; run it when you want instant frontend reloads while developing UI.
 
@@ -394,7 +394,7 @@ docker compose -f docker-compose.dev.yml logs -f
 ./stop.sh
 ```
 
-**Note:** Youtarr only supports the Docker-based workflow described here. Always build and test inside the dev containers rather than trying to run the backend or frontend directly on the host.
+**Note:** Tributary only supports the Docker-based workflow described here. Always build and test inside the dev containers rather than trying to run the backend or frontend directly on the host.
 
 ### Working with Containers
 
@@ -443,8 +443,6 @@ npm run lint:backend
 # TypeScript type checking
 npm run lint:ts
 
-# Check that every path in .claude/rules still matches a file (also part of npm run lint)
-npm run lint:rules
 ```
 
 ### Pre-commit Hooks
@@ -562,7 +560,7 @@ environment:
   - NODE_OPTIONS=--inspect=0.0.0.0:9229
 ```
 
-> **Security warning**: the Node.js inspector lets anyone who can connect to it run arbitrary code in the container, with no Youtarr authentication. Always publish it on `127.0.0.1` as shown, never as plain `"9229:9229"` (which listens on every host interface), and remove these lines when you finish debugging. The `0.0.0.0` inside `NODE_OPTIONS` is only the container-side address that Docker's port forwarding needs. See the [Node.js debugging security notes](https://nodejs.org/learn/getting-started/debugging#security-implications).
+> **Security warning**: the Node.js inspector lets anyone who can connect to it run arbitrary code in the container, with no Tributary authentication. Always publish it on `127.0.0.1` as shown, never as plain `"9229:9229"` (which listens on every host interface), and remove these lines when you finish debugging. The `0.0.0.0` inside `NODE_OPTIONS` is only the container-side address that Docker's port forwarding needs. See the [Node.js debugging security notes](https://nodejs.org/learn/getting-started/debugging#security-implications).
 
 Use `NODE_OPTIONS` rather than a `command:` override. The image's entrypoint ignores the compose `command` and always starts `node /app/server/server.js`, but every `node` process reads `NODE_OPTIONS`. The app code lives at `/app` in the container, which is why `remoteRoot` above is `/app`.
 
@@ -617,7 +615,7 @@ Relative links start from the document's own folder. For example, a guide in `do
 
 ### API Documentation (Swagger)
 
-Youtarr provides interactive API documentation via Swagger UI:
+Tributary provides interactive API documentation via Swagger UI:
 
 - **Swagger UI**: http://localhost:3087/swagger
 - **OpenAPI JSON**: http://localhost:3087/swagger.json
@@ -719,7 +717,7 @@ The client also synthesizes a local `connectionRestored` message after every rec
 
 ### Branching Strategy
 
-Youtarr uses a **dev → main** branching model:
+Tributary uses a **dev → main** branching model:
 
 | Branch | Purpose | Docker Tag |
 |--------|---------|------------|

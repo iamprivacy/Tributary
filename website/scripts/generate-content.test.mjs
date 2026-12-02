@@ -17,13 +17,13 @@ test('canonical corpus covers every eligible source exactly once', () => {
   assert.ok(sources.some((source) => source.endsWith('YOUTARR_DOWNLOADS_FOLDER_STRUCTURE.md')));
   assert.ok(sources.includes('docs/platforms/asustor.md'));
 });
-test('source discovery adds Markdown files and excludes CLAUDE.md', () => {
+test('source discovery adds Markdown files and excludes INSTRUCTIONS.md', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'youtarr-manifest-'));
   fs.mkdirSync(path.join(tmp, 'docs', 'nested'), {recursive: true});
   fs.writeFileSync(path.join(tmp, 'README.md'), '# README');
   fs.writeFileSync(path.join(tmp, 'docs', 'new-guide.md'), '# New guide');
   fs.writeFileSync(path.join(tmp, 'docs', 'nested', 'guide.md'), '# Nested guide');
-  fs.writeFileSync(path.join(tmp, 'docs', 'CLAUDE.md'), '# Internal instructions');
+  fs.writeFileSync(path.join(tmp, 'docs', 'INSTRUCTIONS.md'), '# Internal instructions');
   assert.deepEqual(discoverMarkdownSources(tmp), ['README.md', 'docs/nested/guide.md', 'docs/new-guide.md'].sort((a, b) => a.localeCompare(b)));
 });
 test('manifest sources are relative and safe', () => manifest.forEach((x) => { assert.ok(!x.source.startsWith('/')); assert.ok(!x.source.includes('..')); }));
