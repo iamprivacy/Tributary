@@ -10,17 +10,19 @@ interface NebulaProgressProps {
   /** The slim 6px bar instead of the 32px bar that carries text. */
   thin?: boolean;
   className?: string;
+  'aria-label'?: string;
   children?: React.ReactNode;
 }
 
 // The Download Manager's progress bar: drifting stars while busy, a nebula with
 // faint warp streaks while filling, and a gentle turn to green when done.
-const NebulaProgress: React.FC<NebulaProgressProps> = ({ variant, value = 0, thin = false, className = '', children }) => {
+const NebulaProgress: React.FC<NebulaProgressProps> = ({ variant, value = 0, thin = false, className = '', 'aria-label': ariaLabel, children }) => {
   const percent = variant === 'done' ? 100 : Math.max(0, Math.min(100, value));
   const measured = variant !== 'busy';
   return (
     <div
       role="progressbar"
+      aria-label={ariaLabel}
       aria-valuemin={measured ? 0 : undefined}
       aria-valuemax={measured ? 100 : undefined}
       aria-valuenow={measured ? Math.round(percent) : undefined}

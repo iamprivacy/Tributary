@@ -7,8 +7,8 @@ import {
   Button,
   Typography,
   Alert,
-  LinearProgress,
 } from '../ui';
+import NebulaProgress from '../DownloadManager/NebulaProgress';
 import {
   Download as DownloadIcon,
   Warning as WarningIcon,
@@ -161,7 +161,7 @@ function DownloadAllVideosDialog({
                   Loading metadata for all channel videos (up to 5,000). This can
                   take a while for large channels...
                 </Typography>
-                <LinearProgress />
+                <NebulaProgress variant="busy" thin />
               </>
             )}
 

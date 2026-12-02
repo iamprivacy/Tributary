@@ -1,5 +1,6 @@
 import React from 'react';
-import { LinearProgress, Typography } from '../../ui';
+import { Typography } from '../../ui';
+import NebulaProgress from '../../DownloadManager/NebulaProgress';
 import { FetchProgress } from '../hooks/useChannelFetchStatus';
 import { LOAD_MORE_MAX_VIDEOS } from './TabDownloadSummary';
 
@@ -36,10 +37,11 @@ const LoadMoreProgress: React.FC<LoadMoreProgressProps> = ({ progress, total, si
 
   return (
     <div className="mt-2">
-      <LinearProgress
+      <NebulaProgress
         aria-label="Load More progress"
-        variant={percent === null ? 'indeterminate' : 'determinate'}
+        variant={percent === null ? 'busy' : 'filling'}
         value={percent ?? undefined}
+        thin
       />
       {progress && (
         <Typography variant="caption" color="text.secondary" className="mt-1 block">
