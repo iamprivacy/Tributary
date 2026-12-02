@@ -469,7 +469,7 @@ See [YOUTARR_DOWNLOADS_FOLDER_STRUCTURE.md](../YOUTARR_DOWNLOADS_FOLDER_STRUCTUR
 #### Plex
 - If Plex runs on the same NAS, use your NAS's local IP address (e.g., `192.168.1.100`)
 - Point Plex library to the same path as `YOUTUBE_OUTPUT_DIR`
-- Configure as "Other Videos" library type with "Personal Media" agent
+- Configure as a "TV Shows" library with the "Plex TV Series" scanner and "Plex Personal Media" agent (see [Plex Library Setup](../media-servers/plex.md#library-setup))
 
 #### Jellyfin
 - Install via Container Manager or Package Center

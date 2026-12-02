@@ -5,7 +5,7 @@ Complete guide for integrating Tributary with Plex Media Server.
 ## Table of Contents
 - [Overview](#overview)
 - [Library Setup](#library-setup)
-- [Tributary Settings](#youtarr-settings)
+- [Tributary Settings](#tributary-settings)
 - [Native Playlist Sync](#native-playlist-sync)
 - [Watch Status Sync](#watch-status-sync)
 - [Multi-Library Organization](#multi-library-organization)
@@ -21,75 +21,59 @@ Tributary provides full Plex integration with:
 - Channel poster artwork
 - OAuth authentication for API token retrieval
 - Multi-library support through subfolders
-- Native playlist sync: subscribed YouTube playlists appear as Plex playlists (see [Native Playlist Sync](#native-playlist-sync))
+- Playlist sync: followed playlists appear in Plex as smart collections, newest first, by default (see [Native Playlist Sync](#native-playlist-sync))
 - Watch status sync: Tributary pulls who has watched what from Plex (see [Watch Status Sync](#watch-status-sync))
 
 ## Library Setup
 
-There are two ways to add Tributary content to Plex. The "Other Videos" library is the standard, recommended method: it has been in place since Tributary's inception, is extensively tested, and works out of the box. The "TV Shows" library is an alternative you can try if you want a more series-style presentation in Plex. It requires a specific file naming convention, so you need to set the file naming before you start downloading, or re-download existing videos after changing it.
+Tributary files every video as a TV episode by default: each channel is a show, each upload year a season, and each video an episode with a number that never changes. So the library to make in Plex is a **TV Shows** library. If you switch Tributary to Youtarr's own naming instead (Settings -> Core -> **File naming**), use an [Other Videos library](#other-videos-youtarrs-own-naming).
 
-### Other Videos
+### TV Shows (Tributary's default)
 
-#### Step 1: Create a New Library
+#### Step 1: Check Tributary's naming
 
-1. In Plex, go to Settings → Manage → Libraries
-2. Click "Add Library"
-3. Configure as follows:
-   - **Type**: Other Videos
-   - **Name**: YouTube (or your preference)
-   - **Language**: Your preferred language
+In Tributary, open **Settings -> Core** and find the **Naming** section:
 
-<img width="829" height="369" alt="Plex Library Type Selection" src="https://github.com/user-attachments/assets/0a0ee8d1-e049-4a19-9430-5977464e9dde" />
+- **File naming**: leave it on **Plex TV show (recommended)**, the default for new installs. Files are saved as `Channel/Season 2026/Channel - S2026E100541 - Title [id].mp4`.
+- **Channel name in embedded title**: turn it **off**. Plex shows the embedded MP4 title as the episode title, and in a TV Shows library the channel is already the show name, so the prefix would only repeat it.
 
-#### Step 2: Select Agent
+Both settings apply to new downloads only. Set them before you start downloading, or download existing videos again so they pick up the new names.
 
-Choose the appropriate agent:
-- **Agent**: Personal Media
-- **Scanner**: Plex Video Files Scanner
+#### Step 2: Create the library
 
-<img width="816" height="561" alt="Plex Agent Selection" src="https://github.com/user-attachments/assets/a7650ad5-68d5-495b-957d-e42515154dbf" />
+1. In Plex, go to **Settings -> Manage -> Libraries** and click **Add Library**.
+2. **Select type**: **TV Shows**. Name it as you like (for example Tributary) and pick your language.
+3. **Add folders**: add the folder Tributary downloads to (the one mapped to `/usr/src/app/data` in the compose file), or one of its subfolders.
 
-#### Step 3: Configure Agent Settings
+#### Step 3: Advanced settings
 
-1. After creating the library, go to its settings
-2. Navigate to the "Agent" tab
-3. Configure "Personal Media" agent:
-   - Enable "Local Media Assets"
-   - Move it to the top of the agent list
-   - Optional: Enable "Prefer local metadata"
+Still in the Add Library window, open **Advanced**:
 
-<img width="1288" height="220" alt="Plex Agent Settings" src="https://github.com/user-attachments/assets/6e796c9a-243f-4e98-8d87-1d1283e060cc" />
+- **Scanner**: **Plex TV Series**
+- **Agent**: **Plex Personal Media** (older Plex versions call it **Personal Media Shows**). Do not choose **Plex Series**: it tries to match each channel to a real TV show online and fails.
+- **Use local assets**: **on**, if your Plex version lists it, so Plex uses Tributary's posters, thumbnails and titles. Newer versions don't list it: the Personal Media agent reads them anyway.
+- **Episode sorting**: your choice. **Newest first** puts the latest uploads at the top of each show; **Oldest first** reads like a series.
+- **Use season titles**: leave it off. Seasons are upload years and have no titles.
+- Turn off **intro detection**, **credits detection** and **voice activity detection** if they are listed. They do not work for this content, and Plex would still spend time scanning for them.
+- **Cinema Trailers** and **Certification Country** don't matter for this library.
 
-#### Step 4: Add Folder
+Click **Add Library**.
 
-Point the library to your Tributary download directory:
-- Default: `/path/to/youtube`
-- Or specific subfolder: `/path/to/youtube/__kids`
+#### What it looks like
 
-### TV Shows
+- One show per channel, with the channel's poster.
+- One season per upload year, with episodes in upload order. Each episode number comes from the upload time, so it stays the same even if a video is deleted and downloaded again.
+- Clips and other extras are saved in the show's `Other` folder, so Plex lists them under the show's extras.
+- Followed playlists become smart collections, newest first (see [Native Playlist Sync](#native-playlist-sync)).
 
-#### Step 1: Set Naming Convention
-In Tributary, go to `Settings -> Core -> Naming`, find `Video filename template` and select the `Plex TV Series` preset.
+### Other Videos (Youtarr's own naming)
 
-This will **not** rename previously downloaded videos. It is best to set this before you start downloading; otherwise, re-download videos so they pick up the new naming.
+Use this only if you set **File naming** to **Youtarr's own** before downloading. The file names then follow the **Video filename template** in the same section, and Plex does not see shows and seasons.
 
-While you are there, turn off `Channel name in embedded title` in the same `Naming` section. Plex reads the embedded MP4 title as the episode title, and in a TV Shows library the channel is already the show name, so the prefix would only repeat it. This also only applies to new downloads.
-
-#### Step 2: Create a New Library
-1. In Plex, go to Settings → Manage → Libraries
-2. Click "Add Library"
-3. Configure as follows:
-   - **Type**: TV Shows
-   - **Name**: YouTube (or your preference)
-   - **Language**: Your preferred language
-
-#### Step 3: Advanced Settings
-
-Choose the appropriate agent:
-* **Agent**: Plex Personal Media
-* **Use local assets**: this **must** be enabled so Plex uses the local metadata
-
-It is also recommended to disable the settings that scan shows, like intro detection, credit detection, and voice activity detection. They do not work for this content, but Plex will still spend time scanning for them if left enabled.
+1. In Plex, go to **Settings -> Manage -> Libraries** and click **Add Library**.
+2. **Select type**: **Other Videos**. Name it and pick your language.
+3. **Add folders**: Tributary's download folder, or one of its subfolders.
+4. **Advanced**: **Scanner** **Plex Video Files**, **Agent** **Plex Personal Media**, **Use local assets** on. If the library's agent settings list **Local Media Assets**, enable it and move it to the top.
 
 ## Tributary Settings
 
@@ -113,7 +97,7 @@ Under Settings -> Plex:
 - **Plex IP**: Server IP or hostname
 - **Plex Port**: Usually 32400
 - **Use HTTPS**: Enable if using SSL
-- **Plex YouTube Library ID**: Select your library from dropdown
+- **Select Default Library**: pick the TV Shows library you made above
 
 ### Library Refresh
 

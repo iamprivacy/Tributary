@@ -922,8 +922,8 @@ If you aren't using a reverse proxy, check for browser extensions, VPN software,
 **Problem**: Downloaded videos don't appear in Plex library.
 
 **Checklist**:
-1. Verify Plex library is set to "Other Videos" type
-2. Ensure Plex agent is "Personal Media"
+1. Verify the Plex library type matches Tributary's naming: "TV Shows" with the "Plex TV Series" scanner for the default Plex TV show naming, or "Other Videos" for Youtarr's own naming (see [Plex Library Setup](media-servers/plex.md#library-setup))
+2. Ensure the Plex agent is "Plex Personal Media" with local assets on
 3. Check Plex has access to the download directory
 4. Manually scan the library in Plex
 5. Verify Plex server IP and port are correct
@@ -1096,7 +1096,7 @@ The cookies preview endpoint is rate-limited to 3 requests per minute because ea
 - Place Local Media Assets at the top of the agent priority list
 - Check container logs for "Successfully added additional metadata to video file"
 - Try "Refresh Metadata" on the library or individual items
-- Verify the library type is "Other Videos" with "Personal Media" agent
+- Verify the library type is "TV Shows" (or "Other Videos" with Youtarr's own naming) with the "Plex Personal Media" agent
 
 #### Kodi/Jellyfin/Emby
 **Solution**:
