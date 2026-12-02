@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Chip, MenuItem, Select, SelectChangeEvent, Switch } from '../../ui';
+import { Chip, MenuItem, Select, SelectChangeEvent, Switch, TextField } from '../../ui';
 import { Info } from '../../../lib/icons';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { cn } from '../../../lib/cn';
@@ -30,6 +30,11 @@ type BooleanConfigKey = { [K in keyof ConfigState]: ConfigState[K] extends boole
 const PHONE_QUERY = '(max-width: 767px)';
 const RESOLUTIONS = [['2160', '4K (2160p)'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']];
 const CODECS = [['default', 'Default (no preference)'], ['h264', 'H.264/AVC (best compatibility)'], ['h265', 'H.265/HEVC (balanced)']];
+// Tributary: the file naming modes; the description of the chosen mode shows under the label.
+const NAMING_MODES: Array<[string, string, string]> = [
+  ['plexShow', 'Plex TV show (recommended)', 'Each channel is a show, each upload year a season: Channel/Season 2026/Channel - S2026E100501 - Title [id].mp4. The episode number comes from the upload time and is kept when a video is downloaded again. New downloads only.'],
+  ['youtarr', "Youtarr's own", 'The filename template and folder options below.'],
+];
 const MEDIA_FILES: Array<{ key: 'writeVideoNfoFiles' | 'writeChannelPosters' | 'writeVideoFanart' | 'writeBackdropImages'; label: string; description: string }> = [
   { key: 'writeVideoNfoFiles', label: 'Video .nfo files', description: 'Metadata for Kodi, Jellyfin and Emby.' },
   { key: 'writeChannelPosters', label: 'Channel poster.jpg', description: 'Copies the channel thumbnail into each channel folder.' },
@@ -61,12 +66,12 @@ export const CoreSettingsSection: React.FC<CoreSettingsSectionProps> = ({
 
   return (
     <div className="flex flex-col">
-      <p className="text-sm text-muted-foreground">How Youtarr downloads videos, and the files it writes next to them.</p>
+      <p className="text-sm text-muted-foreground">How Tributary downloads videos, and the files it writes next to them.</p>
       <div className="mt-6 flex flex-col gap-8 lg:gap-12">
         <CoreFoldersSection token={token} config={config} deploymentEnvironment={deploymentEnvironment}
           onConfigChange={onConfigChange} />
 
-        <SettingsSection id="downloads" title="Downloads" description="What Youtarr downloads, and when.">
+        <SettingsSection id="downloads" title="Downloads" description="What Tributary downloads, and when.">
           <SettingRow controlId="channelAutoDownload" label="Automatic downloads"
             description="Check enabled channel tabs and auto-download playlists for new videos on a schedule."
             control={switchFor('channelAutoDownload')}>
@@ -85,7 +90,7 @@ export const CoreSettingsSection: React.FC<CoreSettingsSectionProps> = ({
               </Select>
             )} />
           <SettingRow controlId="preferredResolution" label="Preferred resolution" controlSize="select-compact"
-            description="Youtarr takes the closest resolution YouTube has."
+            description="Tributary takes the closest resolution YouTube has."
             control={(
               <Select id="preferredResolution" size="small" inputProps={describedBy('preferredResolution')}
                 value={config.preferredResolution}
@@ -99,8 +104,21 @@ export const CoreSettingsSection: React.FC<CoreSettingsSectionProps> = ({
               </SettingNote>
             )}
           </SettingRow>
+          {/* Tributary: Kick clips, Odysee and BitChute offer one format, so the resolution cannot cap them */}
+          <SettingRow controlId="shrinkLargeDownloads" label="Shrink downloads that come only in a larger size"
+            description="Re-encodes after download to the resolution above, using the processor (or hardware encoding when that is on). It takes time."
+            control={switchFor('shrinkLargeDownloads')} />
+          <SettingRow controlId="convertDefaultResolution" label="Default size when converting a video" controlSize="select" stackControlOnPhone
+            description="Picked first in the Convert dialog, which makes downloaded videos smaller."
+            control={(
+              <Select id="convertDefaultResolution" size="small" inputProps={describedBy('convertDefaultResolution')}
+                value={config.convertDefaultResolution}
+                onChange={(event: SelectChangeEvent<string>) => onConfigChange({ convertDefaultResolution: event.target.value })}>
+                {RESOLUTIONS.map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+              </Select>
+            )} />
           <SettingRow controlId="videoCodec" label="Preferred video codec" controlSize="select" stackControlOnPhone
-            description="Used when YouTube has it; otherwise Youtarr falls back."
+            description="Used when YouTube has it; otherwise Tributary falls back."
             tooltip="Default lets YouTube pick the best codec (typically VP9 or AV1 at 1440p and above)."
             control={(
               <Select id="videoCodec" size="small" inputProps={describedBy('videoCodec')}
@@ -125,9 +143,33 @@ export const CoreSettingsSection: React.FC<CoreSettingsSectionProps> = ({
               </div>
             )}
           </SettingRow>
+          {/* Tributary: live recording (Rumble, Twitch, Kick channels that record live) */}
+          <SettingRow controlId="liveCheckMinutes" label="Live check interval (minutes)" controlSize="select-compact"
+            description="How often followed channels are checked for a live stream. 1 to 60."
+            control={(
+              <TextField id="liveCheckMinutes" type="number" size="small" value={config.liveCheckMinutes}
+                inputProps={{ min: 1, max: 60, step: 1, ...describedBy('liveCheckMinutes') }}
+                onChange={(event) => onConfigChange({ liveCheckMinutes: Number(event.target.value) })} />
+            )} />
+          <SettingRow controlId="liveMaxRecordings" label="Recordings at the same time" controlSize="select-compact"
+            description="Live streams beyond this wait for a free slot. 1 to 10."
+            control={(
+              <TextField id="liveMaxRecordings" type="number" size="small" value={config.liveMaxRecordings}
+                inputProps={{ min: 1, max: 10, step: 1, ...describedBy('liveMaxRecordings') }}
+                onChange={(event) => onConfigChange({ liveMaxRecordings: Number(event.target.value) })} />
+            )} />
+          <SettingRow controlId="livePreview" label="Watch and clip streams while they record"
+            description="Keeps a seekable copy of each recording while it runs, removed when the episode is saved."
+            control={switchFor('livePreview')} />
+          <SettingRow controlId="hardwareEncoding" label="Hardware encoding for exact cuts"
+            description="Encodes exact cuts on an Intel graphics chip through VA-API when /dev/dri is passed to the container, falls back to the CPU. Experimental."
+            control={switchFor('hardwareEncoding')} />
           <SettingRow controlId="protectManualDownloads" label="Protect manual downloads"
             description={'Turn on "Protect this download from auto-removal" by default for videos you pick and download yourself. You can still change it for each download. Automatic downloads are not affected.'}
             control={switchFor('protectManualDownloads')} />
+          <SettingRow controlId="keepDownloadHistory" label="Keep download history after files are gone"
+            description="Videos you delete, or whose files go missing, stay marked as downloaded, so channel downloads and Download all skip them, as in Youtarr. Off: they download again. Videos removed by automatic cleanup always keep the mark."
+            control={switchFor('keepDownloadHistory')} />
         </SettingsSection>
 
         <SettingsSection id="media-server-files" title="Media server files"
@@ -140,12 +182,24 @@ export const CoreSettingsSection: React.FC<CoreSettingsSectionProps> = ({
             <span>
               For Jellyfin, Kodi and Emby: add your download library as Content Type <strong className="text-foreground">Movies</strong>,
               do not enable the Nfo saver (.nfo files are read automatically), and uncheck all metadata downloaders, since
-              Youtarr provides the metadata through .nfo files.
+              Tributary provides the metadata through .nfo files.
             </span>
           </div>
         </SettingsSection>
 
         <SettingsSection id="naming" title="Naming" description="How files are named and organized.">
+          {/* Tributary: file naming mode */}
+          <SettingRow controlId="fileNamingMode" label="File naming" controlSize="select" stackControlOnPhone
+            description={NAMING_MODES.find(([value]) => value === config.fileNamingMode)?.[2]}
+            control={(
+              <Select id="fileNamingMode" size="small" inputProps={describedBy('fileNamingMode')}
+                value={config.fileNamingMode}
+                onChange={(event: SelectChangeEvent<string>) => onConfigChange({ fileNamingMode: event.target.value })}>
+                {NAMING_MODES.map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+              </Select>
+            )} />
+          {/* Tributary: Youtarr's folder option only applies in its own naming mode */}
+          {config.fileNamingMode === 'youtarr' && (
           <SettingRow controlId="defaultSkipVideoFolder" label="Flat file structure by default"
             description="Save new downloads directly in the channel folder instead of a folder per video. Channels can override this."
             control={(
@@ -153,13 +207,16 @@ export const CoreSettingsSection: React.FC<CoreSettingsSectionProps> = ({
                 aria-describedby={settingDescriptionId('defaultSkipVideoFolder')}
                 onChange={(event) => { if (event.target.checked !== config.defaultSkipVideoFolder) setPendingFlat(event.target.checked); }} />
             )} />
+          )}
           <SettingRow controlId="prefixChannelNameInTitle" label="Channel name in embedded title"
             description={'Write the MP4 title as "Channel - Title"; Plex shows it as the video title. New downloads only.'}
             tooltip="Turn it off for a Plex TV Shows library, where the channel is already the show name."
             control={switchFor('prefixChannelNameInTitle')} />
+          {/* Tributary: the template only applies in Youtarr's own naming mode */}
+          {config.fileNamingMode === 'youtarr' && (
           <SettingRow controlId="videoFilenamePrefix" label="Video filename template"
             description={(
-              <>How yt-dlp names video files and per-video folders. Youtarr always adds <code className="font-mono">[VIDEO_ID].EXT</code> to file
+              <>How yt-dlp names video files and per-video folders. Tributary always adds <code className="font-mono">[VIDEO_ID].EXT</code> to file
                 names and <code className="font-mono">- VIDEO_ID</code> to folder names so it can find your videos again. New downloads only.</>
             )}
             controlSize="link"
@@ -173,9 +230,10 @@ export const CoreSettingsSection: React.FC<CoreSettingsSectionProps> = ({
               saveRequirement={filenameTemplateSaveRequirement} onPreviewSuccess={onFilenameTemplatePreviewSuccess}
               channelPrefixEnabled={config.prefixChannelNameInTitle} />
           </SettingRow>
+          )}
         </SettingsSection>
 
-        <SettingsSection id="interface" title="Interface" description="Applies to everyone who uses this Youtarr.">
+        <SettingsSection id="interface" title="Interface" description="Applies to everyone who uses this Tributary.">
           <SettingRow controlId="channelVideosHotLoad" label="Infinite scrolling (hot loading)"
             description="Channel lists, channel videos and download history load more as you scroll. Off: page-by-page controls."
             control={switchFor('channelVideosHotLoad')} />

@@ -41,10 +41,23 @@ export const CONFIG_FIELDS = {
   defaultSubfolder: { default: '', trackChanges: true },
   defaultSkipVideoFolder: { default: false, trackChanges: true },
   protectManualDownloads: { default: false, trackChanges: true },
+  keepDownloadHistory: { default: false, trackChanges: true }, // Tributary
   videoFilenamePrefix: {
     default: '%(uploader,channel,uploader_id).80B - %(title).64B',
     trackChanges: true,
   },
+  // Tributary: 'plexShow' (channel = show, year = season) or 'youtarr'
+  fileNamingMode: { default: 'plexShow', trackChanges: true },
+  // Tributary: live recording (minutes between live checks, recordings at once)
+  liveCheckMinutes: { default: 2, trackChanges: true },
+  liveMaxRecordings: { default: 3, trackChanges: true },
+  // Tributary: clips (a seekable preview of recordings, exact cuts on the graphics chip)
+  livePreview: { default: true, trackChanges: true },
+  hardwareEncoding: { default: false, trackChanges: true },
+  // Tributary: re-encode a one-format download (Kick clips, Odysee, BitChute) down to the chosen resolution
+  shrinkLargeDownloads: { default: false, trackChanges: true },
+  // Tributary: the size the Convert dialog picks first
+  convertDefaultResolution: { default: '720', trackChanges: true },
 
   // Plex integration
   plexApiKey: { default: '', trackChanges: true },
@@ -57,6 +70,8 @@ export const CONFIG_FIELDS = {
   plexPort: { default: '32400', trackChanges: true },
   plexViaHttps: { default: false, trackChanges: true },
   plexPlaylistToken: { default: '', trackChanges: true },
+  // Tributary: what a followed playlist becomes in Plex: 'smartCollection', 'collection' or 'playlist' (Youtarr's)
+  plexPlaylistOutput: { default: 'smartCollection', trackChanges: true },
 
   // Jellyfin integration
   jellyfinEnabled: { default: false, trackChanges: true },
@@ -188,7 +203,7 @@ export const CONFIG_FIELDS = {
   subtitleLanguage: { default: 'en', trackChanges: true },
 
   // Appearance
-  darkModeEnabled: { default: false, trackChanges: true },
+  darkModeEnabled: { default: true, trackChanges: true },
   channelVideosHotLoad: { default: false, trackChanges: true },
 
   // API Keys
@@ -264,7 +279,15 @@ export const DEFAULT_CONFIG: ConfigState = {
   defaultSubfolder: CONFIG_FIELDS.defaultSubfolder.default,
   defaultSkipVideoFolder: CONFIG_FIELDS.defaultSkipVideoFolder.default,
   protectManualDownloads: CONFIG_FIELDS.protectManualDownloads.default,
+  keepDownloadHistory: CONFIG_FIELDS.keepDownloadHistory.default, // Tributary
   videoFilenamePrefix: CONFIG_FIELDS.videoFilenamePrefix.default,
+  fileNamingMode: CONFIG_FIELDS.fileNamingMode.default, // Tributary
+  liveCheckMinutes: CONFIG_FIELDS.liveCheckMinutes.default, // Tributary
+  liveMaxRecordings: CONFIG_FIELDS.liveMaxRecordings.default, // Tributary
+  livePreview: CONFIG_FIELDS.livePreview.default, // Tributary
+  hardwareEncoding: CONFIG_FIELDS.hardwareEncoding.default, // Tributary
+  shrinkLargeDownloads: CONFIG_FIELDS.shrinkLargeDownloads.default, // Tributary
+  convertDefaultResolution: CONFIG_FIELDS.convertDefaultResolution.default, // Tributary
   plexApiKey: CONFIG_FIELDS.plexApiKey.default,
   plexYoutubeLibraryId: CONFIG_FIELDS.plexYoutubeLibraryId.default,
   plexSubfolderLibraryMappings: CONFIG_FIELDS.plexSubfolderLibraryMappings.default,
@@ -272,6 +295,7 @@ export const DEFAULT_CONFIG: ConfigState = {
   plexPort: CONFIG_FIELDS.plexPort.default,
   plexViaHttps: CONFIG_FIELDS.plexViaHttps.default,
   plexPlaylistToken: CONFIG_FIELDS.plexPlaylistToken.default,
+  plexPlaylistOutput: CONFIG_FIELDS.plexPlaylistOutput.default, // Tributary
   jellyfinEnabled: CONFIG_FIELDS.jellyfinEnabled.default,
   jellyfinUrl: CONFIG_FIELDS.jellyfinUrl.default,
   jellyfinApiKey: CONFIG_FIELDS.jellyfinApiKey.default,

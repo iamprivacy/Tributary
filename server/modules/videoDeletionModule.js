@@ -99,7 +99,7 @@ class VideoDeletionModule {
       });
 
       // With anyDepth the folders above are the user's own layout, not ones
-      // Youtarr created, so they stay even when empty.
+      // Tributary created, so they stay even when empty.
       if (removed && !anyDepth) {
         // Clean up empty subfolder parent (e.g., /base/__subfolder/ now empty)
         await cleanupEmptyParents(path.dirname(channelDir), baseDir);
@@ -239,8 +239,22 @@ class VideoDeletionModule {
       // Mark video as removed in database
       await video.update(removedColumns(removal.reason, { detail: removal.detail }));
 
-      // Best-effort cleanup of empty channel directory
-      await this._tryCleanupChannelDirectory(primaryPath, flat && !ownFolderRemoved, { anyDepth: ownFolderRemoved });
+      // Tributary: an emptied Season folder of the Plex TV show layout goes, then its show folder
+      if (flat && /^Season \d{4}$/.test(path.basename(videoDirectory))) {
+        try {
+          const seasonRemoved = await cleanupEmptyChannelDirectory(videoDirectory, configModule.directoryPath, {
+            includeIgnorableFiles: true,
+            anyDepth: true,
+            keepIf: (dir) => folderHoldsPresentVideos(dir, Video)
+          });
+          if (seasonRemoved) await this._tryCleanupChannelDirectory(primaryPath, false);
+        } catch (error) {
+          logger.warn({ err: error, videoDirectory }, 'Error during Season folder cleanup (non-fatal)');
+        }
+      } else {
+        // Best-effort cleanup of empty channel directory
+        await this._tryCleanupChannelDirectory(primaryPath, flat && !ownFolderRemoved, { anyDepth: ownFolderRemoved });
+      }
 
       return {
         success: true,
@@ -428,6 +442,7 @@ class VideoDeletionModule {
         : '';
 
       // Use raw SQL query to match the timeCreated calculation in videosModule.js
+      // Tributary: a live recording not saved yet has no file to remove
       const query = `
         SELECT DISTINCT
           videos.id,
@@ -442,6 +457,7 @@ class VideoDeletionModule {
         LEFT JOIN channels AS protchannel ON protchannel.channel_id = videos.channel_id AND protchannel.enabled = 1
         WHERE videos.removed = 0
           AND videos.protected = 0
+          AND (videos.live_state IS NULL OR videos.live_state = 'completed')
           AND COALESCE(protchannel.auto_removal_protected, 0) = 0
           AND COALESCE(videos.last_downloaded_at, jobs.time_created, STR_TO_DATE(videos.original_date, '%Y%m%d')) IS NOT NULL
           AND COALESCE(videos.last_downloaded_at, jobs.time_created, STR_TO_DATE(videos.original_date, '%Y%m%d')) < DATE_SUB(NOW(), INTERVAL :ageInDays DAY)
@@ -480,6 +496,7 @@ ${excludeClause}        ORDER BY timeCreated ASC
         ? '          AND videos.id NOT IN (:excludeIds)\n'
         : '';
 
+      // Tributary: a live recording not saved yet has no file to remove
       const query = `
         SELECT DISTINCT
           videos.id,
@@ -494,6 +511,7 @@ ${excludeClause}        ORDER BY timeCreated ASC
         LEFT JOIN channels AS protchannel ON protchannel.channel_id = videos.channel_id AND protchannel.enabled = 1
         WHERE videos.removed = 0
           AND videos.protected = 0
+          AND (videos.live_state IS NULL OR videos.live_state = 'completed')
           AND COALESCE(protchannel.auto_removal_protected, 0) = 0
           AND COALESCE(videos.last_downloaded_at, jobs.time_created, STR_TO_DATE(videos.original_date, '%Y%m%d')) IS NOT NULL
 ${excludeClause}        ORDER BY timeCreated ASC
@@ -567,7 +585,7 @@ ${excludeClause}        ORDER BY timeCreated ASC
         if (dirName === ARR_STAGING_DIR_NAME) continue;
 
         if (isSubfolderDir(dirName)) {
-          // Subfolder directory (e.g., __Music) — check its children as channel dirs
+          // Subfolder directory (e.g., __Music): check its children as channel dirs
           try {
             const channelDirs = await listSubdirectories(dir);
             for (const channelDir of channelDirs) {

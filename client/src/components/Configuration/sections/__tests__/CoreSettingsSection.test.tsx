@@ -51,10 +51,17 @@ describe('CoreSettingsSection', () => {
     expect(onConfigChange).toHaveBeenCalledWith({ protectManualDownloads: true });
   });
 
+  test('turns on keeping the download history (Tributary)', async () => {
+    const onConfigChange = jest.fn();
+    renderCore({ onConfigChange });
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Keep download history after files are gone' }));
+    expect(onConfigChange).toHaveBeenCalledWith({ keepDownloadHistory: true });
+  });
+
   test('the flat structure switch only changes after confirming', async () => {
     mockFlatCount({ count: 2, channelNames: ['A', 'B'] });
     const onConfigChange = jest.fn();
-    renderCore({ onConfigChange });
+    renderCore({ config: { fileNamingMode: 'youtarr' }, onConfigChange });
     await userEvent.click(screen.getByRole('checkbox', { name: 'Flat file structure by default' }));
     expect(onConfigChange).not.toHaveBeenCalled();
     expect(await screen.findByText('2 tracked channels follow the global setting and will be affected.')).toBeInTheDocument();
@@ -66,7 +73,7 @@ describe('CoreSettingsSection', () => {
   test('cancelling the flat structure confirm leaves the setting alone', async () => {
     mockFlatCount({ count: 0, channelNames: [] });
     const onConfigChange = jest.fn();
-    renderCore({ onConfigChange });
+    renderCore({ config: { fileNamingMode: 'youtarr' }, onConfigChange });
     await userEvent.click(screen.getByRole('checkbox', { name: 'Flat file structure by default' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
     expect(onConfigChange).not.toHaveBeenCalled();
@@ -75,11 +82,83 @@ describe('CoreSettingsSection', () => {
   test('turning the flat structure off sends false after confirming', async () => {
     mockFlatCount({ count: 0, channelNames: [] });
     const onConfigChange = jest.fn();
-    renderCore({ config: { defaultSkipVideoFolder: true }, onConfigChange });
+    renderCore({ config: { fileNamingMode: 'youtarr', defaultSkipVideoFolder: true }, onConfigChange });
     await userEvent.click(screen.getByRole('checkbox', { name: 'Flat file structure by default' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(onConfigChange).toHaveBeenCalledWith({ defaultSkipVideoFolder: false });
+  });
+
+  test('the file naming select shows the current mode and explains the Plex show layout', () => {
+    renderCore({ config: { fileNamingMode: 'plexShow' } });
+    expect(screen.getByRole('button', { name: 'File naming' })).toHaveTextContent('Plex TV show (recommended)');
+    expect(screen.getByRole('button', { name: 'File naming' })).toHaveAccessibleDescription(/Each channel is a show, each upload year a season/);
+  });
+
+  test("choosing Youtarr's own saves the mode", async () => {
+    const onConfigChange = jest.fn();
+    renderCore({ config: { fileNamingMode: 'plexShow' }, onConfigChange });
+    await userEvent.click(screen.getByRole('button', { name: 'File naming' }));
+    await userEvent.click(await screen.findByRole('option', { name: "Youtarr's own" }));
+    expect(onConfigChange).toHaveBeenCalledWith({ fileNamingMode: 'youtarr' });
+  });
+
+  test('the Plex show mode hides the flat structure and template rows', () => {
+    renderCore({ config: { fileNamingMode: 'plexShow' } });
+    expect(screen.queryByRole('checkbox', { name: 'Flat file structure by default' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Video filename template')).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Channel name in embedded title' })).toBeInTheDocument();
+  });
+
+  test("Youtarr's own mode shows the flat structure and template rows", () => {
+    renderCore({ config: { fileNamingMode: 'youtarr' } });
+    expect(screen.getByRole('checkbox', { name: 'Flat file structure by default' })).toBeInTheDocument();
+    expect(screen.getByText('Video filename template')).toBeInTheDocument();
+  });
+
+  test('the live recording inputs show the config and write their own keys', async () => {
+    const onConfigChange = jest.fn();
+    renderCore({ config: { liveCheckMinutes: 2, liveMaxRecordings: 3 }, onConfigChange });
+    const interval = screen.getByLabelText('Live check interval (minutes)');
+    expect(interval).toHaveValue(2);
+    expect(screen.getByLabelText('Recordings at the same time')).toHaveValue(3);
+    await userEvent.type(interval, '0');
+    expect(onConfigChange).toHaveBeenLastCalledWith({ liveCheckMinutes: 20 });
+  });
+
+  test('the clip switches show the config and write their own keys', async () => {
+    const onConfigChange = jest.fn();
+    renderCore({ config: { livePreview: true, hardwareEncoding: false }, onConfigChange });
+    const preview = screen.getByRole('checkbox', { name: 'Watch and clip streams while they record' });
+    const hardware = screen.getByRole('checkbox', { name: 'Hardware encoding for exact cuts' });
+    expect(preview).toBeChecked();
+    expect(hardware).not.toBeChecked();
+    expect(hardware).toHaveAccessibleDescription(/VA-API when \/dev\/dri is passed/);
+    await userEvent.click(preview);
+    expect(onConfigChange).toHaveBeenLastCalledWith({ livePreview: false });
+    await userEvent.click(hardware);
+    expect(onConfigChange).toHaveBeenLastCalledWith({ hardwareEncoding: true });
+  });
+
+  test('the shrink switch sits with the resolution, starts off and writes its own key', async () => {
+    const onConfigChange = jest.fn();
+    renderCore({ config: { shrinkLargeDownloads: false }, onConfigChange });
+    const shrink = screen.getByRole('checkbox', { name: 'Shrink downloads that come only in a larger size' });
+    expect(shrink).not.toBeChecked();
+    expect(shrink).toHaveAccessibleDescription(/Re-encodes after download to the resolution above/);
+    await userEvent.click(shrink);
+    expect(onConfigChange).toHaveBeenLastCalledWith({ shrinkLargeDownloads: true });
+  });
+
+  test('the default size when converting is picked from the resolutions and writes its own key', async () => {
+    const onConfigChange = jest.fn();
+    renderCore({ config: { preferredResolution: '1080', convertDefaultResolution: '720' }, onConfigChange });
+    const select = screen.getByRole('button', { name: 'Default size when converting a video' });
+    expect(select).toHaveTextContent('720p');
+    expect(select).toHaveAccessibleDescription(/Picked first in the Convert dialog/);
+    await userEvent.click(select);
+    await userEvent.click(await screen.findByRole('option', { name: '480p' }));
+    expect(onConfigChange).toHaveBeenLastCalledWith({ convertDefaultResolution: '480' });
   });
 
   test('a media server file switch writes its own config key', async () => {
@@ -102,7 +181,7 @@ describe('CoreSettingsSection', () => {
   });
 
   test('the Plex TV Series template suggests turning off the channel name prefix while it is on', () => {
-    renderCore({ config: { videoFilenamePrefix: PLEX_TV_SERIES_PRESET_PREFIX, prefixChannelNameInTitle: true } });
+    renderCore({ config: { fileNamingMode: 'youtarr', videoFilenamePrefix: PLEX_TV_SERIES_PRESET_PREFIX, prefixChannelNameInTitle: true } });
     expect(screen.getByTestId('tv-series-channel-prefix-tip')).toBeInTheDocument();
   });
 
@@ -130,7 +209,7 @@ describe('CoreSettingsSection', () => {
   test('selects are described by their row description', () => {
     renderCore();
     expect(screen.getByRole('button', { name: 'Preferred resolution' }))
-      .toHaveAccessibleDescription('Youtarr takes the closest resolution YouTube has.');
+      .toHaveAccessibleDescription('Tributary takes the closest resolution YouTube has.');
   });
 
   test('the videos per channel tab select stores a number', async () => {

@@ -687,7 +687,7 @@ describe('VideoDeletionModule', () => {
         return mockFilesystem.cleanupEmptyChannelDirectory.mock.calls[0][2].keepIf;
       };
 
-      // Deleted outside Youtarr and not yet marked missing by a rescan: the
+      // Deleted outside Tributary and not yet marked missing by a rescan: the
       // folder is what says they were deleted on purpose.
       test('is kept while other videos on record as present are stored in it', async () => {
         const keepIf = await keepIfAfterDelete();
@@ -737,6 +737,50 @@ describe('VideoDeletionModule', () => {
         await VideoDeletionModule.deleteVideoById(1);
 
         expect(mockFilesystem.cleanupEmptyParents).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('Tributary: an episode of the Plex TV show layout', () => {
+      const seasonDir = '/test/output/Chan/Season 2026';
+      const stem = 'Chan - S2026E100557 - T [abc123]';
+
+      beforeEach(() => {
+        mockVideo.findByPk.mockResolvedValue({
+          id: 1,
+          youtubeId: 'abc123',
+          filePath: `${seasonDir}/${stem}.mp4`,
+          removed: false,
+          update: jest.fn().mockResolvedValue()
+        });
+        mockFs.readdir.mockResolvedValue([
+          `${stem}.mp4`, `${stem}.jpg`, `${stem}.nfo`, 'Chan - S2026E100601 - U [zzz999].mp4'
+        ]);
+      });
+
+      test('removes its files and keeps a Season folder that holds another episode', async () => {
+        await VideoDeletionModule.deleteVideoById(1);
+
+        expect(mockFs.unlink.mock.calls.map(([p]) => p)).toEqual(
+          ['mp4', 'jpg', 'nfo'].map((ext) => `${seasonDir}/${stem}.${ext}`)
+        );
+        expect(mockFilesystem.cleanupEmptyChannelDirectory).toHaveBeenCalledTimes(1);
+        expect(mockFilesystem.cleanupEmptyChannelDirectory).toHaveBeenCalledWith(
+          seasonDir,
+          '/test/output',
+          { includeIgnorableFiles: true, anyDepth: true, keepIf: expect.any(Function) }
+        );
+      });
+
+      test('an emptied Season folder goes, then the show folder is cleaned up like a channel folder', async () => {
+        mockFilesystem.cleanupEmptyChannelDirectory.mockResolvedValueOnce(true);
+
+        await VideoDeletionModule.deleteVideoById(1);
+
+        expect(mockFilesystem.cleanupEmptyChannelDirectory).toHaveBeenLastCalledWith(
+          '/test/output/Chan',
+          '/test/output',
+          { includeIgnorableFiles: true, anyDepth: false, keepIf: expect.any(Function) }
+        );
       });
     });
 
@@ -1554,6 +1598,17 @@ describe('VideoDeletionModule', () => {
         })
       );
       expect(result).toEqual([]);
+    });
+
+    // Tributary: live recordings not saved yet have no file to remove
+    test('age and space candidates leave unfinished live recordings out', async () => {
+      mockSequelize.query.mockResolvedValue([]);
+      await VideoDeletionModule.getVideosOlderThanThreshold(30, []);
+      await VideoDeletionModule.getOldestVideos(5, []);
+      for (const call of mockSequelize.query.mock.calls) {
+        expect(call[0]).toContain('AND (videos.live_state IS NULL OR videos.live_state = \'completed\')');
+      }
+      expect(mockSequelize.query).toHaveBeenCalledTimes(2);
     });
 
     test('should return empty array when no videos found', async () => {
@@ -2697,7 +2752,7 @@ describe('VideoDeletionModule', () => {
     });
 
     describe('channel folders that videos on record as present are stored in', () => {
-      // Deleted outside Youtarr and not yet marked missing by a rescan: the
+      // Deleted outside Tributary and not yet marked missing by a rescan: the
       // folder is what says they were deleted on purpose.
       // Every folder the sweep visits is empty here: the cleanup removes one
       // unless the check it was handed says to keep it.
