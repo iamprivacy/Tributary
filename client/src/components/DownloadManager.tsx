@@ -10,6 +10,7 @@ import useMediaQuery from '../hooks/useMediaQuery';
 import axios from 'axios';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import DownloadNew from './DownloadManager/DownloadNew';
+import LiveRecordings from './DownloadManager/LiveRecordings'; // Tributary: live recordings
 import DownloadProgress from './DownloadManager/DownloadProgress';
 import DownloadHistory from './DownloadManager/DownloadHistory';
 import WebSocketContext from '../contexts/WebSocketContext';
@@ -94,6 +95,8 @@ function DownloadManager({ token }: DownloadManagerProps) {
         path="activity"
         element={
           <Grid container spacing={2}>
+            {/* Tributary: live recordings run outside the download queue */}
+            <LiveRecordings token={token} />
             <DownloadProgress
               downloadProgressRef={downloadProgressRef}
               downloadInitiatedRef={downloadInitiatedRef}

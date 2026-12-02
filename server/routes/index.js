@@ -1,5 +1,6 @@
 const createHealthRoutes = require('./health');
 const createAuthRoutes = require('./auth');
+const createOidcRoutes = require('./oidc'); // Tributary: sign-in with an OpenID Connect provider
 const createSetupRoutes = require('./setup');
 const createConfigRoutes = require('./config');
 const createChannelRoutes = require('./channels');
@@ -20,6 +21,11 @@ const createMaintenanceRoutes = require('./maintenance');
 const createSubfolderRoutes = require('./subfolders');
 const createSupportPromptRoutes = require('./supportPrompt');
 const createSchedulesRoutes = require('./schedules');
+const createLiveRoutes = require('./live'); // Tributary: live recordings
+const createClipRoutes = require('./clips'); // Tributary: clips and the live preview
+const createCreatorRoutes = require('./creators'); // Tributary: creators list
+const createChangelogRoutes = require('./changelog'); // Tributary: the Changelog page's file
+const createPlatformHealthRoutes = require('./platformHealth'); // Tributary: tool versions and platform tests
 const createLogRoutes = require('./logs');
 const createVideoTrashRoutes = require('./videoTrash');
 const createFeedRoutes = require('./feeds');
@@ -118,6 +124,9 @@ function registerRoutes(app, deps) {
     getCachedYtDlpVersion, verifyToken, configModule, scheduledTaskRuns, ytdlpUpdateRunSummary, scheduledTaskManager,
   }));
 
+  // Tributary: OIDC sign-in, before the auth routes so its POST /auth/login gate runs first
+  app.use(createOidcRoutes({ configModule, getClientAddress }));
+
   // Auth routes
   app.use(createAuthRoutes({ verifyToken, loginLimiter, configModule, getClientAddress }));
 
@@ -198,6 +207,16 @@ function registerRoutes(app, deps) {
 
   // Scheduled task status routes
   app.use(createSchedulesRoutes({ verifyToken, scheduledTaskManager, scheduledTaskRuns, scheduleConfig }));
+
+  // Tributary: live recordings (status and stop)
+  app.use(createLiveRoutes({ verifyToken }));
+  // Tributary: clips (editor source, make, list, play) and the recordings' preview
+  app.use(createClipRoutes({ verifyToken }));
+  // Tributary: creators (one person's channels across platforms)
+  app.use(createCreatorRoutes({ verifyToken }));
+  // Tributary: tool versions, each platform's last check and a platform test
+  app.use(createPlatformHealthRoutes({ verifyToken, getCachedYtDlpVersion }));
+  app.use(createChangelogRoutes({ verifyToken })); // Tributary:
 
   // Log file download
   app.use(createLogRoutes({ verifyToken, logFilesModule, configModule }));

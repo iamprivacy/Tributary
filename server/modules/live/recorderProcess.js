@@ -1,0 +1,107 @@
+// Runs helper/recorder.py (step: live recording) as a child process. A part of
+// a stream can run for hours, so there is no timeout and no output buffer:
+// stdout is read line by line as JSON. Never use platforms.runHelper here.
+const path = require('path');
+const readline = require('readline');
+const { spawn } = require('child_process');
+const logger = require('../../logger');
+const { helperPath, helperEnv } = require('../platforms');
+
+function recorderPath(script = 'recorder.py') {
+  return path.join(path.dirname(helperPath()), script);
+}
+
+/**
+ * Start recorder.py with args.
+ * @param {string[]} args
+ * @param {Object} [options]
+ * @param {function(Object): void} [options.onLine] - Called with every JSON line
+ * @param {string} [options.script] - A helper script beside cli.py (clips run clipcut.py)
+ * @returns {{child: import('child_process').ChildProcess, done: Promise<{code: number|null, exit: Object|null}>}}
+ *   done resolves when the child has closed: its exit code and its last JSON
+ *   line, or exit null when it died without one (SIGKILL, OOM, python3 missing)
+ */
+function start(args, { onLine, script = 'recorder.py' } = {}) {
+  const child = spawn('python3', [recorderPath(script), ...args], {
+    env: helperEnv(),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let last = null;
+  const lines = readline.createInterface({ input: child.stdout });
+  lines.on('line', (text) => {
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (!parsed || typeof parsed !== 'object') return;
+    last = parsed;
+    if (!onLine) return;
+    try {
+      onLine(parsed);
+    } catch (err) {
+      logger.warn({ err }, 'Live recorder line handler failed');
+    }
+  });
+  // Drained so the child never stalls on a full pipe; recorder.py logs there.
+  child.stderr.on('data', (chunk) => logger.debug({ recorder: String(chunk).trim().slice(-500) }, 'Live recorder log'));
+
+  const done = new Promise((resolve) => {
+    let settled = false;
+    const finish = (code) => {
+      if (settled) return;
+      settled = true;
+      resolve({ code, exit: last });
+    };
+    child.on('error', (err) => {
+      logger.error({ err }, 'Could not run the live recorder');
+      finish(null);
+    });
+    // close comes after stdout has ended, so every line has been read
+    child.on('close', (code) => finish(code));
+  });
+  return { child, done };
+}
+
+/** Ask a running recorder.py to close its part and print its exit line. */
+function stop(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    child.kill('SIGINT');
+  } catch (err) {
+    logger.warn({ err }, 'Could not stop the live recorder');
+  }
+}
+
+/**
+ * Record one part. The last line is {event: 'exit', code, seconds, bytes, stopped, tail}.
+ * With preview, recorder.py also builds the seekable preview under <work>/preview/.
+ * @returns {{child, done}} See start
+ */
+function record(work, url, quality, onProgress, { preview = false } = {}) {
+  const args = ['record', work, url, quality || ''];
+  if (preview) args.push('--preview');
+  const { child, done } = start(args, {
+    onLine: (line) => {
+      if (line.event === 'progress' && onProgress) onProgress(line);
+    },
+  });
+  // A recorder killed after a progress line has no exit line either
+  return { child, done: done.then(({ code, exit }) => ({ code, exit: exit && exit.event === 'exit' ? exit : null })) };
+}
+
+/**
+ * Join the parts into target. Resolves with recorder.py's answer:
+ * {parts, size, duration} or {error}.
+ */
+async function join(work, target, { audioOnly = false, metadata = null } = {}) {
+  const args = ['join', work, target];
+  if (audioOnly) args.push('--audio-only');
+  if (metadata) args.push('--metadata', JSON.stringify(metadata));
+  const { code, exit } = await start(args).done;
+  if (code === 0 && exit && !exit.error) return exit;
+  return { error: (exit && exit.error) || `recorder.py join exited with ${code}` };
+}
+
+module.exports = { start, stop, record, join, recorderPath };

@@ -24,6 +24,14 @@ const {
   moveWithRetries
 } = require('./filesystem');
 
+const platforms = require('./platforms'); // Tributary
+const creatorsModule = require('./creators/creatorsModule'); // Tributary: creators
+
+// Tributary: another platform's tabs follow include_clips (platformTabs), never the stored CSV
+function detectedTabsCsv(channel) {
+  return platforms.isOtherPlatform(channel) ? platforms.platformTabs(channel).join(',') : channel.available_tabs;
+}
+
 // Settings the Add Channel dialog can set before a channel is subscribed.
 const NEW_CHANNEL_SETTING_KEYS = ['auto_download_enabled_tabs', 'video_quality', 'audio_format', 'sub_folder'];
 
@@ -575,7 +583,7 @@ class ChannelSettingsModule {
       return null;
     }
 
-    const detectedTabs = parseTabCsv(channel.available_tabs);
+    const detectedTabs = parseTabCsv(detectedTabsCsv(channel));
     const hiddenTabsSet = new Set(parseTabCsv(channel.hidden_tabs));
     const availableTabs = detectedTabs.filter((tab) => !hiddenTabsSet.has(tab));
 
@@ -597,6 +605,11 @@ class ChannelSettingsModule {
       auto_removal_protected: Boolean(channel.auto_removal_protected),
       auto_removal_keep_recent_count: channel.auto_removal_keep_recent_count ?? null,
       auto_download_enabled_tabs: channel.auto_download_enabled_tabs,
+      // Tributary: live recording (Rumble, Twitch, Kick)
+      record_live: Boolean(channel.record_live),
+      live_vod: channel.live_vod === 'keep' ? 'keep' : 'skip',
+      include_clips: Boolean(channel.include_clips), // Tributary: Twitch and Kick
+      creator: await creatorsModule.nameOf(channel.creator_id), // Tributary: creators
       detected_tabs: detectedTabs,
       hidden_tabs: Array.from(hiddenTabsSet),
       available_tabs: availableTabs,
@@ -774,6 +787,23 @@ class ChannelSettingsModule {
       }
     }
 
+    // Tributary: live recording settings
+    if (settings.record_live !== undefined && typeof settings.record_live !== 'boolean') {
+      throw new Error('Invalid record_live: must be a boolean');
+    }
+    if (settings.live_vod !== undefined && !['skip', 'keep'].includes(settings.live_vod)) {
+      throw new Error('Invalid live_vod: must be \'skip\' or \'keep\'');
+    }
+    // Tributary: stored on any platform; platformTabs ignores it outside Twitch and Kick
+    if (settings.include_clips !== undefined && typeof settings.include_clips !== 'boolean') {
+      throw new Error('Invalid include_clips: must be a boolean');
+    }
+    // Tributary: creators (a name joins or makes one; null or blank leaves it)
+    if (settings.creator !== undefined && settings.creator !== null
+      && (typeof settings.creator !== 'string' || settings.creator.length > 255)) {
+      throw new Error('Invalid creator: must be a name or null');
+    }
+
     // Full protection and a keep-recent count are mutually exclusive: the
     // count is meaningless while every video is protected.
     const effectiveAutoRemovalProtected = settings.auto_removal_protected !== undefined
@@ -806,7 +836,12 @@ class ChannelSettingsModule {
         : parseTabCsv(channel.hidden_tabs);
       const validation = this.validateAutoDownloadEnabledTabs(
         settings.auto_download_enabled_tabs,
-        channel.available_tabs,
+        // Tributary: the tabs as this save leaves them (include_clips may change with it)
+        detectedTabsCsv({
+          platform: channel.platform,
+          include_clips: settings.include_clips ?? channel.include_clips,
+          available_tabs: channel.available_tabs,
+        }),
         effectiveHiddenTabs
       );
       if (!validation.valid) {
@@ -878,6 +913,19 @@ class ChannelSettingsModule {
     if (normalizedAutoDownloadTabs !== null) {
       updateData.auto_download_enabled_tabs = normalizedAutoDownloadTabs;
     }
+    // Tributary: live recording settings
+    if (settings.record_live !== undefined) {
+      updateData.record_live = settings.record_live;
+    }
+    if (settings.live_vod !== undefined) {
+      updateData.live_vod = settings.live_vod;
+    }
+    if (settings.include_clips !== undefined) {
+      updateData.include_clips = settings.include_clips;
+    }
+    if (settings.creator !== undefined) {
+      updateData.creator_id = await creatorsModule.creatorIdFor(settings.creator);
+    }
     if (normalizedHiddenTabs !== null) {
       updateData.hidden_tabs = normalizedHiddenTabs.length > 0
         ? normalizedHiddenTabs.join(',')
@@ -912,6 +960,10 @@ class ChannelSettingsModule {
         logger.error({ err: updateError.message }, 'Error updating channel settings in database');
         throw updateError;
       }
+    }
+    // Tributary: a creator left by its last channel goes away
+    if (settings.creator !== undefined) {
+      await creatorsModule.dropEmpty();
     }
 
     // Move the channel folder if subfolder changed
@@ -955,7 +1007,7 @@ class ChannelSettingsModule {
       m3uGenerator.generateChannelM3UInBackground(updatedChannel.channel_id, 'settings-update');
     }
 
-    const detectedTabsAfter = parseTabCsv(updatedChannel.available_tabs);
+    const detectedTabsAfter = parseTabCsv(detectedTabsCsv(updatedChannel)); // Tributary
     const hiddenTabsAfter = parseTabCsv(updatedChannel.hidden_tabs);
     const hiddenSetAfter = new Set(hiddenTabsAfter);
     const availableTabsAfter = detectedTabsAfter.filter((tab) => !hiddenSetAfter.has(tab));
@@ -978,6 +1030,12 @@ class ChannelSettingsModule {
         auto_removal_protected: Boolean(updatedChannel.auto_removal_protected),
         auto_removal_keep_recent_count: updatedChannel.auto_removal_keep_recent_count ?? null,
         auto_download_enabled_tabs: updatedChannel.auto_download_enabled_tabs,
+        // Tributary: live recording
+        record_live: Boolean(updatedChannel.record_live),
+        live_vod: updatedChannel.live_vod === 'keep' ? 'keep' : 'skip',
+        include_clips: Boolean(updatedChannel.include_clips),
+        creator_id: updatedChannel.creator_id ?? null, // Tributary: creators
+        creator: await creatorsModule.nameOf(updatedChannel.creator_id),
         detected_tabs: detectedTabsAfter,
         hidden_tabs: hiddenTabsAfter,
         available_tabs: availableTabsAfter,

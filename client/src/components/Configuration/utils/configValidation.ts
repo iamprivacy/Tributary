@@ -76,6 +76,14 @@ export const validateConfig = (config: ConfigState): string | null => {
     return `Cannot save: ${filenamePrefixResult.error}`;
   }
 
+  // Tributary: live recording limits (the server clamps them too)
+  if (!Number.isInteger(config.liveCheckMinutes) || config.liveCheckMinutes < 1 || config.liveCheckMinutes > 60) {
+    return 'Cannot save: Live check interval must be a whole number from 1 to 60 minutes';
+  }
+  if (!Number.isInteger(config.liveMaxRecordings) || config.liveMaxRecordings < 1 || config.liveMaxRecordings > 10) {
+    return 'Cannot save: Recordings at the same time must be a whole number from 1 to 10';
+  }
+
   const arrBridgeError = getArrBridgeSettingsError(config);
   if (arrBridgeError) {
     return `Cannot save: ${arrBridgeError}`;

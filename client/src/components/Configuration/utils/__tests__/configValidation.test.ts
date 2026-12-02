@@ -37,6 +37,14 @@ describe('validateConfig', () => {
     expect(validateConfig(config)).toBe('Cannot save: Sonarr / Radarr: Each category needs a different name.');
   });
 
+  test('keeps the live check interval and recording slots in their ranges', () => {
+    expect(validateConfig(createConfig({ liveCheckMinutes: 0 }))).toBe('Cannot save: Live check interval must be a whole number from 1 to 60 minutes');
+    expect(validateConfig(createConfig({ liveCheckMinutes: 61 }))).toMatch(/Live check interval/);
+    expect(validateConfig(createConfig({ liveMaxRecordings: 11 }))).toBe('Cannot save: Recordings at the same time must be a whole number from 1 to 10');
+    expect(validateConfig(createConfig({ liveMaxRecordings: 1.5 }))).toMatch(/Recordings at the same time/);
+    expect(validateConfig(createConfig({ liveCheckMinutes: 60, liveMaxRecordings: 10 }))).toBeNull();
+  });
+
   test('explains a staged file retention outside its range', () => {
     expect(validateConfig(createConfig({ arrBridgeStagingRetentionDays: 0 }))).toBe(
       'Cannot save: Sonarr / Radarr: remove files nobody imported after 1 to 365 days'

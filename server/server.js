@@ -1,4 +1,4 @@
-// Ensure files Youtarr (and yt-dlp, which inherits this umask) creates are
+// Ensure files Tributary (and yt-dlp, which inherits this umask) creates are
 // group-writable by default, so SMB clients, Plex, and Jellyfin can rename/delete
 // downloads without an extra chmod step. Node's default umask is 0022 (files 644),
 // which is the root cause of many Unraid/NAS permission complaints. config.json
@@ -130,6 +130,9 @@ const sessionAuth = require('./modules/sessionAuth');
 const databaseHealth = require('./modules/databaseHealthModule');
 const http = require('http');
 const bcrypt = require('bcrypt');
+// Tributary: placeholder password refusal and browser hardening headers
+const { isPlaceholderPassword, PLACEHOLDER_MESSAGE } = require('./modules/security/placeholderPassword');
+const { securityHeaders } = require('./modules/security/securityHeaders');
 const userNameMaxLength = 32;
 const userNameMinLength = 1;
 const passwordMaxLength = 64;
@@ -189,6 +192,12 @@ function validateEnvAuthCredentials() {
 
   // Both must be set
   if (!presetUsername || !presetPassword) {
+    return false;
+  }
+
+  // Tributary: the compose file's placeholder is never seeded as a real password
+  if (isPlaceholderPassword(presetPassword)) {
+    logger.error(PLACEHOLDER_MESSAGE);
     return false;
   }
 
@@ -324,6 +333,8 @@ const initialize = async () => {
     // their requests through the job-ended hook.
     const externalRequestService = createExternalRequestService();
     jobModule.onJobEnded((event) => externalRequestService.handleJobEnded(event));
+    // Tributary: re-fetches made to convert a video settle when their job ends
+    require('./modules/conversionModule').start();
     if (isExternalApiEnabled()) externalRequestService.startExecutor();
     // The Sonarr/Radarr bridge follows the same pattern: a grab only stores
     // a row, and its executor (running only while the bridge is switched on
@@ -630,13 +641,9 @@ const initialize = async () => {
       windowMs: 15 * 60 * 1000, // 15 minutes
       max: 5, // limit each IP to 5 requests per windowMs
       skipSuccessfulRequests: true, // Don't count successful requests
-      keyGenerator: (req) => {
-        // Trust forwarded client IPs only when TRUST_PROXY is explicitly
-        // configured; otherwise use the direct peer to avoid spoofable limits.
-        const normalizedIp = getRateLimitAddress(req);
-        const username = req.body.username || 'unknown';
-        return `${normalizedIp}:${username}`;
-      },
+      // Tributary: keyed by address alone, so made-up usernames cannot fill fresh
+      // keys. Forwarded addresses count only with TRUST_PROXY set; IPv6 by /56.
+      keyGenerator: getRateLimitAddress,
       error: 'Too many failed login attempts. Please wait 15 minutes before trying again.',
     });
 
@@ -769,6 +776,8 @@ const initialize = async () => {
     // Apply database health check middleware to all routes
     app.use(checkDatabaseHealth);
 
+    app.use(securityHeaders); // Tributary: CSP, Referrer-Policy, nosniff, HSTS over https
+
     // Cache control middleware for static assets
     // This provides proper caching strategies:
     // - Hashed assets (in /assets/) can be cached long-term since they include content hash
@@ -875,6 +884,12 @@ const initialize = async () => {
           // Initialize cron jobs
           const cronJobs = require('./modules/cronJobs');
           cronJobs.initialize({ refreshYtDlpVersionCache });
+          // Tributary: live checks run on their own interval (liveCheckMinutes)
+          require('./modules/live/liveRecorder').start();
+          // Tributary: clips the last stop interrupted are failed and their temp files
+          // removed (a clip asked for meanwhile waits for this)
+          require('./modules/clips/clipMaker').sweep()
+            .catch((err) => logger.error({ err }, 'Could not clean up interrupted clips'));
 
           // Run folder_name migration for existing channels asynchronously
           // This populates folder_name from Video.filePath for channels that don't have it set
@@ -943,8 +958,19 @@ if (process.env.NODE_ENV !== 'test') {
   initialize();
 
   // Graceful shutdown handlers
-  const gracefulShutdown = (signal) => {
+  const gracefulShutdown = async (signal) => {
     logger.info({ signal }, 'Received shutdown signal, cleaning up...');
+
+    // Tributary: clip cuts end first (their rows are failed at the next start);
+    // recordings close their parts (at most 10 s), their rows stay recording and
+    // the next start resumes them
+    try {
+      require('./modules/clips/clipMaker').shutdown();
+      require('./modules/conversionModule').shutdown();
+      await require('./modules/live/liveRecorder').shutdown();
+    } catch (err) {
+      logger.warn({ err }, 'Live recordings did not stop cleanly');
+    }
 
     require('./modules/scheduledTaskManager').stopAll();
 

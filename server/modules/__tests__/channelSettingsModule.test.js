@@ -58,6 +58,12 @@ jest.mock('../titleFilterRegex', () => ({
   checkSyntax: jest.fn(),
   matchTitles: jest.fn(),
 }));
+// Tributary: creators
+jest.mock('../creators/creatorsModule', () => ({
+  nameOf: jest.fn().mockResolvedValue(null),
+  creatorIdFor: jest.fn(),
+  dropEmpty: jest.fn().mockResolvedValue(undefined),
+}));
 
 describe('ChannelSettingsModule', () => {
   let channelSettingsModule;
@@ -646,6 +652,28 @@ describe('ChannelSettingsModule', () => {
       });
     });
 
+    // Tributary: live recording settings, off and 'skip' by default
+    test('returns record_live and live_vod', async () => {
+      Channel.findOne.mockResolvedValue({ ...mockChannel });
+      expect(await channelSettingsModule.getChannelSettings('UC123456'))
+        .toMatchObject({ record_live: false, live_vod: 'skip' });
+
+      Channel.findOne.mockResolvedValue({ ...mockChannel, record_live: 1, live_vod: 'keep' });
+      expect(await channelSettingsModule.getChannelSettings('UC123456'))
+        .toMatchObject({ record_live: true, live_vod: 'keep' });
+    });
+
+    // Tributary: Twitch and Kick clips tab
+    test('returns include_clips, and a Twitch channel with it on has the clips tab', async () => {
+      Channel.findOne.mockResolvedValue({ ...mockChannel, available_tabs: 'videos,shorts' });
+      expect(await channelSettingsModule.getChannelSettings('UC123456'))
+        .toMatchObject({ include_clips: false, detected_tabs: ['videos', 'shorts'] });
+
+      Channel.findOne.mockResolvedValue({ ...mockChannel, platform: 'twitch', include_clips: 1, available_tabs: 'videos' });
+      expect(await channelSettingsModule.getChannelSettings('UC123456'))
+        .toMatchObject({ include_clips: true, detected_tabs: ['videos', 'clips'], available_tabs: ['videos', 'clips'] });
+    });
+
     test('should return null when channel not found', async () => {
       Channel.findOne.mockResolvedValue(null);
       const result = await channelSettingsModule.getChannelSettings('UC999999');
@@ -1206,6 +1234,160 @@ describe('ChannelSettingsModule', () => {
 
       expect(result.settings.auto_removal_protected).toBe(false);
       expect(result.settings.auto_removal_keep_recent_count).toBe(5);
+    });
+
+    // Tributary: live recording settings
+    test('stores record_live and live_vod', async () => {
+      const channel = await Channel.findOne();
+
+      const result = await channelSettingsModule.updateChannelSettings('UC123456', {
+        record_live: true,
+        live_vod: 'keep'
+      });
+
+      expect(channel.update).toHaveBeenCalledWith(expect.objectContaining({ record_live: true, live_vod: 'keep' }));
+      expect(result.settings.record_live).toBe(true);
+      expect(result.settings.live_vod).toBe('keep');
+    });
+
+    test('rejects a record_live that is not a boolean and an unknown live_vod', async () => {
+      const channel = await Channel.findOne();
+
+      await expect(
+        channelSettingsModule.updateChannelSettings('UC123456', { record_live: 'yes' })
+      ).rejects.toThrow('Invalid record_live: must be a boolean');
+      await expect(
+        channelSettingsModule.updateChannelSettings('UC123456', { live_vod: 'both' })
+      ).rejects.toThrow('Invalid live_vod: must be \'skip\' or \'keep\'');
+      expect(channel.update).not.toHaveBeenCalled();
+    });
+  });
+
+  // Tributary: Twitch and Kick clips tab
+  describe('updateChannelSettings include_clips', () => {
+    let channel;
+    beforeEach(() => {
+      channel = {
+        ...mockChannel,
+        platform: 'twitch',
+        include_clips: false,
+        available_tabs: 'videos',
+        auto_download_enabled_tabs: 'video',
+        update: jest.fn().mockImplementation(function(data) {
+          Object.assign(this, data);
+          return Promise.resolve(this);
+        })
+      };
+      Channel.findOne.mockResolvedValue(channel);
+      jobModule.getAllJobs.mockReturnValue({});
+    });
+
+    test('stores it, keeps clip auto-download in the same save and answers with the clips tab', async () => {
+      const result = await channelSettingsModule.updateChannelSettings('twitch-1', {
+        include_clips: true,
+        auto_download_enabled_tabs: 'video,clip'
+      });
+
+      expect(channel.update).toHaveBeenCalledWith(expect.objectContaining({
+        include_clips: true, auto_download_enabled_tabs: 'video,clip'
+      }));
+      expect(result.settings).toMatchObject({
+        include_clips: true, detected_tabs: ['videos', 'clips'], available_tabs: ['videos', 'clips']
+      });
+    });
+
+    test('drops clip auto-download when include_clips is off', async () => {
+      const result = await channelSettingsModule.updateChannelSettings('twitch-1', {
+        include_clips: false,
+        auto_download_enabled_tabs: 'video,clip'
+      });
+
+      expect(result.settings).toMatchObject({ include_clips: false, auto_download_enabled_tabs: 'video', detected_tabs: ['videos'] });
+    });
+
+    test('is stored without error on another platform, where it adds no tab', async () => {
+      channel.platform = 'rumble';
+      const result = await channelSettingsModule.updateChannelSettings('rumble-x', { include_clips: true });
+
+      expect(result.settings).toMatchObject({ include_clips: true, detected_tabs: ['videos'] });
+    });
+
+    test('rejects a value that is not a boolean', async () => {
+      await expect(
+        channelSettingsModule.updateChannelSettings('twitch-1', { include_clips: 'yes' })
+      ).rejects.toThrow('Invalid include_clips: must be a boolean');
+      expect(channel.update).not.toHaveBeenCalled();
+    });
+  });
+
+  // Tributary: creators
+  describe('creator setting', () => {
+    let channel;
+    let creatorsModule;
+    beforeEach(() => {
+      creatorsModule = require('../creators/creatorsModule');
+      channel = {
+        ...mockChannel,
+        platform: 'youtube',
+        creator_id: null,
+        update: jest.fn().mockImplementation(function(data) {
+          Object.assign(this, data);
+          return Promise.resolve(this);
+        })
+      };
+      Channel.findOne.mockResolvedValue(channel);
+      jobModule.getAllJobs.mockReturnValue({});
+    });
+
+    test('GET carries the creator name', async () => {
+      channel.creator_id = 4;
+      creatorsModule.nameOf.mockResolvedValue('Some One');
+      expect(await channelSettingsModule.getChannelSettings('UC123456')).toMatchObject({ creator: 'Some One' });
+      expect(creatorsModule.nameOf).toHaveBeenCalledWith(4);
+    });
+
+    test('PUT stores the creator id for the name, drops empty creators and leaves other settings alone', async () => {
+      creatorsModule.creatorIdFor.mockResolvedValue(4);
+      creatorsModule.nameOf.mockResolvedValue('Some One');
+      const before = await channelSettingsModule.getChannelSettings('UC123456');
+
+      const result = await channelSettingsModule.updateChannelSettings('UC123456', { creator: 'Some One' });
+
+      expect(creatorsModule.creatorIdFor).toHaveBeenCalledWith('Some One');
+      expect(channel.update).toHaveBeenCalledWith({ creator_id: 4 });
+      expect(creatorsModule.dropEmpty).toHaveBeenCalled();
+      expect(result.settings).toMatchObject({ creator_id: 4, creator: 'Some One' });
+      // The PUT answer has never carried `enabled`
+      const sameAsBefore = { ...before };
+      delete sameAsBefore.enabled;
+      expect(result.settings).toMatchObject(sameAsBefore);
+      expect(channel.platform).toBe('youtube');
+    });
+
+    test('PUT with null clears the creator', async () => {
+      channel.creator_id = 4;
+      creatorsModule.creatorIdFor.mockResolvedValue(null);
+      const result = await channelSettingsModule.updateChannelSettings('UC123456', { creator: null });
+      expect(channel.update).toHaveBeenCalledWith({ creator_id: null });
+      expect(creatorsModule.dropEmpty).toHaveBeenCalled();
+      expect(result.settings).toMatchObject({ creator_id: null, creator: null });
+    });
+
+    test('PUT without creator leaves creators alone', async () => {
+      await channelSettingsModule.updateChannelSettings('UC123456', { m3u_enabled: false });
+      expect(creatorsModule.creatorIdFor).not.toHaveBeenCalled();
+      expect(creatorsModule.dropEmpty).not.toHaveBeenCalled();
+    });
+
+    test('PUT rejects a creator that is not a name', async () => {
+      await expect(
+        channelSettingsModule.updateChannelSettings('UC123456', { creator: 7 })
+      ).rejects.toThrow('Invalid creator: must be a name or null');
+      await expect(
+        channelSettingsModule.updateChannelSettings('UC123456', { creator: 'x'.repeat(256) })
+      ).rejects.toThrow('Invalid creator: must be a name or null');
+      expect(channel.update).not.toHaveBeenCalled();
+      expect(creatorsModule.creatorIdFor).not.toHaveBeenCalled();
     });
   });
 
