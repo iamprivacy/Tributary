@@ -20,7 +20,8 @@ import {
   AUTH_VIEWPORT_STYLE,
 } from './authSurfaceStyles';
 import { useThemeEngine } from '../contexts/ThemeEngineContext';
-import youtarrWordmark from '../Youtarr_text.png';
+import OidcSignIn from './OidcSignIn';
+import { useWordmarkSrc } from './layout/wordmark'; // Tributary: wordmark that reads on dark themes
 
 const getAxiosErrorMessage = (error: unknown) => {
   if (!axios.isAxiosError(error)) {
@@ -51,11 +52,14 @@ interface AuthSplashProps {
 
 export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
   const { showHeaderLogo, showHeaderWordmark } = useThemeEngine();
+  const youtarrWordmark = useWordmarkSrc();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [showPasswordResetHelp, setShowPasswordResetHelp] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Tributary: the server turns the password form off when only OpenID Connect sign-in is allowed
+  const [localLogin, setLocalLogin] = useState(true);
   const showPlainTitle = !showHeaderWordmark;
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -94,7 +98,7 @@ export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
           <div style={{ textAlign: 'center', marginBottom: 24 }}>
             <div
               style={AUTH_TITLE_STYLE}
-              aria-label="Youtarr brand"
+              aria-label="Tributary brand"
             >
               <div
                 style={{
@@ -109,7 +113,7 @@ export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
                 {showHeaderLogo && (
                   <img
                     src="/logo192.png"
-                    alt="Youtarr logo"
+                    alt="Tributary logo"
                     style={{
                       width: 52,
                       height: 52,
@@ -121,7 +125,7 @@ export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
                 {showHeaderWordmark ? (
                   <img
                     src={youtarrWordmark}
-                    alt="Youtarr"
+                    alt="Tributary"
                     style={{
                       height: 'calc(var(--auth-title-font-size) + 0.15rem)',
                       maxWidth: 'min(100%, 260px)',
@@ -131,11 +135,13 @@ export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
                   />
                 ) : showPlainTitle ? (
                   <Typography variant="h3" component="h1" style={AUTH_TITLE_STYLE}>
-                    Youtarr
+                    Tributary
                   </Typography>
                 ) : null}
               </div>
             </div>
+            {/* Tributary: no password prompt when local sign-in is off */}
+            {localLogin && (
             <Typography
               variant="subtitle1"
               style={AUTH_SUBTITLE_STYLE}
@@ -143,9 +149,22 @@ export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
             >
               Enter your username and password below
             </Typography>
+            )}
           </div>
 
+          {/* Tributary: Sign in with Pocket ID (OpenID Connect) */}
+          <OidcSignIn
+            onToken={(token) => {
+              localStorage.setItem('authToken', token);
+              setToken(token);
+              window.location.href = '/subscriptions';
+            }}
+            onLocalLogin={setLocalLogin}
+          />
+
           {/* Login Form */}
+          {/* Tributary: hidden when local sign-in is off */}
+          {localLogin && (
           <form onSubmit={handleLogin} style={{ ['--field-label-background' as string]: 'var(--auth-surface-background)' }}>
             <TextField
               fullWidth
@@ -187,12 +206,12 @@ export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
                 </summary>
                 <div className="mt-2.5">
                   <Typography variant="body2" className="mb-2">
-                    If you have access to the Youtarr host, stop Youtarr, set{' '}
+                    If you have access to the Tributary host, stop Tributary, set{' '}
                     <code>AUTH_PRESET_USERNAME</code> and <code>AUTH_PRESET_PASSWORD</code> in your{' '}
-                    <code>.env</code> file, then restart Youtarr and log in with those credentials.
+                    <code>.env</code> file, then restart Tributary and log in with those credentials.
                   </Typography>
                   <Typography variant="body2">
-                    Advanced fallback: stop Youtarr, remove <code>username</code> and{' '}
+                    Advanced fallback: stop Tributary, remove <code>username</code> and{' '}
                     <code>passwordHash</code> from <code>config/config.json</code>, restart, then
                     complete setup again with the one-time setup token.
                   </Typography>
@@ -220,6 +239,7 @@ export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
               />
             )}
           </form>
+          )}
 
           {/* Footer */}
           <Typography
@@ -227,7 +247,7 @@ export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
             style={AUTH_FOOTER_STYLE}
             color="text.secondary"
           >
-            Youtarr v{packageJson.version}
+            Tributary v{packageJson.version}
           </Typography>
         </Paper>
       </div>

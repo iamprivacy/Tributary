@@ -3,11 +3,13 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
 jest.mock('axios', () => {
   const post = jest.fn();
+  const get = jest.fn();
   const isAxiosError = jest.fn();
   return {
     __esModule: true,
-    default: { post, isAxiosError },
+    default: { post, get, isAxiosError },
     post,
+    get,
     isAxiosError,
   };
 });
@@ -46,6 +48,8 @@ describe('AuthSplash', () => {
   beforeEach(() => {
     setToken.mockReset();
     axios.post.mockReset();
+    axios.get.mockReset();
+    axios.get.mockResolvedValue({ data: { enabled: false, localLogin: true } });
     axios.isAxiosError.mockReset();
     localStorageMock.setItem.mockReset();
     mockUseThemeEngine.mockReturnValue({ showHeaderLogo: false, showHeaderWordmark: false });
@@ -57,32 +61,32 @@ describe('AuthSplash', () => {
     expect(screen.getByLabelText(/username/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/password/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /login/i })).toBeInTheDocument();
-    expect(screen.getByText(/Youtarr v\d+/)).toBeInTheDocument();
+    expect(screen.getByText(/Tributary v\d+/)).toBeInTheDocument();
   });
 
   test('renders plain title when neither logo nor wordmark are shown', () => {
     render(<AuthSplash setToken={setToken} />);
     // Plain text title appears as a heading
-    expect(screen.getByRole('heading', { name: 'Youtarr' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tributary' })).toBeInTheDocument();
   });
 
   test('renders the wordmark image when showHeaderWordmark is true', () => {
     mockUseThemeEngine.mockReturnValue({ showHeaderLogo: true, showHeaderWordmark: true });
     render(<AuthSplash setToken={setToken} />);
     // Logo + wordmark images both render
-    expect(screen.getByAltText('Youtarr logo')).toBeInTheDocument();
-    expect(screen.getByAltText('Youtarr')).toBeInTheDocument();
+    expect(screen.getByAltText('Tributary logo')).toBeInTheDocument();
+    expect(screen.getByAltText('Tributary')).toBeInTheDocument();
     // No plain heading in this branch
-    expect(screen.queryByRole('heading', { name: 'Youtarr' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Tributary' })).not.toBeInTheDocument();
   });
 
   test('renders only the logo when showHeaderLogo is true and wordmark is false', () => {
     mockUseThemeEngine.mockReturnValue({ showHeaderLogo: true, showHeaderWordmark: false });
     render(<AuthSplash setToken={setToken} />);
-    expect(screen.getByAltText('Youtarr logo')).toBeInTheDocument();
-    expect(screen.queryByAltText('Youtarr')).not.toBeInTheDocument();
+    expect(screen.getByAltText('Tributary logo')).toBeInTheDocument();
+    expect(screen.queryByAltText('Tributary')).not.toBeInTheDocument();
     // Plain title is shown when wordmark is false
-    expect(screen.getByRole('heading', { name: 'Youtarr' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tributary' })).toBeInTheDocument();
   });
 
   test('logs in successfully and navigates to /channels', async () => {
@@ -240,5 +244,13 @@ describe('AuthSplash', () => {
     await waitFor(() => {
       expect(setToken).toHaveBeenCalledWith('tok');
     });
+  });
+
+  test('hides the form and shows the provider button when local sign-in is off', async () => {
+    axios.get.mockResolvedValue({ data: { enabled: true, providerName: 'Pocket ID', localLogin: false } });
+    render(<AuthSplash setToken={setToken} />);
+    expect(await screen.findByRole('button', { name: /sign in with pocket id/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/username/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/enter your username and password/i)).not.toBeInTheDocument();
   });
 });
