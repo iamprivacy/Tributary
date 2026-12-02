@@ -2521,7 +2521,7 @@ describe('videoDownloadPostProcessFiles', () => {
       await loadModule();
       await settleAsync(30);
 
-      const episode = 'S2026E100557';
+      const episode = 'S2026E10051403';
       for (const ext of ['mp4', 'jpg', 'nfo']) {
         expect(moveWithRetries).toHaveBeenCalledWith(`${tempDir}/Chan - T [abc123].${ext}`, episodeFile(episode, ext), expect.any(Object));
       }

@@ -137,7 +137,7 @@ Video.init(
       allowNull: true,
       defaultValue: null,
     },
-    // Tributary: the Plex TV show episode (S2026E100501), kept on re-download
+    // Tributary: the Plex TV show episode (S2026E11271230), kept on re-download
     plex_episode: {
       type: DataTypes.STRING(16),
       allowNull: true,

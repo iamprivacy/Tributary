@@ -13,7 +13,7 @@ const plexEpisodes = require('./episodeNumbers');
  * @param {number} [video.timestamp] - Unix seconds of the upload (or stream start)
  * @param {string} [video.upload_date] - YYYYMMDD, used when there is no timestamp
  * @param {string} video.showFolder - The channel folder
- * @returns {Promise<string>} The episode, e.g. S2026E120104
+ * @returns {Promise<string>} The episode, e.g. S2026E11271230
  */
 async function assignForVideo({ id, timestamp, upload_date: uploadDate, showFolder }) {
   const day = plexEpisodes.dayOf({ timestamp, upload_date: uploadDate });

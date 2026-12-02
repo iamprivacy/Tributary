@@ -32,7 +32,7 @@ const RESOLUTIONS = [['2160', '4K (2160p)'], ['1440', '1440p'], ['1080', '1080p'
 const CODECS = [['default', 'Default (no preference)'], ['h264', 'H.264/AVC (best compatibility)'], ['h265', 'H.265/HEVC (balanced)']];
 // Tributary: the file naming modes; the description of the chosen mode shows under the label.
 const NAMING_MODES: Array<[string, string, string]> = [
-  ['plexShow', 'Plex TV show (recommended)', 'Each channel is a show, each upload year a season: Channel/Season 2026/Channel - S2026E100501 - Title [id].mp4. The episode number comes from the upload time and is kept when a video is downloaded again. New downloads only.'],
+  ['plexShow', 'Plex TV show (recommended)', 'Each channel is a show, each upload year a season: Channel/Season 2026/Channel - S2026E11271230 - Title [id].mp4. The episode number is the upload date and time (UTC) and is kept when a video is downloaded again. New downloads only.'],
   ['youtarr', "Youtarr's own", 'The filename template and folder options below.'],
 ];
 const MEDIA_FILES: Array<{ key: 'writeVideoNfoFiles' | 'writeChannelPosters' | 'writeVideoFanart' | 'writeBackdropImages'; label: string; description: string }> = [

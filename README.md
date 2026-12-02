@@ -36,7 +36,7 @@ Tributary runs anywhere Docker does: a Linux server or PC, a NAS, or Docker Desk
 
 Most are in the web interface under **Settings**.
 
-- `fileNamingMode`: `plexShow` (the default) names files as the Plex TV show layout; `youtarr` keeps Youtarr's own naming. With `plexShow`, a video's file is named `Channel - S2026E100541 - Title [id].mp4` inside `Channel/Season 2026/`. The episode number is the upload month, day and a 15-minute slot, so it never changes once given. Clips go in the show's `Other` folder.
+- `fileNamingMode`: `plexShow` (the default) names files as the Plex TV show layout; `youtarr` keeps Youtarr's own naming. With `plexShow`, a video's file is named `Channel - S2026E11271230 - Title [id].mp4` inside `Channel/Season 2026/`. The episode number is the upload month and day, then the upload time in UTC (here 27 November, 12:30), so it never changes once given. Clips go in the show's `Other` folder.
 - `plexPlaylistOutput`: `smartCollection` (the default), `collection` or `playlist`: what a followed playlist becomes in Plex.
 - Live and clips: **Record live streams** and **Include clips** are switches on each channel's settings. Settings > Core has **Watch and clip streams while they record**, which keeps a second copy of the stream to scrub in, at about as much disk again as the recording; turn it off to save the space.
 - Hardware encoding: **Hardware encoding for exact cuts** in Settings > Core (see below).

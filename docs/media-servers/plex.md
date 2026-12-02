@@ -34,7 +34,7 @@ Tributary files every video as a TV episode by default: each channel is a show, 
 
 In Tributary, open **Settings -> Core** and find the **Naming** section:
 
-- **File naming**: leave it on **Plex TV show (recommended)**, the default for new installs. Files are saved as `Channel/Season 2026/Channel - S2026E100541 - Title [id].mp4`.
+- **File naming**: leave it on **Plex TV show (recommended)**, the default for new installs. Files are saved as `Channel/Season 2026/Channel - S2026E11271230 - Title [id].mp4`.
 - **Channel name in embedded title**: turn it **off**. Plex shows the embedded MP4 title as the episode title, and in a TV Shows library the channel is already the show name, so the prefix would only repeat it.
 
 Both settings apply to new downloads only. Set them before you start downloading, or download existing videos again so they pick up the new names.
@@ -62,7 +62,7 @@ Click **Add Library**.
 #### What it looks like
 
 - One show per channel, with the channel's poster.
-- One season per upload year, with episodes in upload order. Each episode number comes from the upload time, so it stays the same even if a video is deleted and downloaded again.
+- One season per upload year, with episodes in upload order. Each episode number is the upload month and day, then the upload time in UTC as HHMM (S2026E11271230 is 27 November at 12:30), so it stays the same even if a video is deleted and downloaded again.
 - Clips and other extras are saved in the show's `Other` folder, so Plex lists them under the show's extras.
 - Followed playlists become smart collections, newest first (see [Native Playlist Sync](#native-playlist-sync)).
 

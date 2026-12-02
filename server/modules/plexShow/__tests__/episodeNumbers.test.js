@@ -8,7 +8,7 @@ const {
   MIN_TITLE_BYTES,
   dayOf,
   prefixFor,
-  timeSlot,
+  timeOfDay,
   episodesOnDisk,
   firstFree,
   assignEpisode,
@@ -31,11 +31,10 @@ describe('episode numbers', () => {
     fs.rmSync(seasonDir, { recursive: true, force: true });
   });
 
-  test('the 15-minute slot runs from 01 at 00:00 to 96 at 23:59 UTC', () => {
-    expect(timeSlot(new Date('2026-10-05T00:00:00Z'))).toBe(1);
-    expect(timeSlot(new Date('2026-10-05T00:15:00Z'))).toBe(2);
-    expect(timeSlot(new Date('2026-10-05T14:03:00Z'))).toBe(57);
-    expect(timeSlot(new Date('2026-10-05T23:59:59Z'))).toBe(96);
+  test('the time of day reads as HHMM in UTC', () => {
+    expect(timeOfDay(new Date('2026-10-05T00:00:00Z'))).toBe(0);
+    expect(timeOfDay(new Date('2026-10-05T12:30:59Z'))).toBe(1230);
+    expect(timeOfDay(new Date('2026-10-05T23:59:59Z'))).toBe(2359);
   });
 
   test('the day is the UTC day of the timestamp, else the upload date', () => {
@@ -43,32 +42,40 @@ describe('episode numbers', () => {
     expect(prefixFor(dayOf({ upload_date: '20260102' }))).toBe('S2026E0102');
   });
 
-  test('a timed upload takes its slot, or the next free one', () => {
-    const timestamp = at('2026-10-05T14:03:00Z');
-    expect(assignEpisode({ id: 'a', timestamp, seasonDir })).toBe('S2026E100557');
-    expect(assignEpisode({ id: 'b', timestamp, seasonDir, takenFromDb: ['S2026E100557', 'S2026E100558'] }))
-      .toBe('S2026E100559');
+  test('a timed upload takes its upload time, or the next free number', () => {
+    const timestamp = at('2026-11-27T12:30:00Z');
+    expect(assignEpisode({ id: 'a', timestamp, seasonDir })).toBe('S2026E11271230');
+    expect(assignEpisode({ id: 'b', timestamp, seasonDir, takenFromDb: ['S2026E11271230', 'S2026E11271231'] }))
+      .toBe('S2026E11271232');
   });
 
-  test('a full 99 falls back to the nearest free number below', () => {
-    const taken = new Set(['S2026E100595', 'S2026E100596', 'S2026E100597', 'S2026E100598', 'S2026E100599']);
-    expect(firstFree('S2026E1005', 96, taken)).toBe('S2026E100594');
+  test('a full 9999 falls back to the nearest free number below', () => {
+    const taken = new Set(['S2026E10059998', 'S2026E10059999']);
+    expect(firstFree('S2026E1005', 9998, taken)).toBe('S2026E10059997');
   });
 
   test('an untimed upload goes after the day\'s timed episodes', () => {
     expect(assignEpisode({
-      id: 'c', upload_date: '20261005', seasonDir, takenFromDb: ['S2026E100557', 'S2026E100410', 'S2026E100502'],
-    })).toBe('S2026E100558');
-    expect(assignEpisode({ id: 'd', upload_date: '20261005', seasonDir })).toBe('S2026E100501');
+      id: 'c', upload_date: '20261005', seasonDir, takenFromDb: ['S2026E10051403', 'S2026E10042000', 'S2026E10050101'],
+    })).toBe('S2026E10052400');
+    expect(assignEpisode({
+      id: 'd', upload_date: '20261005', seasonDir, takenFromDb: ['S2026E10052400'],
+    })).toBe('S2026E10052401');
+  });
+
+  test('older six-digit numbers of the same day are left alone', () => {
+    expect(assignEpisode({
+      id: 'e', timestamp: at('2026-10-05T00:57:00Z'), seasonDir, takenFromDb: ['S2026E100557'],
+    })).toBe('S2026E10050057');
   });
 
   test('a file on disk gives its number back and the others count as taken', () => {
-    fs.writeFileSync(path.join(seasonDir, 'Chan - S2026E100557 - Title [old1].mp4'), '');
+    fs.writeFileSync(path.join(seasonDir, 'Chan - S2026E10051403 - Title [old1].mp4'), '');
     fs.writeFileSync(path.join(seasonDir, 'Chan - S2026E100503 - Ref [xx] here [me1].mp4'), '');
-    expect(episodesOnDisk(seasonDir)).toEqual({ old1: 'S2026E100557', me1: 'S2026E100503' });
+    expect(episodesOnDisk(seasonDir)).toEqual({ old1: 'S2026E10051403', me1: 'S2026E100503' });
 
     expect(assignEpisode({ id: 'me1', timestamp: at('2026-10-05T14:03:00Z'), seasonDir })).toBe('S2026E100503');
-    expect(assignEpisode({ id: 'new', timestamp: at('2026-10-05T14:03:00Z'), seasonDir })).toBe('S2026E100558');
+    expect(assignEpisode({ id: 'new', timestamp: at('2026-10-05T14:03:00Z'), seasonDir })).toBe('S2026E10051404');
     expect(episodesOnDisk(path.join(seasonDir, 'missing'))).toEqual({});
   });
 
@@ -76,6 +83,7 @@ describe('episode numbers', () => {
     expect(seasonOf('S2026E100502')).toBe('2026');
     expect(seasonFolder('S2026E100502')).toBe('Season 2026');
     expect(EPISODE_IN_NAME.exec('Chan - S2026E100502 - T [id].mp4')[1]).toBe('S2026E100502');
+    expect(EPISODE_IN_NAME.exec('Chan - S2026E11271230 - T [id].mp4')[1]).toBe('S2026E11271230');
   });
 });
 

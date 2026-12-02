@@ -1,14 +1,17 @@
 // Plex TV show naming: a channel is a show, the upload year its season and
-// each upload an episode numbered from its upload time, e.g. S2026E100501
-// (MMDD plus a day index). The index is the 15-minute slot of the UTC upload
-// time (01 to 96), moving to the next free number when two uploads share a
-// slot. Uploads known only by day go after the day's timed episodes. The
-// number is assigned at the first download and stored on videos.plex_episode,
-// so a re-download keeps its file name and Plex its watch state.
+// each upload an episode numbered from its upload time, e.g. S2026E11271230
+// (MMDD plus the UTC upload time HHMM: 27 November, 12:30 UTC). Two uploads
+// in the same minute take the next free number. Uploads known only by day
+// start at 2400, after the day's timed episodes. The number is assigned at
+// the first download and stored on videos.plex_episode, so a re-download
+// keeps its file name and Plex its watch state. Older files keep their
+// six-digit numbers (MMDD plus a 15-minute slot); both styles are read.
 const fs = require('fs');
 const { sanitizeNameLikeYtDlp } = require('../filesystem/sanitizer');
 
-const SLOT_MINUTES = 15;
+// The day's part after MMDD: HHMM, four digits.
+const INDEX_DIGITS = 4;
+const UNTIMED_START = 2400;
 const EPISODE_IN_NAME = / - (S\d{4}E\d{6,}) - /;
 const ID_IN_NAME = /\[([^[\]]+)\]/g;
 
@@ -24,6 +27,7 @@ const MAX_TITLE_BYTES = 150;
 const MIN_TITLE_BYTES = 20;
 
 const pad2 = (n) => String(n).padStart(2, '0');
+const pad4 = (n) => String(n).padStart(INDEX_DIGITS, '0');
 
 function validTimestamp(timestamp) {
   return Number.isFinite(timestamp) && timestamp >= 0;
@@ -47,9 +51,9 @@ function prefixFor(day) {
   return `S${day.getUTCFullYear()}E${pad2(day.getUTCMonth() + 1)}${pad2(day.getUTCDate())}`;
 }
 
-/** The 15-minute slot of the UTC day (1 to 96) a time falls in. */
-function timeSlot(date) {
-  return Math.floor((date.getUTCHours() * 60 + date.getUTCMinutes()) / SLOT_MINUTES) + 1;
+/** The UTC time of day as a number read as HHMM, e.g. 1230 for 12:30. */
+function timeOfDay(date) {
+  return date.getUTCHours() * 100 + date.getUTCMinutes();
 }
 
 /** {video id: episode} for the files already in a Season folder. */
@@ -73,20 +77,20 @@ function episodesOnDisk(seasonDir) {
 }
 
 /**
- * The first free index from start up to 99, else the nearest free one below:
- * a third digit would sort after every later day.
+ * The first free index from start up to 9999, else the nearest free one
+ * below: a fifth digit would sort after every later day.
  */
 function firstFree(prefix, start, taken) {
-  const candidates = [];
-  for (let i = start; i < 100; i += 1) candidates.push(i);
-  for (let i = Math.min(start, 100) - 1; i > 0; i -= 1) candidates.push(i);
-  for (const index of candidates) {
-    const episode = `${prefix}${pad2(index)}`;
-    if (!taken.has(episode)) return episode;
+  const limit = 10 ** INDEX_DIGITS;
+  for (let i = start; i < limit; i += 1) {
+    if (!taken.has(`${prefix}${pad4(i)}`)) return `${prefix}${pad4(i)}`;
   }
-  let index = start;
-  while (taken.has(`${prefix}${pad2(index)}`)) index += 1;
-  return `${prefix}${pad2(index)}`;
+  for (let i = Math.min(start, limit) - 1; i >= 0; i -= 1) {
+    if (!taken.has(`${prefix}${pad4(i)}`)) return `${prefix}${pad4(i)}`;
+  }
+  let index = limit;
+  while (taken.has(`${prefix}${index}`)) index += 1;
+  return `${prefix}${index}`;
 }
 
 /**
@@ -99,16 +103,18 @@ function assignEpisode({ id, timestamp, upload_date: uploadDate, seasonDir, take
   if (onDisk[id]) return onDisk[id];
 
   const prefix = prefixFor(dayOf({ timestamp, upload_date: uploadDate }));
+  // Older six-digit numbers of the same day never clash with four-digit times
   const taken = new Set(
-    [...takenFromDb, ...Object.values(onDisk)].filter((ep) => ep && ep.startsWith(prefix))
+    [...takenFromDb, ...Object.values(onDisk)]
+      .filter((ep) => ep && ep.startsWith(prefix) && ep.length === prefix.length + INDEX_DIGITS)
   );
   const start = validTimestamp(timestamp)
-    ? timeSlot(new Date(timestamp * 1000))
-    : Math.max(0, ...[...taken].map((ep) => Number(ep.slice(prefix.length)))) + 1;
+    ? timeOfDay(new Date(timestamp * 1000))
+    : Math.max(UNTIMED_START, ...[...taken].map((ep) => Number(ep.slice(prefix.length)) + 1));
   return firstFree(prefix, start, taken);
 }
 
-/** The season (upload year) of an episode, e.g. '2026' for S2026E100502. */
+/** The season (upload year) of an episode, e.g. '2026' for S2026E11271230. */
 function seasonOf(episode) {
   return episode ? episode.slice(1, 5) : null;
 }
@@ -132,7 +138,7 @@ function cutBytes(text, limit) {
 
 /**
  * An episode's file name without extension:
- * "<Show> - S2026E100501 - <Title> [<id>]". The title gets what 255 bytes
+ * "<Show> - S2026E11271230 - <Title> [<id>]". The title gets what 255 bytes
  * leave after the rest and the slack, at most MAX_TITLE_BYTES; a show name so
  * long the title would get under MIN_TITLE_BYTES is cut here instead.
  */
@@ -150,14 +156,13 @@ function episodeStem(showName, episode, title, id) {
 }
 
 module.exports = {
-  SLOT_MINUTES,
   EPISODE_IN_NAME,
   MIN_TITLE_BYTES,
   MAX_TITLE_BYTES,
   cutBytes,
   dayOf,
   prefixFor,
-  timeSlot,
+  timeOfDay,
   episodesOnDisk,
   firstFree,
   assignEpisode,

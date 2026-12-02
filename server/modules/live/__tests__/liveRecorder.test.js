@@ -125,7 +125,7 @@ describe('liveRecorder', () => {
       channel_id: 'kick-1', video_url: 'https://kick.com/guy', origin: 'live', stream_id: 's1', vod_id: null,
       live_state: 'recording', removed: false, media_type: 'video',
       // 18:07 UTC is the 73rd 15-minute slot of the day
-      plex_episode: 'S2026E120173',
+      plex_episode: 'S2026E12011807',
     });
     const work = path.join(base, '.recordings', String(row.id));
     expect(fs.existsSync(work)).toBe(true);
@@ -249,7 +249,7 @@ describe('liveRecorder', () => {
     expect(recorderProcess.stop).toHaveBeenCalledWith({ pid: 1 });
     parts[0].finish(exitLine({ stopped: true }));
     await settle();
-    const target = path.join(base, 'Kick Guy', 'Season 2026', 'Kick Guy - S2026E120173 - Title [live-s1].mp4');
+    const target = path.join(base, 'Kick Guy', 'Season 2026', 'Kick Guy - S2026E12011807 - Title [live-s1].mp4');
     expect(recorderProcess.join).toHaveBeenCalledWith(path.join(base, '.recordings', '1'), target,
       { metadata: { title: 'Title', show: 'Kick Guy', date: '2026-12-01' } });
     expect(rows[0]).toMatchObject({ live_state: 'completed', filePath: target, fileSize: 1000, duration: 61 });
@@ -323,7 +323,7 @@ describe('liveRecorder', () => {
     recorder.stop(1);
     parts[0].finish(exitLine({ stopped: true }));
     await settle();
-    expect(recorderProcess.join.mock.calls[0][1]).toBe(path.join(base, 'Kick Guy', 'Kick Guy - S2026E120173 - Title [live-s1].mp4'));
+    expect(recorderProcess.join.mock.calls[0][1]).toBe(path.join(base, 'Kick Guy', 'Kick Guy - S2026E12011807 - Title [live-s1].mp4'));
   });
 
   test('a failed join marks the row failed and keeps the parts', async () => {
@@ -354,7 +354,7 @@ describe('liveRecorder', () => {
 
   test('an orphan recording is resumed while its stream is live, and saved once it ended', async () => {
     makeRow({ youtubeId: 'live-s1', youTubeChannelName: 'Kick Guy', youTubeVideoName: 'Title', originalDate: '20261201',
-      channel_id: 'kick-1', origin: 'live', stream_id: 's1', live_state: 'recording', plex_episode: 'S2026E120173' });
+      channel_id: 'kick-1', origin: 'live', stream_id: 's1', live_state: 'recording', plex_episode: 'S2026E12011807' });
     live[1] = kickLive();
     await recorder.check();
     expect(Video.create).not.toHaveBeenCalled();
@@ -376,7 +376,7 @@ describe('liveRecorder', () => {
     expect(status).toMatchObject({
       recordingCount: 1,
       maxRecordings: 3,
-      recordings: [{ videoId: 1, title: 'Title', state: 'recording', plexEpisode: 'S2026E120173',
+      recordings: [{ videoId: 1, title: 'Title', state: 'recording', plexEpisode: 'S2026E12011807',
         channel: { id: 'kick-1', name: 'Kick Guy', platform: 'kick' }, streamStartedAt: '2026-12-01T18:07:00.000Z' }],
       live: [{ channel: { id: 'kick-1' }, recording: true, waiting: false, startedAt: '2026-12-01T18:07:00.000Z' }],
     });
