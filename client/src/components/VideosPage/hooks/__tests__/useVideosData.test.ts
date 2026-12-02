@@ -6,6 +6,11 @@ jest.mock('axios', () => ({
 
 const axios = require('axios');
 
+// Tributary: GET /api/creators answers on its own; `getVideos` sees the /getVideos calls only.
+const getVideos = jest.fn();
+// null makes the creators request fail
+let mockCreators: Array<{ id: number; name: string }> | null = [];
+
 const { useVideosData } = require('../useVideosData');
 
 const baseParams = {
@@ -16,6 +21,7 @@ const baseParams = {
   sortOrder: 'desc' as const,
   search: '',
   channelFilter: '',
+  creatorFilter: '',
   dateFrom: '',
   dateTo: '',
   maxRatingFilter: '',
@@ -52,15 +58,21 @@ const buildResponse = (videos: { id: number; youtubeId: string }[]): {
 describe('useVideosData', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCreators = [];
+    axios.get.mockImplementation((url: string, ...rest: unknown[]) =>
+      url === '/api/creators'
+        ? (mockCreators ? Promise.resolve({ data: mockCreators }) : Promise.reject(new Error('down')))
+        : getVideos(url, ...rest)
+    );
   });
 
   test('does not fetch when token is null', () => {
     renderHook(() => useVideosData({ ...baseParams, token: null }));
-    expect(axios.get).not.toHaveBeenCalled();
+    expect(getVideos).not.toHaveBeenCalled();
   });
 
   test('fetches with the expected query params', async () => {
-    axios.get.mockResolvedValueOnce(buildResponse([{ id: 1, youtubeId: 'a' }]));
+    getVideos.mockResolvedValueOnce(buildResponse([{ id: 1, youtubeId: 'a' }]));
 
     renderHook(() =>
       useVideosData({
@@ -80,8 +92,8 @@ describe('useVideosData', () => {
       })
     );
 
-    await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(1));
-    const url = axios.get.mock.calls[0][0] as string;
+    await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(1));
+    const url = getVideos.mock.calls[0][0] as string;
     expect(url).toContain('deletedFilter=exclude');
     expect(url).toContain('page=2');
     expect(url).toContain('limit=12');
@@ -97,11 +109,46 @@ describe('useVideosData', () => {
     expect(url).toContain('watchedFilter=exclude');
   });
 
+  describe('creator filter', () => {
+    test('with no creators, sends no creatorId and offers no names', async () => {
+      getVideos.mockResolvedValue(buildResponse([{ id: 1, youtubeId: 'a' }]));
+      const { result } = renderHook(() => useVideosData(baseParams));
+      await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(1));
+      expect(getVideos.mock.calls[0][0]).not.toContain('creatorId');
+      expect(result.current.creatorNames).toEqual([]);
+    });
+
+    test('a chosen creator name sends its id, an unknown name sends 0', async () => {
+      mockCreators = [{ id: 7, name: 'Some Creator' }];
+      getVideos.mockResolvedValue(buildResponse([{ id: 1, youtubeId: 'a' }]));
+      const { result, rerender } = renderHook(
+        ({ creatorFilter }) => useVideosData({ ...baseParams, creatorFilter }),
+        { initialProps: { creatorFilter: '' } }
+      );
+      await waitFor(() => expect(result.current.creatorNames).toEqual(['Some Creator']));
+      expect(getVideos.mock.calls[0][0]).not.toContain('creatorId');
+
+      rerender({ creatorFilter: 'Some Creator' });
+      await waitFor(() => expect(getVideos.mock.calls.at(-1)?.[0]).toContain('creatorId=7'));
+
+      rerender({ creatorFilter: 'Nobody' });
+      await waitFor(() => expect(getVideos.mock.calls.at(-1)?.[0]).toContain('creatorId=0'));
+    });
+
+    test('a failing creators request leaves the names empty', async () => {
+      mockCreators = null;
+      getVideos.mockResolvedValue(buildResponse([{ id: 1, youtubeId: 'a' }]));
+      const { result } = renderHook(() => useVideosData(baseParams));
+      await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(1));
+      expect(result.current.creatorNames).toEqual([]);
+    });
+  });
+
   test('omits missingFilter from query string when off', async () => {
-    axios.get.mockResolvedValueOnce(buildResponse([{ id: 1, youtubeId: 'a' }]));
+    getVideos.mockResolvedValueOnce(buildResponse([{ id: 1, youtubeId: 'a' }]));
     renderHook(() => useVideosData(baseParams));
-    await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(1));
-    const url = axios.get.mock.calls[0][0] as string;
+    await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(1));
+    const url = getVideos.mock.calls[0][0] as string;
     expect(url).not.toContain('missingFilter');
     expect(url).not.toContain('deletedFilter');
     expect(url).not.toContain('protectedFilter');
@@ -112,7 +159,7 @@ describe('useVideosData', () => {
     const response = buildResponse([{ id: 1, youtubeId: 'a' }]);
     response.data.hiddenDeletedCount = 4;
     response.data.libraryWarning = { reason: 'empty', path: '/d', message: 'The downloads folder is empty.', heldBack: 2 };
-    axios.get.mockResolvedValueOnce(response);
+    getVideos.mockResolvedValueOnce(response);
 
     const { result } = renderHook(() => useVideosData(baseParams));
 
@@ -121,18 +168,18 @@ describe('useVideosData', () => {
   });
 
   test('reports no hidden deleted count and no warning when the response has none', async () => {
-    axios.get.mockResolvedValueOnce(buildResponse([{ id: 1, youtubeId: 'a' }]));
+    getVideos.mockResolvedValueOnce(buildResponse([{ id: 1, youtubeId: 'a' }]));
 
     const { result } = renderHook(() => useVideosData(baseParams));
 
-    await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.hiddenDeletedCount).toBeNull();
     expect(result.current.libraryWarning).toBeNull();
   });
 
   test('replaces videos when not using infinite scroll', async () => {
-    axios.get.mockResolvedValueOnce(buildResponse([{ id: 1, youtubeId: 'a' }]));
+    getVideos.mockResolvedValueOnce(buildResponse([{ id: 1, youtubeId: 'a' }]));
 
     const { result, rerender } = renderHook(
       (props: typeof baseParams) => useVideosData(props),
@@ -141,7 +188,7 @@ describe('useVideosData', () => {
 
     await waitFor(() => expect(result.current.videos).toHaveLength(1));
 
-    axios.get.mockResolvedValueOnce(buildResponse([{ id: 2, youtubeId: 'b' }]));
+    getVideos.mockResolvedValueOnce(buildResponse([{ id: 2, youtubeId: 'b' }]));
     rerender({ ...baseParams, page: 2 });
 
     await waitFor(() => expect(result.current.videos).toEqual([
@@ -150,7 +197,7 @@ describe('useVideosData', () => {
   });
 
   test('appends and de-duplicates videos when using infinite scroll', async () => {
-    axios.get.mockResolvedValueOnce(buildResponse([
+    getVideos.mockResolvedValueOnce(buildResponse([
       { id: 1, youtubeId: 'a' },
       { id: 2, youtubeId: 'b' },
     ]));
@@ -163,7 +210,7 @@ describe('useVideosData', () => {
     await waitFor(() => expect(result.current.videos).toHaveLength(2));
 
     // Page 2 returns one new video and a duplicate.
-    axios.get.mockResolvedValueOnce(buildResponse([
+    getVideos.mockResolvedValueOnce(buildResponse([
       { id: 2, youtubeId: 'b' },
       { id: 3, youtubeId: 'c' },
     ]));
@@ -175,7 +222,7 @@ describe('useVideosData', () => {
   });
 
   test('exposes a load error message when the request fails', async () => {
-    axios.get.mockRejectedValueOnce(new Error('boom'));
+    getVideos.mockRejectedValueOnce(new Error('boom'));
     const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const { result } = renderHook(() => useVideosData(baseParams));
 
@@ -185,13 +232,13 @@ describe('useVideosData', () => {
   });
 
   test('refetch triggers a fresh axios call', async () => {
-    axios.get.mockResolvedValue(buildResponse([{ id: 1, youtubeId: 'a' }]));
+    getVideos.mockResolvedValue(buildResponse([{ id: 1, youtubeId: 'a' }]));
     const { result } = renderHook(() => useVideosData(baseParams));
 
-    await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getVideos).toHaveBeenCalledTimes(1));
     await act(async () => {
       await result.current.refetch();
     });
-    expect(axios.get).toHaveBeenCalledTimes(2);
+    expect(getVideos).toHaveBeenCalledTimes(2);
   });
 });

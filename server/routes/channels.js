@@ -90,6 +90,7 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
         sortBy: req.query.sortBy,
         sortOrder: req.query.sortOrder,
         subFolder: req.query.subFolder,
+        creatorId: req.query.creatorId, // Tributary: creators
       });
       res.json(result);
     } catch (error) {
@@ -418,7 +419,7 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
    *       For each visible tab, the number of public videos on YouTube (from the
    *       tab's auto-generated playlist, refreshed first when older than 24 hours),
    *       how many of them are downloaded (including videos deleted locally), how many
-   *       are ignored, how many are loaded in Youtarr, and the downloaded percentage.
+   *       are ignored, how many are loaded in Tributary, and the downloaded percentage.
    *       Members-only videos are not counted.
    *     tags: [Channels]
    *     parameters:
@@ -700,7 +701,9 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
       res.json(result);
     } catch (error) {
       console.error('Error updating channel settings:', error);
-      const statusCode = error.message.includes('Cannot change subfolder while downloads are in progress') ? 409 : 500;
+      // Tributary: a bad creator value is the caller's mistake, so 400
+      const statusCode = error.message.includes('Cannot change subfolder while downloads are in progress') ? 409
+        : error.message.startsWith('Invalid creator') ? 400 : 500;
       res.status(statusCode).json({ error: error.message });
     }
   });
@@ -909,7 +912,7 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
    *         schema:
    *           type: string
    *           enum: [off, only, exclude]
-   *         description: Tri-state filter on deleted videos (previously downloaded; deleted in Youtarr or by automatic cleanup, marked as deleted, or removed before Youtarr recorded why)
+   *         description: Tri-state filter on deleted videos (previously downloaded; deleted in Tributary or by automatic cleanup, marked as deleted, or removed before Tributary recorded why)
    *       - in: query
    *         name: maxRating
    *         schema:

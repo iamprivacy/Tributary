@@ -141,6 +141,7 @@ class ChannelCatalog {
     sortBy = 'name',
     sortOrder = 'asc',
     subFolder = null,
+    creatorId = null,
   } = {}) {
     const parsedPage = parseInt(page, 10);
     const parsedPageSize = parseInt(pageSize, 10);
@@ -170,6 +171,10 @@ class ChannelCatalog {
       } else {
         whereClause.sub_folder = normalizedSubFolder;
       }
+    }
+    // Tributary: creator filter; 0 (a name no creator has) matches nothing
+    if (/^\d+$/.test(String(creatorId ?? ''))) {
+      whereClause.creator_id = Number(creatorId);
     }
 
     const sortMap = {

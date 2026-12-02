@@ -1,3 +1,4 @@
+import axios from 'axios'; // Tributary: creators request
 import React, { useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Alert,
@@ -105,6 +106,10 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
   const [newSubscriptionUrl, setNewSubscriptionUrl] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [selectedSubFolder, setSelectedSubFolder] = useState<string | null>(null);
+  // Tributary: creator filter; the list stays empty (filter hidden) when GET /api/creators fails
+  const [creators, setCreators] = useState<Array<{ id: number; name: string }>>([]);
+  const [selectedCreatorId, setSelectedCreatorId] = useState<number | null>(null);
+  const [creatorMenuAnchor, setCreatorMenuAnchor] = useState<null | HTMLElement>(null);
   const [typeFilter, setTypeFilter] = useState<SubscriptionsFilterValue>(() => {
     const navState = location.state as { tab?: unknown } | null;
     return navState?.tab === 'playlists' ? 'playlists' : 'channels';
@@ -146,8 +151,9 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
     searchTerm: channelSearch,
     sortOrder,
     subFolder: selectedSubFolder || undefined,
+    creatorId: selectedCreatorId ?? undefined, // Tributary: creator filter
     append: useInfiniteScroll,
-  }), [token, page, effectivePageSize, channelSearch, sortOrder, selectedSubFolder, useInfiniteScroll]);
+  }), [token, page, effectivePageSize, channelSearch, sortOrder, selectedSubFolder, selectedCreatorId, useInfiniteScroll]);
 
   const {
     channels: serverChannels,
@@ -250,7 +256,17 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
 
   useEffect(() => {
     setPage(1);
-  }, [channelSearch, sortOrder, viewMode, isMobile, selectedSubFolder]);
+  }, [channelSearch, sortOrder, viewMode, isMobile, selectedSubFolder, selectedCreatorId]);
+
+  // Tributary: load the creators for the filter
+  useEffect(() => {
+    if (!token) return;
+    axios
+      .get('/api/creators', { headers: { 'x-access-token': token } })
+      .then((response) => setCreators(Array.isArray(response?.data) ? response.data : []))
+      .catch(() => {});
+  }, [token]);
+  const selectedCreatorName = creators.find((c) => c.id === selectedCreatorId)?.name;
 
   useEffect(() => {
     if (page > pageCount) {
@@ -339,6 +355,7 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
     setNewSubscriptionUrl('');
     // The channel toolbar popups are hidden in playlists view; close any left open.
     setFolderMenuAnchor(null);
+    setCreatorMenuAnchor(null); // Tributary: creator menu
     setMobileActionsAnchorEl(null);
   };
 
@@ -418,6 +435,12 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
   const handleSubFolderSelect = (value: string | null) => {
     setSelectedSubFolder(value);
     setFolderMenuAnchor(null);
+  };
+
+  // Tributary: pick a creator
+  const handleCreatorSelect = (value: number | null) => {
+    setSelectedCreatorId(value);
+    setCreatorMenuAnchor(null);
   };
 
   const handleMobileActionsOpen = (event: React.MouseEvent<HTMLElement>) => {
@@ -525,7 +548,7 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
                 Actions
               </Button>
 
-              {/* Mobile actions menu — opens upward above nav bar */}
+              {/* Mobile actions menu: opens upward above nav bar */}
               <Menu
                 anchorEl={mobileActionsAnchorEl}
                 open={Boolean(mobileActionsAnchorEl)}
@@ -551,6 +574,22 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
                       onClick={() => { handleSubFolderSelect(folder); handleMobileActionsClose(); }}
                     >
                       <ListItemText primary={formatSubFolderLabel(folder)} />
+                    </MenuItem>
+                  )),
+                ]}
+                {/* Tributary: creator items in the mobile menu */}
+                {creators.length > 0 && [
+                  <Divider key="creator-divider" style={{ margin: '4px 0' }} />,
+                  <MenuItem key="creator-all" selected={selectedCreatorId === null} onClick={() => { handleCreatorSelect(null); handleMobileActionsClose(); }}>
+                    <ListItemText primary="All creators" />
+                  </MenuItem>,
+                  ...creators.map((creator) => (
+                    <MenuItem
+                      key={`creator-${creator.id}`}
+                      selected={selectedCreatorId === creator.id}
+                      onClick={() => { handleCreatorSelect(creator.id); handleMobileActionsClose(); }}
+                    >
+                      <ListItemText primary={creator.name} />
                     </MenuItem>
                   )),
                 ]}
@@ -605,11 +644,18 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
                   <FolderSpecialIcon size={18} />
                 </button>
               </Tooltip>
+
+              {/* Tributary: creator filter button */}
+              {creators.length > 0 && (
+                <Button variant="outlined" color="inherit" size="small" onClick={(event) => setCreatorMenuAnchor(event.currentTarget)}>
+                  {selectedCreatorName ? `Creator: ${selectedCreatorName}` : 'Creator'}
+                </Button>
+              )}
             </div>
 
             <div className="flex items-center gap-1">
               <Typography variant="body2" color="text.secondary">
-                {(folderControlActive || channelSearch) ? `Total matching channels: ${total}` : `Total channels: ${total}`}
+                {(folderControlActive || channelSearch || selectedCreatorId !== null) ? `Total matching channels: ${total}` : `Total channels: ${total}`}
               </Typography>
               {viewMode === 'grid' && <DownloadPercentInfo />}
             </div>
@@ -797,6 +843,23 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
             </MenuItem>
           ))
         )}
+      </Menu>
+
+      {/* Tributary: creator menu */}
+      <Menu anchorEl={creatorMenuAnchor} open={Boolean(creatorMenuAnchor)} onClose={() => setCreatorMenuAnchor(null)}>
+        <MenuItem selected={selectedCreatorId === null} onClick={() => handleCreatorSelect(null)}>
+          <ListItemText primary="All creators" />
+        </MenuItem>
+        <Divider style={{ margin: '4px 0' }} />
+        {creators.map((creator) => (
+          <MenuItem
+            key={creator.id}
+            selected={selectedCreatorId === creator.id}
+            onClick={() => handleCreatorSelect(creator.id)}
+          >
+            <ListItemText primary={creator.name} />
+          </MenuItem>
+        ))}
       </Menu>
 
       <Dialog open={dialogOpen} onClose={() => { setDialogOpen(false); setDialogMessage(null); }}>

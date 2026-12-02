@@ -19,9 +19,11 @@ export interface ChannelFilterProps {
   options: string[];
   onChange: (value: string) => void;
   buttonLabel?: string;
+  // Tributary: what the options are called ("Creator" on the Videos page)
+  noun?: string;
 }
 
-function ChannelFilter({ value, options, onChange, buttonLabel }: ChannelFilterProps) {
+function ChannelFilter({ value, options, onChange, buttonLabel, noun = 'Channel' }: ChannelFilterProps) {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -33,7 +35,8 @@ function ChannelFilter({ value, options, onChange, buttonLabel }: ChannelFilterP
     channel.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const label = value ? `Channel: ${value}` : (buttonLabel ?? 'Filter by Channel');
+  const label = value ? `${noun}: ${value}` : (buttonLabel ?? `Filter by ${noun}`);
+  const plural = `${noun.toLowerCase()}s`;
 
   return (
     <>
@@ -59,7 +62,7 @@ function ChannelFilter({ value, options, onChange, buttonLabel }: ChannelFilterP
             type="text"
             size="small"
             fullWidth
-            placeholder="Search channels..."
+            placeholder={`Search ${plural}...`}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             onClick={(e) => e.stopPropagation()}
@@ -96,7 +99,7 @@ function ChannelFilter({ value, options, onChange, buttonLabel }: ChannelFilterP
         {filtered.length === 0 ? (
           <div style={{ padding: '8px 16px' }}>
             <Typography variant="body2" color="text.secondary">
-              No channels found
+              No {plural} found
             </Typography>
           </div>
         ) : (

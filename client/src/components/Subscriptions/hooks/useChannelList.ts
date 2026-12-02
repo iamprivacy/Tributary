@@ -15,6 +15,8 @@ interface UseChannelListParams {
   searchTerm: string;
   sortOrder: 'asc' | 'desc';
   subFolder?: string;
+  // Tributary: creator filter, sent as /getchannels?creatorId=
+  creatorId?: number;
   append?: boolean;
 }
 
@@ -34,6 +36,7 @@ export const useChannelList = ({
   searchTerm,
   sortOrder,
   subFolder,
+  creatorId,
   append = false,
 }: UseChannelListParams) => {
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -86,6 +89,7 @@ export const useChannelList = ({
               search: searchTerm || undefined,
               sortOrder,
               subFolder: subFolder || undefined,
+              creatorId: creatorId || undefined, // Tributary: creator filter
             },
           })
         )
@@ -129,7 +133,7 @@ export const useChannelList = ({
         setLoading(false);
       }
     }
-  }, [token, page, pageSize, searchTerm, sortOrder, subFolder, append]);
+  }, [token, page, pageSize, searchTerm, sortOrder, subFolder, creatorId, append]);
 
   useEffect(() => {
     fetchChannels();

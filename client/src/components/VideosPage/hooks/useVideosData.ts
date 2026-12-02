@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { EnabledChannel, LibraryWarning, PaginatedVideosResponse, VideoData } from '../../../types/VideoData';
 import { ChipFilterMode } from '../../shared/VideoList/types';
@@ -11,6 +11,8 @@ export interface UseVideosDataParams {
   sortOrder: 'asc' | 'desc';
   search: string;
   channelFilter: string;
+  // Tributary: a creator name, '' for none
+  creatorFilter: string;
   dateFrom: string;
   dateTo: string;
   maxRatingFilter: string;
@@ -28,6 +30,8 @@ export interface UseVideosDataResult {
   totalPages: number;
   uniqueChannels: string[];
   enabledChannels: EnabledChannel[];
+  // Tributary: names for the creator filter
+  creatorNames: string[];
   // How many deleted videos the current filters hide; null unless deleted are excluded.
   hiddenDeletedCount: number | null;
   libraryWarning: LibraryWarning | null;
@@ -54,6 +58,7 @@ export function useVideosData({
   sortOrder,
   search,
   channelFilter,
+  creatorFilter,
   dateFrom,
   dateTo,
   maxRatingFilter,
@@ -73,6 +78,11 @@ export function useVideosData({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const latestRequestId = useRef(0);
+  // Tributary: creators load once. Every creator name is offered: GET /api/creators
+  // already leaves out creators without an enabled channel.
+  const [creators, setCreators] = useState<Array<{ id: number; name: string }>>([]);
+  const creatorsRef = useRef(creators);
+  creatorsRef.current = creators;
 
   const fetchVideos = useCallback(async () => {
     if (!token) return;
@@ -88,6 +98,10 @@ export function useVideosData({
     params.append('sortOrder', sortOrder);
     if (search) params.append('search', search);
     if (channelFilter) params.append('channelFilter', channelFilter);
+    // Tributary: an unknown name sends 0, which matches nothing
+    if (creatorFilter) {
+      params.append('creatorId', String(creatorsRef.current.find((c) => c.name === creatorFilter)?.id ?? 0));
+    }
     if (dateFrom) params.append('dateFrom', dateFrom);
     if (dateTo) params.append('dateTo', dateTo);
     if (maxRatingFilter) params.append('maxRating', maxRatingFilter);
@@ -129,7 +143,7 @@ export function useVideosData({
       }
       console.error('Failed to fetch videos:', error);
       setLoadError(
-        'Failed to load videos. Please try refreshing the page. If this error persists, the Youtarr backend may be down.'
+        'Failed to load videos. Please try refreshing the page. If this error persists, the Tributary backend may be down.'
       );
     } finally {
       if (requestId === latestRequestId.current) {
@@ -144,6 +158,7 @@ export function useVideosData({
     sortOrder,
     search,
     channelFilter,
+    creatorFilter,
     dateFrom,
     dateTo,
     maxRatingFilter,
@@ -158,6 +173,17 @@ export function useVideosData({
     fetchVideos();
   }, [fetchVideos]);
 
+  // Tributary: errors ignored, the filter then stays hidden
+  useEffect(() => {
+    if (!token) return;
+    axios
+      .get('/api/creators', { headers: { 'x-access-token': token } })
+      .then((response) => setCreators(Array.isArray(response?.data) ? response.data : []))
+      .catch(() => {});
+  }, [token]);
+
+  const creatorNames = useMemo(() => creators.map((c) => c.name), [creators]);
+
   return {
     videos,
     setVideos,
@@ -165,6 +191,7 @@ export function useVideosData({
     totalPages,
     uniqueChannels,
     enabledChannels,
+    creatorNames,
     hiddenDeletedCount,
     libraryWarning,
     loading,
