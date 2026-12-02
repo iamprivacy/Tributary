@@ -1,5 +1,5 @@
 import React from 'react';
-import { LinearProgress } from '../../ui';
+import NebulaProgress from '../../DownloadManager/NebulaProgress';
 import VideoListToolbar from './VideoListToolbar';
 import VideoListFilterChips, { countActiveFilters } from './VideoListFilterChips';
 import VideoListFilterPanel from './VideoListFilterPanel';
@@ -136,7 +136,7 @@ function VideoListContainer<IdType extends string | number>({
           data-testid="video-list-loading-bar-top"
           style={{ padding: isMobile ? '0 10px' : '0 16px' }}
         >
-          <LinearProgress height={2} />
+          <NebulaProgress variant="busy" thin />
         </div>
       )}
 
@@ -171,7 +171,7 @@ function VideoListContainer<IdType extends string | number>({
           data-testid="video-list-loading-bar-bottom"
           style={{ padding: isMobile ? '0 10px' : '0 16px' }}
         >
-          <LinearProgress height={2} />
+          <NebulaProgress variant="busy" thin />
         </div>
       )}
 

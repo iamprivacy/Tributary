@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
+import NebulaProgress from './DownloadManager/NebulaProgress';
 import {
   Paper,
   Typography,
   TextField,
   Button,
   Alert,
-  LinearProgress,
 } from './ui';
 import axios from 'axios';
 import { serverErrorMessage } from '../utils/requestError';
@@ -231,12 +231,7 @@ export const AuthSplash: React.FC<AuthSplashProps> = ({ setToken }) => {
             </Button>
 
             {loading && (
-              <LinearProgress
-                style={{
-                  marginTop: 16,
-                  borderRadius: 'var(--radius-ui)',
-                }}
-              />
+              <NebulaProgress variant="busy" thin style={{ marginTop: 16 }} />
             )}
           </form>
           )}

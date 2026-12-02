@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import NebulaProgress from './DownloadManager/NebulaProgress';
 import {
   TextField,
   Button,
@@ -6,7 +7,6 @@ import {
   Alert,
   AlertTitle,
   Paper,
-  LinearProgress,
 } from './ui';
 import axios from 'axios';
 import { serverErrorMessage } from '../utils/requestError';
@@ -185,7 +185,7 @@ const InitialSetup: React.FC<InitialSetupProps> = ({ onSetupComplete }) => {
               {loading ? 'Setting up...' : 'Complete Setup'}
             </Button>
 
-            {loading && <LinearProgress style={{ borderRadius: 'var(--radius-ui)' }} />}
+            {loading && <NebulaProgress variant="busy" thin />}
           </form>
 
           <Typography

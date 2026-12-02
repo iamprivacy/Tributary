@@ -1,4 +1,5 @@
 import axios from 'axios'; // Tributary: creators request
+import NebulaProgress from './DownloadManager/NebulaProgress';
 import React, { useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Alert,
@@ -10,7 +11,6 @@ import {
   DialogContent,
   Divider,
   Grid,
-  LinearProgress,
   List,
   Menu,
   MenuItem,
@@ -684,7 +684,7 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
                   isMobile={isMobile}
                 />
                 {loading && displayChannels.length > 0 && !useInfiniteScroll && (
-                  <LinearProgress height={2} style={{ marginBottom: 4 }} />
+                  <NebulaProgress variant="busy" thin style={{ marginBottom: 4 }} />
                 )}
                 {loading && displayChannels.length === 0 ? (
               <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', paddingTop: 24, paddingBottom: 24 }}>
@@ -802,7 +802,7 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
                 ) : (
                   <>
                     {loading && displayChannels.length > 0 && (
-                      <LinearProgress height={2} style={{ marginTop: 4 }} />
+                      <NebulaProgress variant="busy" thin style={{ marginTop: 4 }} />
                     )}
                     <VideoListPaginationBar
                       placement="bottom"

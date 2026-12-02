@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import NebulaProgress from '../NebulaProgress';
 import { supportedSitesText } from '../../../platforms'; // Tributary
 import {
   TextField,
   CircularProgress,
   Tooltip,
-  LinearProgress,
 } from '../../ui';
 import { Add as AddIcon, Clear as ClearIcon } from '../../../lib/icons';
 import { ClipboardPaste as PasteIcon } from 'lucide-react';
@@ -103,10 +103,12 @@ const UrlInput: React.FC<UrlInputProps> = ({ onValidate, isValidating, disabled 
   return (
     <div style={{ position: 'relative' }}>
       {isValidating && (
-        <LinearProgress
+        <NebulaProgress
+          variant="busy"
+          thin
           style={{
             position: 'absolute',
-            top: -4,
+            top: -6,
             left: 0,
             right: 0,
             zIndex: 1,

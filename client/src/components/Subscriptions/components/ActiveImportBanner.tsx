@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
-import { Alert, Button, LinearProgress, Typography } from '../../ui';
+import { Alert, Button, Typography } from '../../ui';
+import NebulaProgress from '../../DownloadManager/NebulaProgress';
 import { ImportJobSummary } from '../../../types/subscriptionImport';
 
 interface ActiveImportBannerProps {
@@ -48,10 +49,10 @@ const ActiveImportBanner: React.FC<ActiveImportBannerProps> = ({ activeImport })
           </Button>
         </div>
         {isInProgress && (
-          <LinearProgress
-            variant="determinate"
+          <NebulaProgress
+            variant="filling"
             value={progressPercent}
-            height={6}
+            thin
           />
         )}
       </div>

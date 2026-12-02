@@ -1,6 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Button, LinearProgress, Typography } from '../../ui';
+import { Button, Typography } from '../../ui';
+import NebulaProgress from '../../DownloadManager/NebulaProgress';
 import { Close as CloseIcon } from '../../../lib/icons';
 
 // Just under the selection bar, which floats above everything else on the page.
@@ -8,7 +9,6 @@ const NOTICE_Z_INDEX = 1398;
 const BOTTOM_GAP_PX = 16;
 // Clears the selection bar that takes the bottom of a phone screen.
 const BOTTOM_GAP_ABOVE_SELECTION_BAR_PX = 76;
-const CHECKING_BAR_HEIGHT_PX = 2;
 
 interface NewVideosNoticeProps {
   // A background refresh of the tab is running.
@@ -71,7 +71,7 @@ const NewVideosNotice: React.FC<NewVideosNoticeProps> = ({ checking, newCount, o
     // Pinned to the bottom edge of the list header (its positioned parent).
     return (
       <div role="status" className="absolute inset-x-0 bottom-0">
-        <LinearProgress variant="indeterminate" height={CHECKING_BAR_HEIGHT_PX} aria-hidden="true" />
+        <NebulaProgress variant="busy" thin aria-hidden="true" />
         <span className="sr-only">Checking for new videos</span>
       </div>
     );

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
+import NebulaProgress from '../../DownloadManager/NebulaProgress';
 import {
   Button,
   Card,
   CardContent,
   Chip,
   IconButton,
-  LinearProgress,
   Typography,
 } from '../../ui';
 import {
@@ -105,10 +105,10 @@ const ImportProgress: React.FC<ImportProgressProps> = ({ jobDetail, onCancel }) 
           />
         </div>
 
-        <LinearProgress
-          variant={jobDetail.total > 0 ? 'determinate' : 'indeterminate'}
+        <NebulaProgress
+          variant={jobDetail.total > 0 ? 'filling' : 'busy'}
           value={percent}
-          height={8}
+          thin
         />
 
         {jobDetail.total > 0 && (
