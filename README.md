@@ -1,89 +1,98 @@
-# Youtarr
+> [!CAUTION]
+> **Experimental: not ready for general use.** This is an early test build, published so it can be tested. Please don't install it yet unless you are helping to test it. Expect bugs and changes that break things between versions, and keep your own backups of anything it touches.
 
-![Backend Coverage](https://img.shields.io/badge/Backend_Coverage-92%25-brightgreen)
-![Frontend Coverage](https://img.shields.io/badge/Frontend_Coverage-93%25-brightgreen)
-![CI Status](https://github.com/DialmasterOrg/Youtarr/workflows/CI%20-%20Lint%20and%20Test/badge.svg)
+# Tributary
 
-Youtarr is a self-hosted YouTube downloader, powered by [yt-dlp](https://github.com/yt-dlp/yt-dlp), that automatically downloads videos from your favorite channels and playlists. It provides metadata for multiple media servers, mirrors your subscribed YouTube playlists into Plex, Jellyfin, and Emby as native playlists, pulls watch status back from those servers so you can filter your library by what's been watched, and refreshes your Plex, Jellyfin, or Emby library after each download so new videos show up right away. Learn more at [youtarr.com](https://youtarr.com).
+Tributary archives channels from YouTube, Rumble, Twitch, Kick, Odysee and BitChute on your own server. It is built on [Youtarr](https://github.com/DialmasterOrg/Youtarr), a self-hosted downloader that follows channels and playlists, downloads new videos on a schedule and keeps them organized for Plex, Jellyfin, Emby and Kodi. Tributary adds the other platforms, live recording, clips and Pocket ID sign-in, and files everything as a TV library: one show per channel, one season per year, one episode per upload.
 
-**Docs:** [dialmasterorg.github.io/Youtarr](https://dialmasterorg.github.io/Youtarr/) - searchable install, configuration, media server, and troubleshooting guides.
+> **Use it responsibly.** Tributary is for keeping your own copies of videos you are allowed to keep. Downloading may break a site's terms of service, and copyright law where you live still applies to everything it saves. You are responsible for what you download and how you use it. Tributary comes with no warranty (see [LICENSE](LICENSE)), and it is not affiliated with or endorsed by any of the sites it works with.
 
-> Don't want to self-host? You can also run Youtarr on [ElfHosted](https://store.elfhosted.com/product/youtarr/) with a managed deployment – see their [Youtarr docs](https://docs.elfhosted.com/app/youtarr/).
+Like Tributary? You can support it on [Buy Me a Coffee](https://buymeacoffee.com/iamprivacy).
 
-> **Like Youtarr?** Consider [supporting the project on Patreon](https://www.patreon.com/c/ChrisDial) to help keep it free and actively developed!
+## Features
 
-https://github.com/user-attachments/assets/a80548fc-bcf9-4ad0-889c-dbd5aac250ee
+- **Six platforms in one place**: YouTube, Rumble, Twitch and Kick channels. Odysee and BitChute channels, and single links from other sites yt-dlp supports, work through yt-dlp alone and are not tested the way the first four are
+- **Plex TV show layout**: each channel is a show, each year a season and each video an episode with a stable number, so episodes sort in upload order. Posters, banners, thumbnails and embedded metadata. Youtarr's own naming stays available as a setting
+- **Playlists as smart collections**: a followed playlist becomes a Plex smart collection, newest first, instead of a fixed list
+- **Live recording**: records Rumble, Twitch and Kick streams as they happen, with Twitch's ads left out, as episodes of the channel's show. Watch a stream while it records and cut a clip from it
+- **Clips**: Twitch and Kick clips per channel, and an editor that clips any download or recording, saved as the show's extras
+- **Convert downloads to save space**: make downloaded videos a lower resolution or audio only (MP3). Tributary downloads the smaller size again when the site has it and re-encodes on your server when it doesn't; a conversion that would come out bigger keeps the original
+- **Deleted videos download again**: a video whose file is gone loses its "downloaded" mark before the next download, so channel downloads pick it up again. Videos removed by automatic cleanup and ignored videos stay skipped, and a setting brings back Youtarr's keep-forever behaviour
+- **Survives restarts**: queued downloads and conversions carry on after an update or a reboot, and a download that was cut off queues its unfinished videos first
+- **Creators**: link one person's channels across platforms
+- **Platform health**: in Settings, each platform's last working check and download, with a test button
+- **Sign-in with Pocket ID** or another OpenID Connect provider, next to or instead of a name and password
+- **Youtarr underneath**: scheduling, quality per channel, cookies, SponsorBlock, notifications, media server refresh, auto-cleanup and the API, all as Youtarr has them
+- **Runs where Docker runs**: two containers (Tributary and MariaDB) for 64-bit x86 and ARM
 
-## Why Youtarr?
+## Quick start
 
-- **No Ads or Tracking**: Watch YouTube content without interruptions
-- **Offline Viewing**: Access your videos anytime, even without internet
-- **Archive Content**: Preserve videos before they're deleted or made private
-- **Works Standalone**: Full functionality without requiring any media server
-- **Family-Friendly**: Create curated, safe YouTube experiences with multi-library support
-- **Media Server Ready**: Downloads videos with proper organization and metadata for Plex, Kodi, Jellyfin, and Emby.
+Tributary runs anywhere Docker does: a Linux server or PC, a NAS, or Docker Desktop on a Mac or Windows PC. Make two folders, download one file, change four lines and start it.
 
-## Key Features
+- [Install guide](docs/install.md) for any Docker host
+- [Synology guide](docs/synology.md) for Container Manager, with no terminal
 
-### Downloading
+## Settings worth knowing
 
-- **Channel Subscriptions**: Subscribe to channels and auto-download new videos, shorts, and streams with per-tab controls. You can bring over your existing YouTube subscriptions from a Google Takeout file or a one-time cookies file ([guide](docs/USAGE_GUIDE.md#import-youtube-subscriptions))
-- **Playlist Subscriptions**: Subscribe to YouTube playlists and auto-download their videos into the right channel folders. Youtarr mirrors each playlist into Plex, Jellyfin, and Emby as a native playlist and writes a universal `.m3u` file for any other player
-- **One-Off Downloads**: Paste a video URL and preview it before downloading, or queue the video you're watching with the Send to Youtarr bookmarklet. It also works from your phone with Apple Shortcuts or Tasker ([guide](docs/API_INTEGRATION.md#bookmarklet-setup))
-- **Find on YouTube**: Search YouTube for channels and videos from inside Youtarr. Video results show what you've already downloaded, and a click subscribes to a channel or queues a download
-- **Quality and Format**: Global and per-channel resolution (360p to 4K), MP3 alongside or instead of video, and automatic removal of sponsored segments with SponsorBlock
-- **Cookies and Members-Only Videos**: Use a cookies file for videos that need a signed-in account, with a Test cookies button to check it still works. If the account is a member of a channel, Youtarr downloads that channel's members-only videos too ([details](docs/CONFIG.md#members-only-videos))
+Most are in the web interface under **Settings**.
 
-### Your library
+- `fileNamingMode`: `plexShow` (the default) names files as the Plex TV show layout; `youtarr` keeps Youtarr's own naming. With `plexShow`, a video's file is named `Channel - S2026E100541 - Title [id].mp4` inside `Channel/Season 2026/`. The episode number is the upload month, day and a 15-minute slot, so it never changes once given. Clips go in the show's `Other` folder.
+- `plexPlaylistOutput`: `smartCollection` (the default), `collection` or `playlist`: what a followed playlist becomes in Plex.
+- Live and clips: **Record live streams** and **Include clips** are switches on each channel's settings. Settings > Core has **Watch and clip streams while they record**, which keeps a second copy of the stream to scrub in, at about as much disk again as the recording; turn it off to save the space.
+- Hardware encoding: **Hardware encoding for exact cuts** in Settings > Core (see below).
+- Converting: **Default size when converting a video** in Settings > Core (720p unless changed) is picked first in the Convert dialog. See [Converting Downloaded Videos](docs/USAGE_GUIDE.md#converting-downloaded-videos).
+- Download history: **Keep download history after files are gone** in Settings > Core (off by default) keeps Youtarr's behaviour, where a deleted video is never downloaded again. Settings > Maintenance > **Forget download history** clears the marks left on videos whose files are gone.
 
-- **Organized by Channel**: Each channel gets its own folder, and you can group channels into subfolders (e.g., `__kids`, `__music`, `__news`) to create separate media server libraries
-- **Custom Filenames**: Choose how your video files are named with a template, with a live preview and ready-made presets ([details](docs/CONFIG.md#video-filename-template))
-- **Metadata**: NFO files, poster images, and embedded MP4 metadata for all media servers, plus content ratings (`G`, `PG`, `PG-13`, `R`, and so on) per video or per channel and extra tags per channel
-- **Browse and Play**: Search and filter every video from your channels, with tabs for Videos, Shorts, and Streams. Click a thumbnail to see its details and play a downloaded video right in your browser; no media server required
-- **Filesystem Rescan**: Move, rename, or convert files outside Youtarr (e.g., `.mp4` to `.mkv`) and a rescan catches up, either on its daily schedule or when you start one from Settings -> Maintenance & Rescan. If your downloads drive or network share isn't mounted, Youtarr holds downloads and leaves your library alone instead of marking everything missing
+## Environment variables
 
-### Media servers and integrations
+Tributary's own variables, set in the compose file. Youtarr's are in [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md).
 
-- **Library Refresh**: Youtarr refreshes your Plex, Jellyfin, or Emby library after each download, so new videos show up right away
-- **Watch Status Sync**: Pull watched state from Plex, Jellyfin, and Emby for every user on the server, show a Watched chip on listing pages, and filter your library by watched or unwatched. It's one-way; Youtarr never writes back to your servers
-- **Sonarr and Radarr**: Add Youtarr to Sonarr or Radarr as an indexer and download client. A search there finds matching YouTube videos, Youtarr downloads the one that gets grabbed, and Sonarr or Radarr imports it into its own library ([guide](docs/SONARR_RADARR.md))
-- **REST API**: Full API with interactive [Swagger/OpenAPI documentation](http://localhost:3087/swagger) for automation and integrations
-- **Dashboards**: Show your library totals and download status in [Homarr](https://homarr.dev) or [LobsterBoard](https://github.com/Curbob/LobsterBoard), or read the same status from any monitoring tool. The key a dashboard stores is read-only and cannot start downloads ([guide](docs/API_INTEGRATION.md#dashboards))
-- **Notifications and RSS**: Optional alerts for new downloads, failures, cleanup, and storage pauses via Apprise (Discord, Slack, Telegram, email, Pushover, Gotify, ntfy, Matrix, and more), or follow new downloads in your RSS reader with a private feed ([guide](docs/USAGE_GUIDE.md#rss-feeds))
+| Variable | What it does |
+|----------|--------------|
+| `PUID`, `PGID` | Run as this user and group id. Unset, Tributary runs as the owner of the videos folder. If that account cannot write to Tributary's folders (Synology's folder permissions can refuse it), Tributary runs as root, as Youtarr does, and says so in its log |
+| `PUBLIC_URL` | The address you open Tributary at, such as `https://tributary.example.com`. Needed for Pocket ID; the callback address is built from it only |
+| `OIDC_ISSUER` | Your OpenID Connect provider's address (Pocket ID's `APP_URL`) |
+| `OIDC_CLIENT_ID` | The client's id |
+| `OIDC_CLIENT_SECRET` | The client's secret |
+| `OIDC_PROVIDER_NAME` | The name on the sign-in button. Default `Pocket ID` |
+| `OIDC_ALLOWED_GROUPS` | Optional: comma-separated groups; the user must be in one |
+| `LOCAL_LOGIN` | `false` removes the name and password form. Honoured only while the provider is set up |
+| `TRIBUTARY_HELPER` | Path of the Python helper for the other platforms. Default `helper/cli.py` in the image |
+| `VAAPI_DEVICE` | The graphics device for hardware encoding, if not the first `/dev/dri/renderD*` |
 
-### Automation and storage
+## Sign-in with Pocket ID
 
-- **Scheduling**: Choose how often automatic downloads and maintenance tasks run (a preset, a daily time, or a cron expression), see when each task last ran and how long it took, and start any of them right away with Run now
-- **Auto-Cleanup and Storage Limits**: Remove videos by age, free space, or watched status, with a dry-run preview first and protection for the videos, channels, and newest downloads you want to keep. You can also pause downloads when your library passes a size you set or free space runs low
+Tributary can sign you in with [Pocket ID](https://pocket-id.org) (passkeys) or any other OpenID Connect provider, instead of or next to a name and password.
 
-### Running it
+1. In Pocket ID, go to **Administration > OIDC Clients** and click **Add OIDC Client**. Name it Tributary, keep it a confidential client (not a public one; Tributary has a backend, and uses PKCE as well), and add the callback URL `<PUBLIC_URL>/auth/oidc/callback`, for example `https://tributary.example.com/auth/oidc/callback`. Copy the client secret when it is shown; Pocket ID shows it only once.
+2. On the client's **Access** tab, under **Allowed User Groups**, choose the groups that may use Tributary (a new client admits nobody until you do). This is the main control; `OIDC_ALLOWED_GROUPS` is an optional second check in Tributary.
+3. Set `PUBLIC_URL`, `OIDC_ISSUER` (your Pocket ID address), `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` in the compose file. Tributary's container must reach the provider's address itself, since it fetches tokens from it directly. Start Tributary again.
+4. The sign-in screen now has **Sign in with Pocket ID**. Once it works you can set `LOCAL_LOGIN=false` to remove the password form; it stays on while the provider isn't set up, so a mistake never leaves Tributary open.
 
-- **Web Interface**: Manage everything through a responsive (PC or mobile) web UI with built-in authentication
-- **Platform Guides**: Configurable storage paths and setup guides for Unraid (with a Community Applications template), Synology, Asustor, and Portainer
-- **VPN Support**: Route Youtarr's traffic through a [Gluetun](https://github.com/qdm12/gluetun) VPN container with an optional Compose override
+Keep the `AUTH_PRESET_USERNAME` and `AUTH_PRESET_PASSWORD` lines even with `LOCAL_LOGIN=false` (or a name and password saved earlier): Tributary does not open until a local sign-in exists. Sessions are Youtarr's (a token in the browser, valid for seven days). Signing out ends the Tributary session only: there is no provider sign-out yet.
 
-## How Youtarr compares
+## Hardware Encoding
 
-Youtarr predates [Pinchflat](https://github.com/kieraneglin/pinchflat) (first commits May 2023 vs. January 2024); the two arrived at similar solutions independently and have evolved in parallel since. For a side-by-side of where Youtarr, Pinchflat, and [Tube Archivist](https://github.com/tubearchivist/tubearchivist) differ on Plex integration, Sonarr and Radarr support, in-app playback, watch-status tracking, content ratings, REST API, filename templating, and transcript search, see the [comparison doc](docs/YOUTARR_VS_ALTERNATIVES.md).
+> **Experimental and untested.** Hardware encoding has not yet been tried on a real Intel chip. It falls back to the CPU whenever it fails, so turning it on can't stop clips being made; please report whether it works on yours.
 
-## Quick Start
+Only an **Exact cut** clip re-encodes video. Downloads, recordings, the live preview and instant clips are copies and need next to no processing power, so hardware encoding changes nothing for them. On a computer with an Intel graphics chip (Quick Sync), exact cuts can be encoded on the chip instead of the CPU, which is faster and leaves the CPU free for downloads and recordings:
 
-You'll need Docker, Docker Compose, Git, and a Bash shell (Git Bash on Windows). See the [Installation Guide](docs/INSTALLATION.md) for prerequisites, install methods, initial setup, and updating.
+1. Pass the chip to the container: remove the `# ` from the two `devices:` lines in the compose file (`/dev/dri:/dev/dri`) and recreate the container. The start script joins the group that owns the device, so no extra permissions are needed.
+2. Turn on **Hardware encoding for exact cuts** in Settings > Core.
+3. Settings > Maintenance & Rescan shows **Hardware encoding** as working, with the device it uses, or the reason it can't be used.
 
-> **Heads up:** Youtarr runs exclusively via Docker; direct `npm start`/Node deployments are unsupported.
-
-> Want to try unreleased features? See [Using Development Builds](docs/DEVELOPMENT.md#using-development-builds) for the bleeding-edge `dev-latest` image.
-
-> **Database note for Docker Desktop/ARM/NAS users:** Fresh installs started with `./start.sh` use Docker named-volume storage for MariaDB. Existing bind-mounted installs and plain `docker compose up -d` installs may use `./database`; on virtualized filesystems this can be risky for MariaDB schema migrations. If you see `Table ... doesn't exist in engine` or `Incorrect information in file` errors, or if you want to proactively migrate, see [Database Management](docs/DATABASE.md#migrating-from-bind-mount-to-named-volume).
+It uses ffmpeg's VA-API encoder (`h264_vaapi`) with Intel's drivers, which the x86 image includes; the ARM image has no drivers for it. If an encode on the chip fails, the clip is encoded on the CPU instead and the activity log says why. Many NAS processors, such as Xeon and Atom models, have no graphics chip and so no Quick Sync; `/dev/dri` is then missing.
 
 ## Documentation
+
+These guides come from Youtarr and describe the shared base. They use Youtarr's names for things, such as the container `youtarr`, its database `youtarr-db`, port 3087 and the `./start.sh` scripts: with Tributary's compose files the containers are `tributary` and `tributary-db` and the port is 5050. For installing and backing up Tributary, use the two guides above.
 
 ### Setup & Configuration
 - [Installation Guide](docs/INSTALLATION.md) - Install methods, initial setup, and updating
 - [Usage Guide](docs/USAGE_GUIDE.md) - Step-by-step tutorials for common tasks
-- [Sonarr and Radarr](docs/SONARR_RADARR.md) - Use Youtarr as an indexer and download client for Sonarr and Radarr
+- [Sonarr and Radarr](docs/SONARR_RADARR.md) - Use Tributary as an indexer and download client for Sonarr and Radarr
 - [Configuration Reference](docs/CONFIG.md) - All configuration options
-- [Download Folder Structure](docs/YOUTARR_DOWNLOADS_FOLDER_STRUCTURE.md) - How Youtarr names and organizes your files on disk
+- [Download Folder Structure](docs/YOUTARR_DOWNLOADS_FOLDER_STRUCTURE.md) - How files are named and organized on disk
 - [Environment Variables](docs/ENVIRONMENT_VARIABLES.md) - Docker environment settings
 - [Authentication Setup](docs/AUTHENTICATION.md) - Security and access control
 
@@ -97,8 +106,6 @@ You'll need Docker, Docker Compose, Git, and a Bash shell (Git Bash on Windows).
 
 ### Platform Guides
 - [Synology NAS](docs/platforms/synology.md) - DSM 7+ optimized setup
-- [Unraid](docs/platforms/unraid.md) - Community Applications template
-- [Asustor NAS](docs/platforms/asustor.md) - App Central community package
 - [Portainer](docs/platforms/portainer.md) - Stack setup that keeps your data in folders you choose
 - [External Database](docs/platforms/external-db.md) - Using existing MariaDB/MySQL
 
@@ -107,56 +114,18 @@ You'll need Docker, Docker Compose, Git, and a Bash shell (Git Bash on Windows).
 - [Database Management](docs/DATABASE.md) - Database configuration and maintenance
 - [Docker Configuration](docs/DOCKER.md) - Advanced Docker settings
 - [Development Guide](docs/DEVELOPMENT.md) - Contributing, development setup, and using bleeding-edge dev builds
-- [API Documentation](http://localhost:3087/swagger) - Interactive Swagger/OpenAPI documentation (requires running instance)
 - [API Integration](docs/API_INTEGRATION.md) - API keys, the bookmarklet, phone shortcuts, and dashboards (Homarr, LobsterBoard)
 - [External API](docs/EXTERNAL_API.md) - Opt-in API (off by default) that lets other apps browse your library and request videos or channels, with per-key permissions and approvals
-- [Gluetun Integration](docs/GLUETUN_INTEGRATION.md) - Gluetun VPN integration for Youtarr
+- [Gluetun Integration](docs/GLUETUN_INTEGRATION.md) - Gluetun VPN integration
 
 ### Help & Support
 - [Troubleshooting Guide](docs/TROUBLESHOOTING.md) - Common issues and solutions
-- [GitHub Issues](https://github.com/DialmasterOrg/Youtarr/issues) - Report bugs or request features
-- [Discord Server](https://discord.gg/68rvWnYMtD) - Join the community for help and discussion
+- [GitHub Issues](https://github.com/iamprivacy/tributary/issues) - Report bugs or request features
 
-## Contributing
+## Upstream
 
-Interested in contributing to Youtarr? We welcome contributions of all kinds!
-
-- [Contributing Guide](CONTRIBUTING.md) - How to contribute, coding standards, and development workflow
-- [Development Guide](docs/DEVELOPMENT.md) - Technical setup and architecture details
-- [Contributors](CONTRIBUTORS.md) - People who have helped build Youtarr
-
-## Screenshots
-
-<details>
-<summary>Click to view screenshots</summary>
-
-### Channel Management (using "Dark Modern" theme)
-<img width="1522" height="850" alt="image" src="https://github.com/user-attachments/assets/76a23a1a-2c8d-4c27-8ebc-4f430917a2e7" />
-
-### Video Browser (using "Playful (Classic)" theme)
-<img width="1507" height="1298" alt="image" src="https://github.com/user-attachments/assets/b7b50a72-942c-4653-930f-270ca27ac888" />
-
-### Settings (using "Bold Flat" theme)
-<img width="1524" height="1296" alt="image" src="https://github.com/user-attachments/assets/3d6c28a6-c564-4972-b275-71da11dc39e9" />
-
-### Download Manager (Dark Modern)
-<img width="1521" height="1297" alt="image" src="https://github.com/user-attachments/assets/3a13c822-af39-4498-8e2c-9dcc990b3cfb" />
-
-### Individual Video Modal (Playful Classic)
-<img width="1523" height="1117" alt="image" src="https://github.com/user-attachments/assets/6d08ac34-544b-4e8c-8bfe-5b8fd3f341fe" />
-
-### Search for videos on YouTube from in-app (Bold Flat)
-<img width="1507" height="1120" alt="image" src="https://github.com/user-attachments/assets/1c42f56e-57a3-41b5-b1c7-89f5552d3c99" />
-
-### Responsive for mobile (Bold Flat)
-<img width="340" height="757" alt="image" src="https://github.com/user-attachments/assets/79f153ef-01d0-4238-8f11-d04f5ea6aad8" />
-
-</details>
-
-## Legal Disclaimer
-
-Youtarr is not affiliated with YouTube or Plex. Users are responsible for ensuring their use complies with YouTube's Terms of Service and applicable copyright laws. This tool is intended for personal use with content you have the right to download.
+Tributary tracks Youtarr releases: Youtarr's code is imported as it is, with Tributary's changes marked `// Tributary:` or kept in new files, and merged into this tree. [UPSTREAM.md](UPSTREAM.md) records the Youtarr release this tree is based on, what the import changes, and how to update.
 
 ## License
 
-Licensed under the ISC License. See [LICENSE.md](LICENSE.md) for details.
+Tributary's own code is under the MIT License, see [LICENSE](LICENSE). The Youtarr code it is built on is under the ISC License, see [LICENSE.md](LICENSE.md). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists everything else the Docker image ships and its licenses.

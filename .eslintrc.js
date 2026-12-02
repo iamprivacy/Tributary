@@ -1,4 +1,6 @@
 module.exports = {
+  // Tributary: stop the lookup here, so a checkout inside another folder with its own config still lints
+  root: true,
   settings: {
     react: {
       version: "18.2",

@@ -1,6 +1,6 @@
 {
   "name": "client",
-  "version": "1.97.2",
+  "version": "0.0.1",
   "private": true,
   "type": "module",
   "proxy": "http://localhost:3011",
@@ -9,6 +9,7 @@
     "npm": ">=11.10.0"
   },
   "dependencies": {
+    "@fontsource-variable/roboto-flex": "^5.3.0",
     "@fontsource/archivo": "^5.2.8",
     "@fontsource/ibm-plex-sans": "^5.2.8",
     "@fontsource/outfit": "^5.2.8",
@@ -42,6 +43,7 @@
     "clsx": "^2.1.1",
     "cronstrue": "^3.27.0",
     "date-fns": "^2.30.0",
+    "hls.js": "^1.7.4",
     "lodash": "^4.17.21",
     "lucide-react": "^0.575.0",
     "react": "^18.2.0",
