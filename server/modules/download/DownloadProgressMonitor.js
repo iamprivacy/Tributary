@@ -81,7 +81,8 @@ class DownloadProgressMonitor {
 
       const percent = Number(parsed.percent.replace('%', '').trim());
       const downloaded = Number(parsed.downloaded) || 0;
-      const total = Number(parsed.total) || 0;
+      // Streams sent in pieces only know an estimate, which yt-dlp prints as a decimal.
+      const total = Math.round(Number(parsed.total)) || 0;
       const speed = Number(parsed.speed) || 0;
 
       return {

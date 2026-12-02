@@ -423,8 +423,11 @@ class ChannelVideosService {
       throw new Error(`A fetch operation is already in progress for this channel tab (started ${activeOperation.startTime})`);
     }
 
-    // Register this fetch operation
+    // Register this fetch operation; cancelFetchAllChannelVideos stops it through cancel.
+    const controller = new AbortController();
+    const signal = controller.signal;
     fetchRegistry.set(fetchKey, {
+      cancel: () => controller.abort(),
       startTime: new Date().toISOString(),
       type: FETCH_ALL_TYPE,
       tabType: tabType,
@@ -449,7 +452,7 @@ class ChannelVideosService {
         // Tributary: other platforms list through the helper.
         // shortcut: Load More on the clips tab lists the past week only, upgrade with an all_time flag on the clips command when a backfill is wanted
         const listPlatform = tabType === TAB_TYPES.CLIPS ? platforms.listClips : platforms.listVideos;
-        const result = platforms.isOtherPlatform(channel) ? await listPlatform(channel, MAX_LOAD_MORE_VIDEOS, { timeoutMs: LOAD_MORE_HELPER_TIMEOUT_MS }) : await channelYtdlpExecutor.withTempFile('channel-all-videos', async (outputFilePath) => {
+        const result = platforms.isOtherPlatform(channel) ? await listPlatform(channel, MAX_LOAD_MORE_VIDEOS, { timeoutMs: LOAD_MORE_HELPER_TIMEOUT_MS, signal }) : await channelYtdlpExecutor.withTempFile('channel-all-videos', async (outputFilePath) => {
           // Streamed entries (one JSON line each, printed as each page of the
           // tab arrives) let the fetch-status endpoint report a running count.
           const args = YtdlpCommandBuilder.buildMetadataFetchArgs(canonicalUrl, {
@@ -465,7 +468,7 @@ class ChannelVideosService {
             }
             fetchRegistry.update(fetchKey, { progress: { itemsFetched, stage: 'listing' } });
           };
-          const content = await channelYtdlpExecutor.executeYtDlpCommand(args, outputFilePath, { onStdoutData });
+          const content = await channelYtdlpExecutor.executeYtDlpCommand(args, outputFilePath, { onStdoutData, signal });
 
           const entries = parseEntryLines(content);
           const videos = videoEntryParser.extractVideosFromYtDlpResponse({ entries }, channel.default_rating);
@@ -530,6 +533,21 @@ class ChannelVideosService {
       // Always clear the active fetch record, whether successful or failed
       fetchRegistry.delete(fetchKey);
     }
+  }
+
+  /**
+   * Stop a running full fetch of a channel tab (the user closed Download All).
+   * Only an explicit cancel stops it: a dropped connection (locked phone, proxy
+   * timeout) lets it finish and save, for the fetch-status endpoint to report.
+   * @param {string} channelId - Channel ID
+   * @param {string} tabType - Tab type of the fetch
+   * @returns {boolean} - Whether a running fetch was stopped
+   */
+  cancelFetchAllChannelVideos(channelId, tabType) {
+    const entry = fetchRegistry.get(`${channelId}:${tabType}`);
+    if (!entry || entry.type !== FETCH_ALL_TYPE || typeof entry.cancel !== 'function') return false;
+    entry.cancel();
+    return true;
   }
 }
 

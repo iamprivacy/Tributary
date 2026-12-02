@@ -1060,6 +1060,10 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
       const result = await channelModule.fetchAllChannelVideos(channelId, page, pageSize, downloadedFilter, tabType);
       res.status(200).json(result);
     } catch (error) {
+      if (error.code === 'ABORTED') {
+        req.log.info({ channelId, tabType }, 'Full video fetch cancelled');
+        return res.status(409).json({ success: false, error: 'FETCH_CANCELLED', message: 'The fetch was cancelled' });
+      }
       req.log.error({ err: error, channelId }, 'Failed to fetch all channel videos');
 
       const isConcurrencyError = error.message.includes('fetch operation is already in progress');
@@ -1137,6 +1141,34 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
    *                       type: string
    *                       format: date-time
    */
+  /**
+   * @swagger
+   * /api/channels/{channelId}/fetch-all/cancel:
+   *   post:
+   *     summary: Stop a running full fetch of a channel tab
+   *     tags: [Channels]
+   *     parameters:
+   *       - in: path
+   *         name: channelId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: query
+   *         name: tabType
+   *         schema:
+   *           type: string
+   *           default: videos
+   *     responses:
+   *       200:
+   *         description: Whether a running fetch was stopped
+   */
+  router.post('/api/channels/:channelId/fetch-all/cancel', verifyToken, (req, res) => {
+    const { channelId } = req.params;
+    const tabType = req.query.tabType || 'videos';
+    const cancelled = channelModule.cancelFetchAllChannelVideos(channelId, tabType);
+    res.status(200).json({ cancelled });
+  });
+
   router.get('/api/channels/:channelId/fetch-status', verifyToken, async (req, res) => {
     const { channelId } = req.params;
     const tabType = req.query.tabType || null;

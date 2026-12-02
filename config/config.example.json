@@ -52,6 +52,7 @@
   "downloadThrottledRate": "100K",
   "downloadRetryCount": 2,
   "downloadAutoRetryCount": 1,
+  "downloadConcurrentFragments": 4,
   "enableStallDetection": true,
   "stallDetectionWindowSeconds": 30,
   "stallDetectionRateThreshold": "100K",

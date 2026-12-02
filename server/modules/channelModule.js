@@ -218,6 +218,16 @@ class ChannelModule {
   async fetchAllChannelVideos(channelId, requestedPage = 1, requestedPageSize = 50, downloadedFilter = 'off', tabType = TAB_TYPES.VIDEOS) {
     return channelVideosService.fetchAllChannelVideos(channelId, requestedPage, requestedPageSize, downloadedFilter, tabType);
   }
+
+  /**
+   * Stop a running full fetch of a channel tab.
+   * @param {string} channelId - Channel ID
+   * @param {string} tabType - Tab type of the fetch
+   * @returns {boolean} - Whether a running fetch was stopped
+   */
+  cancelFetchAllChannelVideos(channelId, tabType) {
+    return channelVideosService.cancelFetchAllChannelVideos(channelId, tabType);
+  }
 }
 
 module.exports = new ChannelModule();

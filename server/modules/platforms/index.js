@@ -110,11 +110,12 @@ function helperEnv() {
   return { ...process.env, PYTHONPATH: [own, process.env.PYTHONPATH].filter(Boolean).join(':') };
 }
 
-function runHelper(args, { input = {}, timeoutMs = HELPER_TIMEOUT_MS } = {}) {
+function runHelper(args, { input = {}, timeoutMs = HELPER_TIMEOUT_MS, signal } = {}) {
   const command = args[0];
   return new Promise((resolve, reject) => {
     const child = execFile('python3', [helperPath(), ...args], {
       timeout: timeoutMs,
+      signal,
       maxBuffer: HELPER_MAX_OUTPUT,
       env: helperEnv(),
     },(err, stdout, stderr) => {
@@ -126,6 +127,9 @@ function runHelper(args, { input = {}, timeoutMs = HELPER_TIMEOUT_MS } = {}) {
       }
       if (!err && answer && typeof answer === 'object' && !answer.error) {
         return resolve(answer);
+      }
+      if (err && err.name === 'AbortError') {
+        return reject(helperError(command, `Platform helper ${command} was cancelled`, 'ABORTED', stderr));
       }
       if (err && err.killed) {
         return reject(helperError(command, `Platform helper ${command} timed out after ${timeoutMs}ms`, 'YT_DLP_TIMEOUT', stderr));
@@ -212,9 +216,9 @@ function listClips(channel, limit, options) {
   return listThrough('clips', channel, limit, options);
 }
 
-async function listThrough(command, channel, limit, { timeoutMs } = {}) {
+async function listThrough(command, channel, limit, { timeoutMs, signal } = {}) {
   const count = Math.max(1, Math.floor(Number(limit)) || 1);
-  const answer = await runHelper([command, channel.url, String(count)], { timeoutMs });
+  const answer = await runHelper([command, channel.url, String(count)], { timeoutMs, signal });
   const listed = Array.isArray(answer.videos) ? answer.videos : [];
   const videos = listed
     .filter((video) => video && video.video_id && video.url)

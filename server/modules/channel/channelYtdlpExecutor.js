@@ -18,9 +18,10 @@ class ChannelYtdlpExecutor {
    * @param {Object} options - Options object
    * @param {Function} options.onStdoutData - Called with each raw stdout chunk as it arrives
    * @param {number|null} options.timeoutMs - Optional deadline for bounded metadata calls
+   * @param {AbortSignal} [options.signal] - Stops yt-dlp when aborted (the caller went away)
    * @returns {Promise<string>} - Output content if outputFile provided
    */
-  async executeYtDlpCommand(args, outputFile = null, { onStdoutData, timeoutMs = null } = {}) {
+  async executeYtDlpCommand(args, outputFile = null, { onStdoutData, timeoutMs = null, signal } = {}) {
     const ytDlp = spawnYtDlp(args, {
       env: {
         ...process.env,
@@ -58,19 +59,26 @@ class ChannelYtdlpExecutor {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
+        signal?.removeEventListener('abort', onAbort);
         callback(value);
       };
-      const timeout = timeoutMs > 0 ? setTimeout(() => {
-        const error = new Error(`yt-dlp channel metadata request timed out after ${timeoutMs}ms`);
-        error.code = 'YT_DLP_TIMEOUT';
+      const stop = (message, code) => {
+        const error = new Error(message);
+        error.code = code;
         if (typeof ytDlp.kill === 'function') {
           forceKill = setTimeout(() => ytDlp.kill('SIGKILL'), 5000);
           forceKill.unref?.();
           ytDlp.kill('SIGTERM');
         }
         finish(reject, error);
+      };
+      const timeout = timeoutMs > 0 ? setTimeout(() => {
+        stop(`yt-dlp channel metadata request timed out after ${timeoutMs}ms`, 'YT_DLP_TIMEOUT');
       }, timeoutMs) : null;
       timeout?.unref?.();
+      const onAbort = () => stop('yt-dlp channel metadata request was cancelled', 'ABORTED');
+      if (signal?.aborted) onAbort();
+      else signal?.addEventListener('abort', onAbort, { once: true });
 
       ytDlp.on('exit', (code) => {
         clearTimeout(forceKill);

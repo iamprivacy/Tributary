@@ -242,8 +242,31 @@ class YtdlpCommandBuilder {
    * @param {boolean} options.skipSleepRequests - Skip --sleep-requests for single metadata fetches
    * @returns {string[]}
    */
+  /**
+   * Parallel connections for one download (yt-dlp --concurrent-fragments), 1 to 16.
+   * @param {Object} config
+   * @returns {number}
+   */
+  static concurrentFragments(config) {
+    return Math.min(16, Math.max(1, Math.round(Number(config.downloadConcurrentFragments)) || 4));
+  }
+
+  /**
+   * The rate limit for each of `connections` connections: yt-dlp applies
+   * --limit-rate per connection, so the setting is shared out to keep the total.
+   * @param {string} limit - e.g. "5M", "500K", "1.5G" or plain bytes
+   * @param {number} connections
+   * @returns {string}
+   */
+  static perConnectionRateLimit(limit, connections) {
+    const match = /^(\d+(?:\.\d+)?)([KkMmGg]?)$/.exec(limit);
+    if (!match || connections <= 1) return limit;
+    const multiplier = { '': 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 }[match[2].toLowerCase()];
+    return String(Math.max(1, Math.floor((Number(match[1]) * multiplier) / connections)));
+  }
+
   static buildCommonArgs(config, options = {}) {
-    const { skipSleepRequests = false, cookiesEnabled = true } = options;
+    const { skipSleepRequests = false, cookiesEnabled = true, rateLimitConnections = 1 } = options;
     const args = [];
 
     // IP family (replaces previously-hardcoded -4)
@@ -263,7 +286,7 @@ class YtdlpCommandBuilder {
 
     // Download rate limit
     if (config.ytdlpDownloadRateLimit && config.ytdlpDownloadRateLimit.trim()) {
-      args.push('--limit-rate', config.ytdlpDownloadRateLimit.trim());
+      args.push('--limit-rate', this.perConnectionRateLimit(config.ytdlpDownloadRateLimit.trim(), rateLimitConnections));
     }
 
     // Sleep between requests (configurable, skipped for single metadata fetches)
@@ -644,21 +667,25 @@ class YtdlpCommandBuilder {
     const outputPath = this.buildOutputPath(subFolder, skipVideoFolder);
     const thumbnailPath = this.buildThumbnailPath(subFolder, skipVideoFolder);
 
+    const fragments = this.concurrentFragments(config);
+
     // Start with common args (includes -4, proxy, sleep-requests, cookies)
     const args = [
-      ...this.buildCommonArgs(config, { cookiesEnabled }),
+      ...this.buildCommonArgs(config, { cookiesEnabled, rateLimitConnections: fragments }),
       '--windows-filenames',  // Sanitize filenames for Windows/Plex compatibility
       '--ffmpeg-location', configModule.ffmpegPath,
       '--socket-timeout', String(config.downloadSocketTimeoutSeconds || 30),
       '--throttled-rate', config.downloadThrottledRate || '100K',
       '--retries', String(config.downloadRetryCount || 2),
       '--fragment-retries', String(config.downloadRetryCount || 2),
+      // Pieces of one stream fetched at once; a no-op for single-file formats.
+      '--concurrent-fragments', String(fragments),
       '--extractor-retries', '3',  // Retry subtitle/metadata extraction (helps with 429 errors)
       '--retry-sleep', 'http:5',   // Sleep 5s on HTTP errors like 429 before retrying
       '--newline',
       '--progress',
       '--progress-template',
-      '{"percent":"%(progress._percent_str)s","downloaded":"%(progress.downloaded_bytes|0)s","total":"%(progress.total_bytes|0)s","speed":"%(progress.speed|0)s","eta":"%(progress.eta|0)s"}',
+      '{"percent":"%(progress._percent_str)s","downloaded":"%(progress.downloaded_bytes|0)s","total":"%(progress.total_bytes,progress.total_bytes_estimate|0)s","speed":"%(progress.speed|0)s","eta":"%(progress.eta|0)s"}',
       '--output-na-placeholder', 'Unknown Channel',
       // Clean @ prefix from uploader_id when it's used as fallback
       '--replace-in-metadata', 'uploader_id', '^@', '',
