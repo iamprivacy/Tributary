@@ -8,6 +8,7 @@ Tributary started as a fork of [rumble-downloader](https://github.com/nullEFFORT
 
 ### Added
 - Downloaded videos can be converted to a lower resolution or to audio only (MP3), from the Videos page or a video's window. A smaller size is downloaded again when the site has one; otherwise the file is re-encoded on your server. A conversion that would make the file bigger keeps the original. Settings > Core > **Default size when converting a video** sets the size picked first.
+- The clip editor keeps a queue: **Add to queue** holds each clip you mark so you can change or remove it, and **Cut queue** cuts them all while you keep watching. Turn on **Cut as I add** to cut each one straight away instead. The queue is kept in your browser, so a reload does not lose it.
 - Queued downloads and conversions pick up where they left off after a restart. A download a restart cut off queues the videos it had not finished first in line.
 
 ### Fixed
@@ -19,6 +20,7 @@ Tributary started as a fork of [rumble-downloader](https://github.com/nullEFFORT
 - Security updates for the server's dependencies (ws, qs, ip-address, fast-copy).
 
 ### Changed
+- The clip editor's timeline shows the current time in a bubble that follows the playhead, and a faint block for every clip of the video, coloured by whether it is queued, being made, done or failed.
 - The Synology compose file fetches the newest image every time the project is built in Container Manager (`pull_policy: always`), so updating is Stop, Build, Start.
 - Plex episode numbers read as the upload date and time: S2026E11271230 is 27 November at 12:30 UTC, instead of a number ending in a 15-minute slot of the day. New downloads only; files already numbered keep their numbers.
 - Videos whose files are gone download again. Before, a video you deleted, that went missing, or that you emptied from the trash stayed marked as downloaded for good, so channel downloads and Download all skipped it. Now the mark goes before the next download starts. Videos removed by automatic cleanup and ignored videos keep it. Settings > Core > **Keep download history after files are gone** brings back the old behaviour.
