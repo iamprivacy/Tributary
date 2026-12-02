@@ -620,13 +620,33 @@ describe('DownloadProgressMonitor', () => {
       monitor.videoCount.total = 3;
       monitor.videoCount.completed = 1;
 
-      const line = '[youtube] Extracting URL: https://youtube.com/watch?v=456';
-      const result = monitor.parseAndUpdateVideoCounts(line);
+      monitor.parseAndUpdateVideoCounts('[info] abc: Downloading 1 format(s): 137+140');
+      const result = monitor.parseAndUpdateVideoCounts('[info] def: Downloading 1 format(s): 137+140');
 
       expect(result).toBe(true);
       // Advances to the next item without clobbering the seeded total.
       expect(monitor.videoCount.total).toBe(3);
       expect(monitor.videoCount.current).toBe(2);
+    });
+
+    it('counts up a Download All on another site, skips included', () => {
+      monitor = new DownloadProgressMonitor(mockJobId, 'Channel Download All: Mad at the Internet');
+      monitor.videoCount.total = 4;
+      const lines = [
+        '[Rumble] Extracting URL: https://rumble.com/v1-a.html',
+        '[RumbleEmbed] Extracting URL: https://rumble.com/embed/v1',
+        '[info] v1: Downloading 1 format(s): hls-1058-0',
+        '[Metadata] Adding metadata to "a.mp4"',
+        '[Rumble] Extracting URL: https://rumble.com/v2-b.html',
+        '[RumbleEmbed] Extracting URL: https://rumble.com/embed/v2',
+        '[download] b has already been recorded in the archive',
+        '[Rumble] Extracting URL: https://rumble.com/v3-c.html',
+        '[RumbleEmbed] Extracting URL: https://rumble.com/embed/v3',
+        '[info] v3: Downloading 1 format(s): hls-1058-0',
+      ];
+      const seen = lines.map((line) => { monitor.parseAndUpdateVideoCounts(line); return monitor.videoCount.current; });
+      expect(seen).toEqual([1, 1, 1, 1, 1, 1, 2, 2, 2, 3]);
+      expect(monitor.videoCount.total).toBe(4);
     });
 
     it('should track video completion', () => {
