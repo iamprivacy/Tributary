@@ -19,6 +19,7 @@ Tributary started as a fork of [rumble-downloader](https://github.com/nullEFFORT
 - Security updates for the server's dependencies (ws, qs, ip-address, fast-copy).
 
 ### Changed
+- The Synology compose file fetches the newest image every time the project is built in Container Manager (`pull_policy: always`), so updating is Stop, Build, Start.
 - Plex episode numbers read as the upload date and time: S2026E11271230 is 27 November at 12:30 UTC, instead of a number ending in a 15-minute slot of the day. New downloads only; files already numbered keep their numbers.
 - Videos whose files are gone download again. Before, a video you deleted, that went missing, or that you emptied from the trash stayed marked as downloaded for good, so channel downloads and Download all skipped it. Now the mark goes before the next download starts. Videos removed by automatic cleanup and ignored videos keep it. Settings > Core > **Keep download history after files are gone** brings back the old behaviour.
 - A channel page shows a Skipped chip on videos still marked as downloaded without a file: tap it twice to forget the mark, or select several and choose Forget history. Settings > Maintenance > **Forget download history** clears every such mark at once, including ones left by earlier versions.

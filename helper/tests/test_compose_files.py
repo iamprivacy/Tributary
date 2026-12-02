@@ -46,3 +46,7 @@ def test_compose_file(name):
 
 def test_the_nas_file_puts_the_videos_on_a_volume():
     assert load('docker-compose.nas.yml')['services']['tributary']['volumes'][0].startswith('/volume1/')
+
+
+def test_the_nas_file_fetches_the_newest_image_on_every_build():
+    assert load('docker-compose.nas.yml')['services']['tributary']['pull_policy'] == 'always'

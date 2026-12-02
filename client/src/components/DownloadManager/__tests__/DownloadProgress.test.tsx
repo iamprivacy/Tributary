@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import DownloadProgress, { formatEta } from '../DownloadProgress';
 import WebSocketContext from '../../../contexts/WebSocketContext';
+import { Job } from '../../../types/Job';
 
 const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({
@@ -144,8 +145,8 @@ describe('DownloadProgress', () => {
     const processCallback = getProcessCallback();
 
     const states = [
-      { state: 'initiating', message: 'Initiating download...' },
-      { state: 'preparing', message: 'Preparing next video...' },
+      { state: 'initiating', message: 'Starting the download' },
+      { state: 'preparing', message: 'Looking up the video' },
       { state: 'preparing_subtitles', message: 'Preparing subtitles...' },
       { state: 'downloading_video', message: 'Downloading video stream...' },
       { state: 'downloading_audio', message: 'Downloading audio stream...' },
@@ -935,10 +936,67 @@ describe('DownloadProgress', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Preparing next video...')).toBeInTheDocument();
+      expect(screen.getByText('Looking up the video')).toBeInTheDocument();
     });
     // Title should be hidden during preparing state
     expect(screen.queryByText('Some Video Title')).not.toBeInTheDocument();
+  });
+
+  describe('lookup panel before a video downloads', () => {
+    const lookupPayload = (state: string, extra: Record<string, unknown> = {}) => ({
+      progress: {
+        jobId: 'test-job',
+        progress: { percent: 0, downloadedBytes: 0, totalBytes: 0, speedBytesPerSecond: 0, etaSeconds: 0 },
+        stalled: false,
+        state,
+        downloadType: 'Channel Downloads',
+        ...extra,
+      },
+    });
+
+    const renderAndSend = async (payload: object, jobs: Job[] = []) => {
+      renderWithContext(
+        <DownloadProgress
+          downloadProgressRef={mockDownloadProgressRef}
+          downloadInitiatedRef={mockDownloadInitiatedRef}
+          jobs={jobs}
+          token="test-token"
+        />
+      );
+      const processCallback = getProcessCallback();
+      await act(async () => {
+        processCallback(payload);
+      });
+    };
+
+    test('names the channel and the list page while reading a channel', async () => {
+      await renderAndSend(lookupPayload('listing', { currentChannelName: 'Bongino', listingPage: 37 }));
+      expect(screen.getByText('Checking Bongino for new videos')).toBeInTheDocument();
+      expect(screen.getByText('Reading the video list, page 37')).toBeInTheDocument();
+      expect(screen.getByTestId('lookup-panel')).toHaveAttribute('role', 'status');
+    });
+
+    test('says how many recent videos it found once the list is read', async () => {
+      await renderAndSend(lookupPayload('listing', {
+        currentChannelName: 'xQc',
+        videoCount: { current: 1, total: 1, completed: 0, skipped: 0, skippedThisChannel: 0 },
+      }));
+      expect(screen.getByText('Found 1 recent video to check')).toBeInTheDocument();
+    });
+
+    test('counts the video being looked up and shows what else is known', async () => {
+      const pending = [{ id: 'q1', jobType: 'Channel Downloads', status: 'Pending', output: '', timeCreated: 0, timeInitiated: 0, data: { videos: [] } }] as Job[];
+      await renderAndSend(lookupPayload('preparing', {
+        currentChannelName: 'twitch',
+        videoCount: { current: 3, total: 5, completed: 0, skipped: 2, skippedThisChannel: 2 },
+      }), pending);
+      expect(screen.getByText('Looking up video 3 of 5')).toBeInTheDocument();
+      expect(screen.getByText('twitch')).toBeInTheDocument();
+      expect(screen.getByText('2 already downloaded')).toBeInTheDocument();
+      expect(screen.getByText('1 job queued')).toBeInTheDocument(); // the queue list above the panel
+      // The download bar and its byte counts stay away until bytes arrive.
+      expect(screen.queryByText(/ETA/)).not.toBeInTheDocument();
+    });
   });
 
   test('shows title during subtitle processing states', async () => {
@@ -1839,7 +1897,7 @@ describe('DownloadProgress', () => {
       await waitFor(() => {
         expect(screen.queryByText('Download Terminated')).not.toBeInTheDocument();
       });
-      expect(screen.getByText('Initiating download...')).toBeInTheDocument();
+      expect(screen.getByText('Starting the download')).toBeInTheDocument();
 
       jest.useRealTimers();
     });

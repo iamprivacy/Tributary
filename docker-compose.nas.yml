@@ -58,6 +58,8 @@ services:
 
     # ---- Nothing below needs changing ----
     image: ghcr.io/iamprivacy/tributary:latest
+    # Build in Container Manager always fetches the newest image for this tag
+    pull_policy: always
     container_name: tributary
     restart: unless-stopped
     # tini as PID 1 reaps ffmpeg children and passes SIGTERM on

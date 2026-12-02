@@ -1,6 +1,17 @@
 const logger = require('../../logger');
 const { CHANNEL_DOWNLOAD_LABEL, isSpecificUrlDownloadJob } = require('./jobTypes');
 
+// Tributary: an extractor at work on any site, e.g. "[RumbleChannel] Extracting URL: ..."
+// or "[twitch:vod] 123: Downloading m3u8 information". [info] and [download] share the shape.
+const EXTRACTOR_LINE = /^\[(?!info\]|download\])[^\]]+\] (?:Extracting URL: |.+?: (?:Downloading|Checking) )/;
+const EXTRACTING_URL = /^\[(?!info\]|download\])[^\]]+\] Extracting URL: /;
+// "[RumbleChannel] Bongino: Downloading page 37", "[twitch:videos] x: Downloading Videos GraphQL page 1"
+const LISTING_PAGE = /^\[[^\]]+\] .+?: Downloading (?:[\w ]+ )?page (\d+)$/i;
+
+// "jawed - Videos", "xQc - Videos sorted by Date", "twitch - All Videos sorted by Date" -> the channel
+const channelFromPlaylistName = (name) =>
+  name.replace(/\s+-\s+(?:All\s+)?(?:Videos|Shorts|Live|Streams)\b.*$/i, '').trim();
+
 // Progress monitoring class for detecting stalled downloads
 class DownloadProgressMonitor {
   constructor(jobId, jobType = '') {
@@ -34,6 +45,10 @@ class DownloadProgressMonitor {
     this.currentChannelName = '';
     this.currentVideoCompleted = false; // Track if current video is done
     this.channelNameJustSet = false; // Track when channel name is newly set
+    // Channel downloads: false while yt-dlp is still reading a channel's video
+    // list, true once it works through that list's items.
+    this.inPlaylistItems = false;
+    this.listingPage = 0; // Page of the channel's video list being read, 0 when unknown
     // Exponential Moving Average smoothing for speed and ETA (reduce jitter in UI)
     this.smoothedSpeed = null; // null until first value received
     this.smoothedEta = null; // null until first value received
@@ -191,7 +206,8 @@ class DownloadProgressMonitor {
       videoInfo,
       videoCount: { ...this.videoCount },
       downloadType: this.jobType,
-      currentChannelName: this.currentChannelName
+      currentChannelName: this.currentChannelName,
+      listingPage: this.listingPage
     };
   }
 
@@ -307,23 +323,6 @@ class DownloadProgressMonitor {
   }
 
   determineState(line) {
-    // Detect metadata fetching phase (before actual downloads start)
-    if (line.includes('[youtube] Extracting URL:') && !line.includes('[youtube:tab]')) {
-      return 'preparing';
-    }
-    if (line.match(/\[youtube\] [^:]+: Downloading webpage/)) {
-      return 'preparing';
-    }
-    if (line.match(/\[youtube\] [^:]+: Downloading (tv|web|android|ios) (client config|player API|safari player)/)) {
-      return 'preparing';
-    }
-    if (line.match(/\[youtube\] [^:]+: Downloading player/)) {
-      return 'preparing';
-    }
-    if (line.match(/\[youtube\] [^:]+: Downloading m3u8 information/)) {
-      return 'preparing';
-    }
-
     // Detect subtitle download announcement (not the actual download)
     if (line.match(/\[info\] [^:]+: Downloading subtitles:/)) {
       return 'preparing_subtitles';
@@ -376,6 +375,11 @@ class DownloadProgressMonitor {
       return 'error';
     }
 
+    // Looking things up before a download: the channel's video list first, then each video.
+    if (EXTRACTOR_LINE.test(line)) {
+      return this.isChannelDownload && !this.inPlaylistItems ? 'listing' : 'preparing';
+    }
+
     return null;
   }
 
@@ -391,11 +395,34 @@ class DownloadProgressMonitor {
    */
   parseAndUpdateVideoCounts(line) {
 
+    if (line.startsWith('[download] Finished downloading playlist')) {
+      this.inPlaylistItems = false;
+      return true;
+    }
+
+    // A channel download starts reading the next channel's video list.
+    if (this.isChannelDownload && !this.inPlaylistItems && EXTRACTING_URL.test(line)) {
+      this.currentChannelName = '';
+      this.listingPage = 0;
+      this.videoCount.current = 1;
+      this.videoCount.total = 0;
+      this.videoCount.skippedThisChannel = 0;
+      this.currentVideoCompleted = false;
+      return true;
+    }
+
+    const pageMatch = !this.inPlaylistItems && line.match(LISTING_PAGE);
+    if (pageMatch) {
+      this.listingPage = parseInt(pageMatch[1], 10);
+      return true;
+    }
+
     // First detect if the channel name has changed. If so and we are in a channel download, reset the counts.
     // If it's not a channel download, just update the current channel name.
-    const metadataMatch = line.match(/\[download\] Downloading playlist:\s*(.+?)\s*-\s*Videos/);
+    const metadataMatch = line.match(/^\[download\] Downloading playlist:\s*(.+)$/);
     if (metadataMatch) {
-      const newChannelName = metadataMatch[1].trim();
+      const newChannelName = channelFromPlaylistName(metadataMatch[1]);
+      this.inPlaylistItems = false;
 
       // Reset current video count when starting a new channel BUT ONLY IN CHANNEL DOWNLOADS
       if (this.isChannelDownload) {
@@ -413,17 +440,12 @@ class DownloadProgressMonitor {
       return true;
     }
 
-    // Parse initial playlist info: "[youtube:tab] Playlist <name>: Downloading X items"
-    // This only matches on channel downloads
+    // Parse initial playlist info: "[youtube:tab] Playlist <name>: Downloading X items",
+    // "[RumbleChannel] Playlist <name>: Downloading X items of Y".
     // It is used to reset the counts when starting a new channel.
-    const playlistInitMatch = line.match(/\[youtube:tab\] Playlist (.+): Downloading (\d+) items/);
+    const playlistInitMatch = line.match(/^\[[^\]]+\] Playlist (.+): Downloading (\d+) items/);
     if (playlistInitMatch) {
-      // Extract channel name from playlist name (usually format: "ChannelName - Videos")
-      const playlistName = playlistInitMatch[1];
-      const channelMatch = playlistName.match(/^(.+?)\s*-\s*Videos?$/i);
-      const newChannelName = channelMatch
-        ? channelMatch[1].trim()
-        : playlistName.split(' - ')[0].trim();
+      const newChannelName = channelFromPlaylistName(playlistInitMatch[1]);
 
       // Reset current video count when startng a new channel
       if (this.currentChannelName && this.currentChannelName !== newChannelName) {
@@ -473,6 +495,8 @@ class DownloadProgressMonitor {
       this.videoCount.total = parseInt(itemMatch[2], 10);
 
       // Starting a new item, reset completion flag and state
+      this.inPlaylistItems = true;
+      this.listingPage = 0;
       this.currentVideoCompleted = false;
       this.videoCount.current = newCurrent;
       this.currentState = 'initiating';
@@ -564,15 +588,18 @@ class DownloadProgressMonitor {
       this.currentState = 'downloading_video';
     }
 
-    // Parse video count information and update counts.
+    // Parse video count information and update counts; a change is news for the panel.
+    const detailKey = () => `${JSON.stringify(this.videoCount)}|${this.currentChannelName}|${this.listingPage}`;
+    const detailBefore = detailKey();
     this.parseAndUpdateVideoCounts(rawLine);
+    const detailChanged = detailKey() !== detailBefore;
 
     // Extract video info if available
     let videoInfo = this.extractVideoInfo(rawLine);
 
-    // Clear video title ONLY when preparing the next video (between videos)
+    // Clear video title only while looking up what comes next (between videos)
     // Keep title during subtitle/metadata processing - those are for a specific video
-    if (this.currentState === 'preparing') {
+    if (['initiating', 'listing', 'preparing'].includes(this.currentState)) {
       videoInfo = {
         channel: videoInfo?.channel || this.currentChannelName || '',
         title: '',
@@ -594,7 +621,7 @@ class DownloadProgressMonitor {
     }
 
     if (!parsed) {
-      if (shouldEmitInitial || stateChanged || videoInfoChanged || channelNameJustSet) {
+      if (shouldEmitInitial || stateChanged || videoInfoChanged || channelNameJustSet || detailChanged) {
         return this.snapshot(this.currentState, videoInfo || undefined);
       }
       return null;

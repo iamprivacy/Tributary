@@ -91,9 +91,10 @@ If [Watchtower](https://github.com/nicholas-fedor/watchtower) runs on your NAS w
 
 To update by hand:
 
-1. Open **Container Manager > Project**, select `tributary`, and choose **Action > Stop**, then **Action > Clean**.
-2. Go to **Image**. If `ghcr.io/iamprivacy/tributary` is still listed, select it and delete it, so the next step downloads the new version. Leave the `mariadb` image.
-3. Back in **Project**, choose **Action > Build**, then **Action > Start**.
+1. Open **Container Manager > Project**, select `tributary`, and choose **Action > Stop**.
+2. Choose **Action > Build**, then **Action > Start**. The compose file's `pull_policy: always` line makes Build download the newest image first. In **Image**, the `ghcr.io/iamprivacy/tributary` entry then shows today's date.
+
+If the image does not change (a project made from an older compose file has no `pull_policy` line), add `pull_policy: always` under the `image:` line in **YAML Configuration**, or choose **Action > Clean**, delete `ghcr.io/iamprivacy/tributary` under **Image** (leave `mariadb`), and build again.
 
 Your videos and settings live in the folders from step 1, and the database in its Docker volume. None of them is touched.
 

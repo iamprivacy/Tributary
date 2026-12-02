@@ -63,3 +63,56 @@ export const ShowsQueuedJobs: Story = {
     await expect(canvas.getByText('1 job queued')).toBeInTheDocument();
   },
 };
+
+// Sends one downloadProgress broadcast to the component once it subscribes.
+const withBroadcast = (payload: object, jobs: Job[] = []) => ({
+  args: { jobs },
+  decorators: [
+    (Story: React.ComponentType) => (
+      <WebSocketContext.Provider
+        value={{
+          socket: null,
+          subscribe: (filter: (message: unknown) => boolean, callback: (data: unknown) => void) => {
+            if (filter({ destination: 'broadcast', type: 'downloadProgress' })) {
+              setTimeout(() => callback(payload), 0);
+            }
+          },
+          unsubscribe: () => {},
+        }}
+      >
+        <Story />
+      </WebSocketContext.Provider>
+    ),
+  ],
+});
+
+const lookupProgress = (state: string, extra: object) => ({
+  progress: {
+    jobId: 'job-2',
+    progress: { percent: 0, downloadedBytes: 0, totalBytes: 0, speedBytesPerSecond: 0, etaSeconds: 0 },
+    stalled: false,
+    state,
+    downloadType: 'Channel Downloads',
+    ...extra,
+  },
+});
+
+export const ReadingChannelList: Story = withBroadcast(
+  lookupProgress('listing', { currentChannelName: 'Bongino', listingPage: 37 }),
+);
+ReadingChannelList.play = async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText('Checking Bongino for new videos')).toBeInTheDocument();
+};
+
+export const LookingUpVideo: Story = withBroadcast(
+  lookupProgress('preparing', {
+    currentChannelName: 'twitch',
+    videoCount: { current: 3, total: 5, completed: 1, skipped: 2, skippedThisChannel: 2 },
+  }),
+  pendingJobs,
+);
+LookingUpVideo.play = async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText('Looking up video 3 of 5')).toBeInTheDocument();
+};

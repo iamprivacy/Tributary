@@ -8,7 +8,6 @@ import React, {
 import {
   Grid,
   Typography,
-  LinearProgress,
   Box,
   Alert,
   AlertTitle,
@@ -20,6 +19,7 @@ import {
   Tooltip,
 } from '../ui';
 import { ChevronDown as ExpandMoreIcon, List as QueueIcon, PlaySquare as PlaylistPlayIcon, Square as StopIcon } from 'lucide-react';
+import { Loader2 } from '../../lib/icons';
 import { useNavigate } from 'react-router-dom';
 import WebSocketContext from '../../contexts/WebSocketContext';
 import { Job } from '../../types/Job';
@@ -36,8 +36,50 @@ import {
 } from './types';
 import TerminateJobDialog from './TerminateJobDialog';
 import FailedVideoLineList from './FailedVideoLineList';
+import NebulaProgress, { NebulaProgressVariant } from './NebulaProgress';
 
 const PROGRESS_BYTE_DECIMALS = 1;
+// Before a video downloads: starting up, reading a channel's video list, looking up a video.
+const LOOKUP_STATES = ['initiating', 'listing', 'preparing'];
+const BUSY_STATES = ['merging', 'metadata', 'processing', 'extracting_audio', 'preparing', 'preparing_subtitles', 'processing_metadata'];
+
+interface LookupCardProps {
+  headline: string;
+  detail: string;
+  chips?: string[];
+  testId: string;
+}
+
+// The panel shown while nothing is downloading yet but work is under way.
+const LookupCard: React.FC<LookupCardProps> = ({ headline, detail, chips = [], testId }) => (
+  <Box
+    className="p-4 rounded-[var(--radius-ui)] border border-border bg-muted/40"
+    data-testid={testId}
+    role="status"
+  >
+    <Box className="flex items-center gap-3">
+      <Box className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <Loader2 size={18} className="animate-spin" aria-hidden />
+      </Box>
+      <Box className="min-w-0 flex-1">
+        <Typography variant="body1" className="font-semibold" noWrap>
+          {headline}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" component="div">
+          {detail}
+        </Typography>
+      </Box>
+    </Box>
+    <NebulaProgress variant="busy" thin className="mt-3" />
+    {chips.length > 0 && (
+      <Box className="flex flex-wrap gap-2 mt-3">
+        {chips.map((chip) => (
+          <Chip key={chip} label={chip} size="small" variant="outlined" />
+        ))}
+      </Box>
+    )}
+  </Box>
+);
 const PROGRESS_MESSAGE_TYPES = ['downloadProgress'];
 
 interface DownloadProgressProps {
@@ -117,26 +159,6 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
     return jobTypeLabel(jobType);
   }, [currentProgress, showProgress, activeJob, pendingJobs]);
 
-  // Derive color from state (using CSS vars)
-  const progressColor = useMemo(() => {
-    if (!currentProgress) return 'var(--muted-foreground)';
-
-    if (currentProgress.stalled) return 'var(--warning)';
-
-    switch (currentProgress.state) {
-      case 'initiating':
-        return 'var(--muted-foreground)';
-      case 'complete':
-        return 'var(--success)';
-      case 'terminated':
-        return 'var(--warning)';
-      case 'error':
-        return 'var(--destructive)';
-      default:
-        return 'var(--primary)';
-    }
-  }, [currentProgress]);
-
   const overlayContent = useMemo(() => {
     if (!currentProgress) {
       return { title: '', eta: '' };
@@ -164,19 +186,6 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
     };
   }, [currentProgress]);
 
-  const overlayTextColor = useMemo(() => {
-    const percent = currentProgress?.progress?.percent ?? 0;
-    return percent > 50 ? '#ffffff' : 'var(--foreground)';
-  }, [currentProgress?.progress?.percent]);
-
-  const overlayTextShadow = useMemo(
-    () =>
-      overlayTextColor === '#ffffff'
-        ? '1px 1px 2px rgba(0, 0, 0, 0.55)'
-        : '1px 1px 2px rgba(255, 255, 255, 0.65)',
-    [overlayTextColor]
-  );
-
   // Derive status message from state
   const statusMessage = useMemo(() => {
     if (!currentProgress) return 'Initiating download...';
@@ -184,8 +193,6 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
     if (currentProgress.stalled) return 'Download stalled - retrying...';
 
     switch(currentProgress.state) {
-      case 'initiating': return 'Initiating download...';
-      case 'preparing': return 'Preparing next video...';
       case 'preparing_subtitles': return 'Preparing subtitles...';
       case 'downloading_subtitles': return 'Downloading subtitles...';
       case 'downloading_video': return 'Downloading video stream...';
@@ -202,6 +209,45 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
       default: return 'Processing...';
     }
   }, [currentProgress]);
+
+  // Steps with nothing to measure show the bar busy; a finished job shows it done.
+  const barVariant: NebulaProgressVariant = currentProgress?.state === 'complete'
+    ? 'done'
+    : BUSY_STATES.includes(currentProgress?.state || '') ? 'busy' : 'filling';
+
+  // Plain words for the lookup panel, from the state and counts the server sends.
+  const lookupContent = useMemo(() => {
+    if (!currentProgress || currentProgress.stalled || !LOOKUP_STATES.includes(currentProgress.state || '')) {
+      return null;
+    }
+    const channel = currentProgress.currentChannelName || '';
+    const page = currentProgress.listingPage || 0;
+    const { current, total, skippedThisChannel } = videoCount;
+    const chips: string[] = [];
+    if (channel) chips.push(channel);
+    if (skippedThisChannel > 0) chips.push(`${skippedThisChannel} already downloaded`);
+
+    if (currentProgress.state === 'listing') {
+      return {
+        headline: channel ? `Checking ${channel} for new videos` : 'Finding the channel',
+        detail: total > 0
+          ? `Found ${total} recent video${total === 1 ? '' : 's'} to check`
+          : page > 0 ? `Reading the video list, page ${page}` : 'Reading the video list',
+        chips,
+      };
+    }
+    if (total > 0) {
+      return {
+        headline: `Looking up video ${Math.min(current, total)} of ${total}`,
+        detail: 'Getting the title, formats and thumbnail',
+        chips,
+      };
+    }
+    if (currentProgress.state === 'preparing') {
+      return { headline: 'Looking up the video', detail: 'Getting the title, formats and thumbnail', chips };
+    }
+    return { headline: 'Starting the download', detail: 'Waiting for the first details', chips };
+  }, [currentProgress, videoCount]);
 
   // Format timestamp to 12-hour format
   const formatTimestamp = (isoString?: string): string => {
@@ -686,52 +732,30 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
         })()}
 
         {/* Show progress when active */}
-        {currentProgress && showProgress && (
+        {currentProgress && showProgress && lookupContent && (
+          <Box className="px-4 pb-4">
+            <LookupCard {...lookupContent} testId="lookup-panel" />
+          </Box>
+        )}
+
+        {currentProgress && showProgress && !lookupContent && (
           <Box className="px-4 pb-4">
             {/* Thicker progress bar with overlay text */}
             <Box className="relative mb-2">
-              <LinearProgress
-                variant={
-                  // Show determinate for actual downloads (video, audio, subtitles)
-                  // Show indeterminate for processing stages without progress data
-                  currentProgress.state === 'merging' ||
-                  currentProgress.state === 'metadata' ||
-                  currentProgress.state === 'processing' ||
-                  currentProgress.state === 'extracting_audio' ||
-                  currentProgress.state === 'preparing' ||
-                  currentProgress.state === 'preparing_subtitles' ||
-                  currentProgress.state === 'processing_metadata'
-                    ? 'indeterminate'
-                    : 'determinate'
-                }
-                value={currentProgress.progress?.percent ?? 0}
-                height={32}
-                barColor={progressColor}
-                className="shadow-sm"
-              />
-
-              {/* Overlay text centered on progress bar */}
-              <Box className="absolute inset-0 flex items-center justify-center px-2">
+              <NebulaProgress variant={barVariant} value={currentProgress.progress?.percent ?? 0}>
                 <Box className="flex items-center gap-1 max-w-full overflow-hidden">
                   {overlayContent.title && (
-                    <Typography
-                      variant="body2"
-                      noWrap
-                      style={{ flex: 1, minWidth: 0, color: overlayTextColor, fontWeight: 'bold', textShadow: overlayTextShadow }}
-                    >
+                    <Typography variant="body2" noWrap className="font-bold" style={{ flex: 1, minWidth: 0 }}>
                       {overlayContent.title}
                     </Typography>
                   )}
                   {overlayContent.eta && (
-                    <Typography
-                      variant="body2"
-                      style={{ flexShrink: 0, whiteSpace: 'nowrap', color: overlayTextColor, fontWeight: 'bold', textShadow: overlayTextShadow }}
-                    >
+                    <Typography variant="body2" className="font-bold" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
                       {overlayContent.title ? `· ETA ${overlayContent.eta}` : `ETA ${overlayContent.eta}`}
                     </Typography>
                   )}
                 </Box>
-              </Box>
+              </NebulaProgress>
             </Box>
 
             {/* Status row below progress bar */}
@@ -778,23 +802,17 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
             groups, or post-processing. Never claim "no activity" here. */}
         {!currentProgress && !errorDetails && (activeJob || pendingJobs.length > 0) && (
           <Box className="px-4 pb-4">
-            <Box
-              className="p-6 text-center text-muted-foreground border-t border-border"
-              data-testid="job-active-waiting"
-            >
-              <Typography variant="body2">
-                {activeJob
-                  ? `${jobTypeLabel(activeJob.jobType)} is running`
-                  : pendingJobs.length === 1
-                    ? '1 download job is queued'
-                    : `${pendingJobs.length} download jobs are queued`}
-              </Typography>
-              <Typography variant="caption" className="mt-2 block">
-                {activeJob
-                  ? 'The download is still running. Progress updates will appear here shortly.'
-                  : 'Starting soon...'}
-              </Typography>
-            </Box>
+            <LookupCard
+              testId="job-active-waiting"
+              headline={activeJob
+                ? `${jobTypeLabel(activeJob.jobType)} is running`
+                : pendingJobs.length === 1
+                  ? '1 download job is queued'
+                  : `${pendingJobs.length} download jobs are queued`}
+              detail={activeJob
+                ? 'The download is still running. Progress updates will appear here shortly.'
+                : 'Starting soon...'}
+            />
           </Box>
         )}
 

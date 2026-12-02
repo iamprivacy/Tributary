@@ -1109,7 +1109,8 @@ body[data-theme='material'] table tbody tr:is([aria-selected='true'], [data-stat
 
 /* ─── Progress ─────────────────────────────────────────── */
 
-body[data-theme='material'] div[role='progressbar'] {
+/* The Download Manager's bar draws its own night sky in every theme. */
+body[data-theme='material'] div[role='progressbar']:not(.nebula-bar) {
   border-radius: var(--md-shape-full);
   background-color: var(--md-secondary-container);
 }

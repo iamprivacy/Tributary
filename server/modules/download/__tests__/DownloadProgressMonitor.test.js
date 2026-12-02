@@ -268,14 +268,49 @@ describe('DownloadProgressMonitor', () => {
 
   describe('determineState', () => {
     describe('preparing state detection', () => {
+      // Video lookups in a channel download come after "Downloading item N of M".
+      beforeEach(() => {
+        monitor.inPlaylistItems = true;
+      });
+
       it('should identify preparing state when extracting URL', () => {
         expect(monitor.determineState('[youtube] Extracting URL: https://youtube.com/watch?v=abc123')).toBe('preparing');
       });
 
-      it('should NOT identify preparing state for youtube:tab extraction', () => {
-        // youtube:tab is for channel/playlist pages, not video preparation
-        expect(monitor.determineState('[youtube:tab] Extracting URL: https://youtube.com/@channel')).toBeNull();
+      it('should identify preparing state for other platforms', () => {
+        expect(monitor.determineState('[Rumble] v7ht1li-x.html: Downloading webpage')).toBe('preparing');
+        expect(monitor.determineState('[twitch:vod] 2277656159: Downloading stream metadata GraphQL')).toBe('preparing');
+        expect(monitor.determineState('[kick:vod+tributary] Extracting URL: https://kick.com/xqc/videos/01a2')).toBe('preparing');
+        expect(monitor.determineState('[lbry] odysee:7a41: Downloading stream JSON metadata')).toBe('preparing');
+        expect(monitor.determineState('[BitChute] wtipYJAHbKHu: Checking https://x.bitchute.com/wtipYJAHbKHu.mp4')).toBe('preparing');
       });
+
+      it('should not read info, download, downloader or warning lines as a lookup', () => {
+        expect(monitor.determineState('[info] abc123: Downloading 1 format(s): 395+140')).toBeNull();
+        expect(monitor.determineState('[download] Downloading item 2 of 5')).toBeNull();
+        expect(monitor.determineState('[hlsnative] Downloading m3u8 manifest')).toBeNull();
+        expect(monitor.determineState('WARNING: [kick:vod] Ignoring subtitle tracks found in the HLS manifest')).toBeNull();
+      });
+    });
+
+    describe('channel listing state detection', () => {
+      it('should identify listing while a channel download reads the video list', () => {
+        expect(monitor.determineState('[youtube:tab] Extracting URL: https://youtube.com/@channel')).toBe('listing');
+        expect(monitor.determineState('[RumbleChannel] Bongino: Downloading page 37')).toBe('listing');
+        expect(monitor.determineState('[twitch:videos] twitch: Downloading Videos GraphQL page 1')).toBe('listing');
+      });
+
+      it('should read a list lookup outside channel downloads as preparing', () => {
+        const manual = new DownloadProgressMonitor(mockJobId, 'Manually Added Urls');
+        expect(manual.determineState('[youtube:tab] Extracting URL: https://youtube.com/@channel')).toBe('preparing');
+      });
+    });
+
+    describe('preparing state detection, YouTube steps', () => {
+      beforeEach(() => {
+        monitor.inPlaylistItems = true;
+      });
+
 
       it('should identify preparing state when downloading webpage', () => {
         expect(monitor.determineState('[youtube] abc123: Downloading webpage')).toBe('preparing');
@@ -492,6 +527,46 @@ describe('DownloadProgressMonitor', () => {
       expect(monitor.videoCount.current).toBe(1);
       expect(monitor.videoCount.skippedThisChannel).toBe(0);
       expect(monitor.currentVideoCompleted).toBe(false);
+    });
+
+    it('should name the channel from any platform\'s playlist lines', () => {
+      monitor.parseAndUpdateVideoCounts('[download] Downloading playlist: twitch - All Videos sorted by Date');
+      expect(monitor.currentChannelName).toBe('twitch');
+      monitor.parseAndUpdateVideoCounts('[kick:videos] Playlist xQc - Videos sorted by Date: Downloading 2 items');
+      expect(monitor.currentChannelName).toBe('xQc');
+      expect(monitor.videoCount.total).toBe(2);
+      monitor.parseAndUpdateVideoCounts('[BitChuteChannel] Playlist BitChute: Downloading 2 items of 49');
+      expect(monitor.currentChannelName).toBe('BitChute');
+    });
+
+    it('should follow a channel download from list lookup to items and on to the next channel', () => {
+      const lines = [
+        '[RumbleChannel] Extracting URL: https://rumble.com/c/Bongino',
+        '[download] Downloading playlist: Bongino',
+        '[RumbleChannel] Bongino: Downloading page 1',
+        '[RumbleChannel] Bongino: Downloading page 2',
+      ];
+      lines.forEach((line) => monitor.processProgress('{}', line, mockConfig));
+      expect(monitor.currentState).toBe('listing');
+      expect(monitor.currentChannelName).toBe('Bongino');
+      expect(monitor.listingPage).toBe(2);
+
+      monitor.processProgress('{}', '[RumbleChannel] Playlist Bongino: Downloading 3 items of 3', mockConfig);
+      const item = monitor.processProgress('{}', '[download] Downloading item 2 of 3', mockConfig);
+      expect(item).toMatchObject({ state: 'initiating', listingPage: 0, videoCount: expect.objectContaining({ current: 2, total: 3 }) });
+      expect(monitor.processProgress('{}', '[Rumble] Extracting URL: https://rumble.com/v7j9eng.html', mockConfig).state).toBe('preparing');
+
+      monitor.processProgress('{}', '[download] Finished downloading playlist: Bongino', mockConfig);
+      const next = monitor.processProgress('{}', '[twitch:videos] Extracting URL: https://www.twitch.tv/x/videos', mockConfig);
+      expect(next).toMatchObject({ state: 'listing', currentChannelName: '', listingPage: 0 });
+      expect(next.videoCount).toMatchObject({ current: 1, total: 0, skippedThisChannel: 0 });
+    });
+
+    it('should broadcast a count change even when the state stays the same', () => {
+      monitor.processProgress('{}', '[youtube:tab] Extracting URL: https://youtube.com/@a/videos', mockConfig);
+      monitor.processProgress('{}', '[download] Downloading playlist: a - Videos', mockConfig);
+      const counted = monitor.processProgress('{}', '[youtube:tab] Playlist a - Videos: Downloading 4 items', mockConfig);
+      expect(counted).toMatchObject({ state: 'listing', videoCount: expect.objectContaining({ total: 4 }) });
     });
 
     it('should track skipped videos', () => {
@@ -962,6 +1037,7 @@ describe('DownloadProgressMonitor', () => {
         displayTitle: 'Previous Video Title'
       };
       monitor.currentChannelName = 'TestChannel';
+      monitor.inPlaylistItems = true;
 
       const progressLine = '{}';
       const rawLine = '[youtube] abc123: Downloading webpage';
@@ -1035,6 +1111,7 @@ describe('DownloadProgressMonitor', () => {
       // Set up monitor with channel name but no video info
       monitor.currentChannelName = 'FallbackChannel';
       monitor.lastVideoInfo = null;
+      monitor.inPlaylistItems = true;
 
       const progressLine = '{}';
       const rawLine = '[youtube] abc123: Downloading player';

@@ -35,6 +35,8 @@ export interface StructuredProgress {
   videoInfo?: VideoInfo;
   downloadType?: string;
   currentChannelName?: string;
+  // Page of the channel's video list being read (state 'listing'), 0 when unknown.
+  listingPage?: number;
   videoCount?: VideoCount;
 }
 
