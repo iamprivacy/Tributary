@@ -18,16 +18,16 @@ export const SecondPart: Story = { args: { variant: 'filling', value: 41, second
 export const Finishing: Story = { args: { variant: 'finishing' } };
 
 interface Step { variant: NebulaProgressVariant; secondPart?: boolean; from?: number; to?: number; ms: number; label: string }
-const RUN: Step[] = [
+const run = (finishMs: number): Step[] => [
   { variant: 'busy', ms: 2500, label: 'Looking up the video' },
-  { variant: 'filling', from: 0, to: 100, ms: 4000, label: 'Downloading video' },
-  { variant: 'filling', secondPart: true, from: 0, to: 100, ms: 2500, label: 'Downloading audio' },
-  { variant: 'finishing', secondPart: true, ms: 6000, label: 'Merging, adding metadata' },
-  { variant: 'done', secondPart: true, ms: 7000, label: 'Done' },
+  { variant: 'filling', from: 0, to: 100, ms: 4000, label: 'Downloading video stream...' },
+  { variant: 'filling', secondPart: true, from: 0, to: 100, ms: 2500, label: 'Downloading audio stream...' },
+  { variant: 'finishing', secondPart: true, ms: finishMs, label: 'Adding metadata...' },
+  { variant: 'done', secondPart: true, ms: 7000, label: 'Download completed' },
 ];
 
 // One bar driven through every phase, the way the Download Manager drives it.
-const WholeRunDemo: React.FC = () => {
+const WholeRunDemo: React.FC<{ RUN: Step[] }> = ({ RUN }) => {
   const [run, setRun] = useState(0);
   const [index, setIndex] = useState(0);
   const [value, setValue] = useState(0);
@@ -53,11 +53,14 @@ const WholeRunDemo: React.FC = () => {
 
   return (
     <div style={{ display: 'grid', gap: 10, color: '#adc6ff', font: '13px system-ui' }}>
-      <div>{step.label}</div>
-      <NebulaProgress variant={step.variant} secondPart={step.secondPart} value={value} />
+      <NebulaProgress variant={step.variant} secondPart={step.secondPart} value={value}>
+        <span style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{step.label}</span>
+      </NebulaProgress>
       <button type="button" style={{ justifySelf: 'start' }} onClick={() => setRun(run + 1)}>Replay</button>
     </div>
   );
 };
 
-export const WholeRun: Story = { render: () => <WholeRunDemo /> };
+export const WholeRun: Story = { render: () => <WholeRunDemo RUN={run(6000)} /> };
+// A big file: adding metadata runs long, and the hole only reaches its end when the video is done.
+export const WholeRunLongFinish: Story = { render: () => <WholeRunDemo RUN={run(45000)} /> };

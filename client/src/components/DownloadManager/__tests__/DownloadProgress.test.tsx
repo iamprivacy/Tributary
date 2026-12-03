@@ -1308,7 +1308,8 @@ describe('DownloadProgress', () => {
 
     const processCallback = getProcessCallback();
 
-    const indeterminateStates = ['merging', 'metadata', 'processing', 'extracting_audio', 'preparing', 'preparing_subtitles', 'processing_metadata'];
+    // Lookups first: one right after a finish is the next video, and the finished one bursts.
+    const indeterminateStates = ['preparing', 'preparing_subtitles', 'processing_metadata', 'merging', 'metadata', 'processing', 'extracting_audio'];
 
     for (const state of indeterminateStates) {
       await act(async () => {
@@ -1382,6 +1383,38 @@ describe('DownloadProgress', () => {
     });
     expect(bar()).toHaveAttribute('data-variant', 'done');
     expect(bar()).toHaveClass('nebula-part2');
+  });
+
+  test('a video that finishes inside a job bursts before the next lookup shows, with its status on the bar', async () => {
+    jest.useFakeTimers();
+    renderWithContext(
+      <DownloadProgress
+        downloadProgressRef={mockDownloadProgressRef}
+        downloadInitiatedRef={mockDownloadInitiatedRef}
+        jobs={[]}
+        token="test-token"
+      />
+    );
+    const processCallback = getProcessCallback();
+    const send = async (state: string, youtubeId = 'abcdefghijk') => {
+      await act(async () => {
+        processCallback({ progress: { jobId: 'test-job', youtubeId, stalled: false, state } });
+      });
+    };
+    const bar = () => screen.getByRole('progressbar');
+    await send('downloading_video');
+    await send('metadata');
+    expect(bar()).toHaveAttribute('data-variant', 'finishing');
+    expect(bar()).toHaveTextContent('Adding metadata...');
+    await send('preparing', 'bcdefghijkl');
+    expect(bar()).toHaveAttribute('data-variant', 'done');
+    expect(bar()).toHaveTextContent('Download completed');
+    expect(screen.queryByTestId('lookup-panel')).not.toBeInTheDocument();
+    await act(async () => {
+      jest.advanceTimersByTime(6500);
+    });
+    expect(screen.getByTestId('lookup-panel')).toBeInTheDocument();
+    jest.useRealTimers();
   });
 
   test('a video that finishes with a warning still gets the done burst', async () => {
@@ -2023,6 +2056,19 @@ describe('DownloadProgress', () => {
         token="test-token"
       />
     );
+
+    test('the card bursts as soon as the server has saved the video it is finishing', async () => {
+      serveQueue([queueJob({ status: 'In Progress', total: 2, videos: [queueVideo({ id: 'abcdefghijk', state: 'done' })] })]);
+      renderQueue([{ ...pendingJob('job-1', 'Manually Added Urls'), status: 'In Progress' }] as Job[]);
+      const processCallback = getProcessCallback();
+      for (const state of ['downloading_video', 'metadata']) {
+        await act(async () => {
+          processCallback({ progress: { jobId: 'job-1', youtubeId: 'abcdefghijk', stalled: false, state } });
+        });
+      }
+      await waitFor(() => expect(screen.getByRole('progressbar')).toHaveAttribute('data-variant', 'done'));
+      expect(screen.getByRole('progressbar')).toHaveTextContent('Download completed');
+    });
 
     test('shows each video by channel with its state', async () => {
       serveQueue([queueJob({

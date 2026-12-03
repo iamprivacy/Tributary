@@ -1,5 +1,6 @@
 import React, {
   useContext,
+  useEffect,
   useState,
   useCallback,
   useMemo,
@@ -46,7 +47,10 @@ const BUSY_STATES = ['merging', 'metadata', 'processing', 'extracting_audio', 'p
 // After the download: putting the file together.
 // The squeeze before the burst, then the burst and embers.
 const DONE_HOLD_MS = NEBULA_SQUEEZE_MS + 4000;
+// The squeeze and the burst, without the embers: the least a finished video keeps its card inside a job.
+const BURST_MS = NEBULA_SQUEEZE_MS + 1600;
 const FINISHING_STATES = ['merging', 'metadata', 'processing', 'extracting_audio'];
+const DOWNLOADING_STATES = ['downloading_video', 'downloading_audio', 'downloading_subtitles'];
 
 interface LookupCardProps {
   headline: string;
@@ -124,7 +128,11 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
   jobs,
   token,
 }) => {
-  const [currentProgress, setCurrentProgress] = useState<StructuredProgress | null>(null);
+  const [liveProgress, setCurrentProgress] = useState<StructuredProgress | null>(null);
+  // A video that finished inside a job: its card bursts and stays done until the job moves on.
+  const [finished, setFinished] = useState<{ progress: StructuredProgress; part2: boolean; played: boolean } | null>(null);
+  const finishedTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(finishedTimer.current), []);
   const [videoCount, setVideoCount] = useState<VideoCount>({
     current: 0,
     total: 0,
@@ -138,6 +146,48 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
   const [warningDetails, setWarningDetails] = useState<{ message: string; reason?: string } | null>(null);
   const [showTerminateDialog, setShowTerminateDialog] = useState(false);
   const [isTerminating, setIsTerminating] = useState(false);
+
+  // Which streams of the current video are already in, so the bar knows its phase.
+  const streamsRef = useRef({ key: '', video: false, any: false, part2: false });
+  const state = liveProgress?.state || '';
+  const videoKey = `${liveProgress?.jobId ?? ''}:${liveProgress?.youtubeId ?? ''}:${videoCount.current}`;
+  // The run's closing message carries no job or video: it still belongs to the video on screen.
+  const closing = state === 'complete' || state === 'warning';
+  if (streamsRef.current.key !== videoKey && !closing) streamsRef.current = { key: videoKey, video: false, any: false, part2: false };
+  if (state === 'downloading_video') streamsRef.current.video = true;
+  if (state === 'downloading_video' || state === 'downloading_audio') streamsRef.current.any = true;
+
+  // Before the download, steps with nothing to measure show the bar busy; after it they show it finishing.
+  // A finish with a warning (a failed extra, another video in the job) still finished the video on screen.
+  const liveVariant: NebulaProgressVariant = state === 'complete' || (state === 'warning' && streamsRef.current.any)
+    ? 'done'
+    : FINISHING_STATES.includes(state) || (streamsRef.current.any && BUSY_STATES.includes(state))
+      ? 'finishing'
+      : BUSY_STATES.includes(state) ? 'busy' : 'filling';
+  // Once the audio follows the video, the bar keeps that look until this video is done, so nothing jumps back.
+  if (state === 'downloading_audio' && streamsRef.current.video) streamsRef.current.part2 = true;
+
+  // The finished video keeps the card until its burst has played and the live progress has left it.
+  const stillOnIt = !!finished && liveProgress?.youtubeId === finished.progress.youtubeId && liveVariant === 'finishing';
+  const holding = !!finished && (!finished.played || stillOnIt);
+  useEffect(() => {
+    if (finished && !holding) setFinished(null);
+  }, [finished, holding]);
+  // The card shows the finished video while it holds, otherwise the live progress.
+  const currentProgress = holding ? finished!.progress : liveProgress;
+  const barVariant: NebulaProgressVariant = holding ? 'done' : liveVariant;
+  const audioAfterVideo = holding ? finished!.part2 : streamsRef.current.part2;
+  // What the card shows now, so a payload or a queue read can tell its video just finished.
+  const heroRef = useRef({ progress: liveProgress, variant: barVariant, part2: audioAfterVideo });
+  heroRef.current = { progress: liveProgress, variant: barVariant, part2: audioAfterVideo };
+  const finishVideo = useCallback(() => {
+    const { progress, part2 } = heroRef.current;
+    if (!progress) return;
+    setFinished({ progress: { ...progress, state: 'complete' }, part2, played: false });
+    clearTimeout(finishedTimer.current);
+    finishedTimer.current = setTimeout(() => setFinished((f) => f && { ...f, played: true }), BURST_MS);
+  }, []);
+
   const navigate = useNavigate();
   const wsContext = useContext(WebSocketContext);
   if (!wsContext) {
@@ -214,27 +264,6 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
       default: return 'Processing...';
     }
   }, [currentProgress]);
-
-  // Which streams of the current video are already in, so the bar knows its phase.
-  const streamsRef = useRef({ key: '', video: false, any: false, part2: false });
-  const state = currentProgress?.state || '';
-  const videoKey = `${currentProgress?.jobId ?? ''}:${currentProgress?.youtubeId ?? ''}:${videoCount.current}`;
-  // The run's closing message carries no job or video: it still belongs to the video on screen.
-  const closing = state === 'complete' || state === 'warning';
-  if (streamsRef.current.key !== videoKey && !closing) streamsRef.current = { key: videoKey, video: false, any: false, part2: false };
-  if (state === 'downloading_video') streamsRef.current.video = true;
-  if (state === 'downloading_video' || state === 'downloading_audio') streamsRef.current.any = true;
-
-  // Before the download, steps with nothing to measure show the bar busy; after it they show it finishing.
-  // A finish with a warning (a failed extra, another video in the job) still finished the video on screen.
-  const barVariant: NebulaProgressVariant = state === 'complete' || (state === 'warning' && streamsRef.current.any)
-    ? 'done'
-    : FINISHING_STATES.includes(state) || (streamsRef.current.any && BUSY_STATES.includes(state))
-      ? 'finishing'
-      : BUSY_STATES.includes(state) ? 'busy' : 'filling';
-  // Once the audio follows the video, the bar keeps that look until this video is done, so nothing jumps back.
-  if (state === 'downloading_audio' && streamsRef.current.video) streamsRef.current.part2 = true;
-  const audioAfterVideo = streamsRef.current.part2;
 
   // Plain words for the lookup panel, from the state and counts the server sends.
   const lookupContent = useMemo(() => {
@@ -340,6 +369,8 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
         const progress = payload.progress;
         // The run's closing message names no job: keep the video on screen so its done burst plays out.
         const runClose = !progress.jobId && (progress.state === 'complete' || progress.state === 'warning');
+        // The next video's lookup means the one being finished is done: burst it before the lookup card.
+        if (heroRef.current.variant === 'finishing' && LOOKUP_STATES.includes(progress.state || '')) finishVideo();
         setCurrentProgress((prev) => (runClose && prev?.jobId
           ? { ...prev, state: progress.state, videoCount: progress.videoCount ?? prev.videoCount }
           : progress));
@@ -421,7 +452,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
         }
       }
     },
-    [downloadInitiatedRef]
+    [downloadInitiatedRef, finishVideo]
   );
 
   // Bumped per live broadcast; lets the seed skip probes that raced a message.
@@ -439,6 +470,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
   const resetActivityState = useCallback(() => {
     setShowProgress(false);
     setCurrentProgress(null);
+    setFinished(null);
     setVideoCount({ current: 0, total: 0, completed: 0, skipped: 0, skippedThisChannel: 0 });
     setErrorDetails(null);
     setWarningDetails(null);
@@ -454,9 +486,18 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
     `${currentProgress?.jobId ?? ''}:${currentProgress?.youtubeId ?? ''}:${overlayContent.title}`
   );
 
+  // The server saved the video being finished: it is done, even while yt-dlp waits before the next one.
+  useEffect(() => {
+    const id = liveProgress?.youtubeId;
+    if (!id || heroRef.current.variant !== 'finishing') return;
+    if (queue?.jobs.some((job) => job.videos.some((video) => video.id === id && video.state === 'done'))) finishVideo();
+  }, [queue, liveProgress, finishVideo]);
+
   // The video the card at the top shows: the queue's own entry, or what the live progress knows.
   const heroVideo = useMemo((): QueueVideo => {
-    const queued = queue?.jobs.flatMap((job) => job.videos).find((video) => video.state === 'downloading');
+    const videos = queue?.jobs.flatMap((job) => job.videos) ?? [];
+    const queued = (currentProgress?.youtubeId && videos.find((video) => video.id === currentProgress.youtubeId))
+      || videos.find((video) => video.state === 'downloading');
     if (queued) return queued;
     const id = currentProgress?.youtubeId || null;
     return {
@@ -472,15 +513,15 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
     };
   }, [queue, currentProgress, overlayContent.title]);
   const heroTitle = overlayContent.title ? heroVideo.title || overlayContent.title : '';
-  const isDownloadingNow = ['downloading_video', 'downloading_audio', 'downloading_subtitles'].includes(currentProgress?.state || '');
+  const isDownloadingNow = DOWNLOADING_STATES.includes(currentProgress?.state || '');
 
   // Determine if terminate button should be shown
-  const showTerminateButton = currentProgress &&
+  const showTerminateButton = liveProgress &&
                                showProgress &&
-                               currentProgress.state !== 'complete' &&
-                               currentProgress.state !== 'terminated' &&
-                               currentProgress.state !== 'error' &&
-                               currentProgress.state !== 'failed';
+                               liveProgress.state !== 'complete' &&
+                               liveProgress.state !== 'terminated' &&
+                               liveProgress.state !== 'error' &&
+                               liveProgress.state !== 'failed';
 
   return (
     <Grid item xs={12} md={12} paddingBottom={'8px'}>
@@ -760,20 +801,16 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                   </div>
                 )}
                 <NebulaProgress variant={barVariant} secondPart={audioAfterVideo} value={currentProgress.progress?.percent ?? 0}>
-                  {overlayContent.eta && (
-                    <Typography variant="body2" className="font-bold" style={{ whiteSpace: 'nowrap' }}>
-                      {`ETA ${overlayContent.eta}`}
-                    </Typography>
-                  )}
+                  {/* The status gives way on a narrow bar; the ETA never does. */}
+                  <Typography variant="body2" component="div" className="flex min-w-0 font-bold whitespace-nowrap">
+                    <span className="truncate">{statusMessage}</span>
+                    {overlayContent.eta && <span className="shrink-0">&nbsp;· <span>{`ETA ${overlayContent.eta}`}</span></span>}
+                  </Typography>
                 </NebulaProgress>
 
-                {/* Status row below progress bar */}
-                <Box className="flex justify-between items-center gap-2 flex-wrap mt-1">
-                  <Typography variant="caption" color="text.secondary">
-                    {statusMessage}
-                  </Typography>
-                  {/* Show progress details for actual downloads (video, audio, subtitles) */}
-                  {currentProgress.progress && isDownloadingNow && (
+                {/* Show progress details for actual downloads (video, audio, subtitles) */}
+                {currentProgress.progress && isDownloadingNow && (
+                  <Box className="flex justify-end mt-1">
                     <Typography variant="caption" color="text.secondary">
                       {formatBytes(currentProgress.progress?.speedBytesPerSecond ?? 0, PROGRESS_BYTE_DECIMALS)}/s •{' '}
                       {(currentProgress.progress?.percent ?? 0).toFixed(1)}% •{' '}
@@ -782,8 +819,8 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                         ? ` / ${formatBytes(currentProgress.progress.totalBytes, PROGRESS_BYTE_DECIMALS)}`
                         : ''}
                     </Typography>
-                  )}
-                </Box>
+                  </Box>
+                )}
               </Box>
             </Box>
           </Box>
@@ -812,7 +849,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
             <DownloadQueue
               queue={queue}
               jobCount={(activeJob ? 1 : 0) + pendingJobs.length}
-              percent={isDownloadingNow ? currentProgress?.progress?.percent ?? null : null}
+              percent={DOWNLOADING_STATES.includes(liveProgress?.state || '') ? liveProgress?.progress?.percent ?? null : null}
             />
           </Box>
         )}

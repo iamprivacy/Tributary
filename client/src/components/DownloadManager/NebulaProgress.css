@@ -183,12 +183,12 @@
 }
 @keyframes nebula-in-r { to { background-position: 166px 0, 262px 0, 118px 0; } }
 @keyframes nebula-in-l { to { background-position: -166px 0, -262px 0, -118px 0; } }
-/* Finishing has no percentage, so it moves quickly at first and then crawls: it never parks on its end
-   state. When the download is done the hole squeezes to its end state, holds, then bursts. */
+/* Finishing has no percentage, so it moves quickly at first and then crawls, and stops well short of
+   the end state: only the real finish squeezes the hole the last stretch, holds, then bursts. */
 .nebula-finishing .nebula-dark { animation: nebula-devour 40s cubic-bezier(.2, .8, .3, 1) forwards; }
 .nebula-squeeze .nebula-dark { animation: nebula-devour 40s cubic-bezier(.2, .8, .3, 1) forwards, nebula-squeeze-dark 1.2s ease-in forwards; }
 @keyframes nebula-squeeze-dark { to { background-size: 65% 100%, 65% 100%; } }
-@keyframes nebula-devour { to { background-size: 65% 100%, 65% 100%; } }
+@keyframes nebula-devour { to { background-size: 42% 100%, 42% 100%; } }
 /* Everything new fades in rather than popping. */
 .nebula-finishing .nebula-infall-out, .nebula-finishing .nebula-infall-in { animation: nebula-appear 1.6s ease-out; }
 .nebula-finishing .nebula-cloud { animation: nebula-cloud 9s ease-in-out infinite alternate, nebula-dim 40s cubic-bezier(.2, .8, .3, 1) forwards; }
@@ -198,7 +198,7 @@
 .nebula-finishing .nebula-front { animation: nebula-grow 40s cubic-bezier(.2, .8, .3, 1) forwards, nebula-ring 1.6s ease-in-out infinite; }
 .nebula-squeeze .nebula-front { animation: nebula-grow 40s cubic-bezier(.2, .8, .3, 1) forwards, nebula-ring 1.6s ease-in-out infinite, nebula-squeeze-hole 1.2s ease-in forwards; }
 @keyframes nebula-squeeze-hole { to { transform: scale(1.35); } }
-@keyframes nebula-grow { from { transform: scale(0); } to { transform: scale(1.35); } }
+@keyframes nebula-grow { from { transform: scale(0); } to { transform: scale(.95); } }
 @keyframes nebula-ring { 50% { filter: brightness(1.4); } }
 /* A thin accretion disk glows across the hole. */
 .nebula-finishing .nebula-disk {
@@ -253,6 +253,15 @@
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 12px;
   color: #e3e8f7; pointer-events: none;
   text-shadow: 0 0 6px rgb(6 9 20 / .95), 0 1px 2px rgb(0 0 0 / .8);
+}
+/* Long text ends in an ellipsis instead of pushing out of the bar. */
+.nebula-label > * { min-width: 0; }
+/* The hole and the burst own the middle: the text sits at the start, over the dark. A narrow bar
+   has no room for that, so its text may cross the hole. */
+.nebula-bar { container-type: inline-size; }
+.nebula-finishing .nebula-label, .nebula-done .nebula-label { justify-content: flex-start; }
+@container (min-width: 480px) {
+  .nebula-finishing .nebula-label, .nebula-done .nebula-label { padding-right: calc(50% + 30px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

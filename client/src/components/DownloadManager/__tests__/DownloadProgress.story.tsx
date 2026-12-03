@@ -86,6 +86,28 @@ const withBroadcast = (payload: object, jobs: Job[] = []) => ({
   ],
 });
 
+// Sends a run of downloadProgress broadcasts, each after its delay in ms.
+const withBroadcasts = (steps: [number, object][], jobs: Job[] = []) => ({
+  args: { jobs },
+  decorators: [
+    (Story: React.ComponentType) => (
+      <WebSocketContext.Provider
+        value={{
+          socket: null,
+          subscribe: (filter: (message: unknown) => boolean, callback: (data: unknown) => void) => {
+            if (filter({ destination: 'broadcast', type: 'downloadProgress' })) {
+              steps.forEach(([ms, payload]) => setTimeout(() => callback(payload), ms));
+            }
+          },
+          unsubscribe: () => {},
+        }}
+      >
+        <Story />
+      </WebSocketContext.Provider>
+    ),
+  ],
+});
+
 const lookupProgress = (state: string, extra: object) => ({
   progress: {
     jobId: 'job-2',
@@ -115,4 +137,29 @@ export const LookingUpVideo: Story = withBroadcast(
 LookingUpVideo.play = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await expect(await canvas.findByText('Looking up video 3 of 5')).toBeInTheDocument();
+};
+
+// Inside a job: the hole finishes one video, then the next video's lookup arrives. The finished
+// video bursts on its card first, then the lookup card takes over.
+const step = (state: string, youtubeId: string, percent = 0) => ({
+  progress: {
+    jobId: 'job-2',
+    youtubeId,
+    videoInfo: { displayTitle: youtubeId === 'abcdefghijk' ? 'First video' : '' },
+    progress: { percent, downloadedBytes: 0, totalBytes: 0, speedBytesPerSecond: 0, etaSeconds: 30 },
+    stalled: false,
+    state,
+    downloadType: 'Manually Added Urls',
+    videoCount: { current: 1, total: 2, completed: 0, skipped: 0, skippedThisChannel: 0 },
+  },
+});
+export const FinishingIntoNextVideo: Story = withBroadcasts([
+  [0, step('downloading_video', 'abcdefghijk', 30)],
+  [1500, step('downloading_video', 'abcdefghijk', 90)],
+  [3000, step('metadata', 'abcdefghijk')],
+  [12000, step('preparing', 'bcdefghijkl')],
+], pendingJobs);
+FinishingIntoNextVideo.play = async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText('Downloading video stream...')).toBeInTheDocument();
 };
