@@ -31,6 +31,27 @@ function siteErrorText(err) {
   return 'Search failed';
 }
 
+// Lowercase letters and digits only, so "Tim Pool", "@timpool" and "TimPool" compare equal
+const plain = (text) => String(text || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * Every site's results in one list: names or handles that are exactly the query
+ * first, then each site's best result, then each site's second, and so on. The
+ * same creator on several sites ends up side by side at the top.
+ */
+function mixAcrossSites(results, query) {
+  const wanted = plain(query);
+  const rankInSite = new Map();
+  const seen = {};
+  for (const r of results) {
+    rankInSite.set(r, seen[r.platform] || 0);
+    seen[r.platform] = (seen[r.platform] || 0) + 1;
+  }
+  const exact = (r) => (wanted && (plain(r.name) === wanted || plain(r.handle) === wanted) ? 0 : 1);
+  // Array sort is stable: equal ranks keep the site order (YouTube, then SITE_ORDER)
+  return [...results].sort((a, b) => exact(a) - exact(b) || rankInSite.get(a) - rankInSite.get(b));
+}
+
 class ChannelSearchModule {
   /**
    * Channels for a name on YouTube and every other site at once. A site that
@@ -64,7 +85,7 @@ class ChannelSearchModule {
       logger.warn({ err: sites.reason, query }, 'Other sites channel search failed');
       for (const site of SITE_ORDER) errors[site] = 'Search failed';
     }
-    return { results, errors };
+    return { results: mixAcrossSites(results, query), errors };
   }
 
   // The helper's answer, as search results in SITE_ORDER

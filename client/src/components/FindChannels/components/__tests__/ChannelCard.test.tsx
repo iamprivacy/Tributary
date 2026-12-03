@@ -79,7 +79,7 @@ describe('ChannelCard', () => {
   test('links to the channel on its own site outside the card action', () => {
     const { onClick } = renderCard({ platform: 'rumble', url: 'https://rumble.com/c/alpha' });
 
-    const link = screen.getByRole('link', { name: 'Open in Rumble' });
+    const link = screen.getByRole('link', { name: 'Open Alpha Channel in Rumble' });
     expect(link).toHaveAttribute('href', 'https://rumble.com/c/alpha');
     fireEvent.click(link);
     expect(onClick).not.toHaveBeenCalled();

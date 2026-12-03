@@ -239,6 +239,25 @@ describe('channelSearchModule', () => {
       expect(errors).toEqual({ odysee: 'Could not reach Odysee' });
     });
 
+    test('mixes the sites: exact name or handle matches first, then each site\'s best, then each site\'s second', async () => {
+      const yt2 = ndjsonEntry({ id: 'UCbbbbbbbbbbbbbbbbbbbbbb', channel_id: 'UCbbbbbbbbbbbbbbbbbbbbbb', channel: 'Beta', title: 'Beta', uploader: 'Beta', uploader_id: '@beta' });
+      ytDlpRunner.run.mockResolvedValueOnce(ndjsonEntry() + '\n' + yt2 + '\n');
+      const kick = (id, name, handle) => ({ name, url: `https://kick.com/${handle}`, channel_id: id, handle, thumbnail: null });
+      platforms.runHelper.mockResolvedValueOnce({
+        results: { kick: [kick('1', 'Someone', 'someone'), kick('2', 'Other', 'other'), kick('3', 'Ka', 'beta')] },
+        errors: {},
+      });
+      Channel.findAll.mockResolvedValue([]);
+
+      const { results } = await channelSearchModule.searchAllSites('Beta', 25, {});
+
+      expect(results.map((r) => r.channelId)).toEqual([
+        'UCbbbbbbbbbbbbbbbbbbbbbb', 'kick-3', // exact name, exact handle
+        'UCaaaaaaaaaaaaaaaaaaaaaa', 'kick-1', // each site's best
+        'kick-2',
+      ]);
+    });
+
     test('a failed YouTube search still answers with the other sites', async () => {
       ytDlpRunner.run.mockRejectedValueOnce(Object.assign(new Error('t'), { code: 'YTDLP_TIMEOUT' }));
       platforms.runHelper.mockResolvedValueOnce({ results: { twitch: [twitchEntry] }, errors: {} });

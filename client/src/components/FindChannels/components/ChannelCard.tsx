@@ -69,7 +69,7 @@ export default function ChannelCard({ result, onClick, onSubscribe, opening = fa
         >
           {result.subscribed ? words.done : words.action}
         </Button>
-        <OpenInYouTubeLink href={result.url} platform={platform} ariaLabel={`Open ${result.name} in YouTube`} />
+        <OpenInYouTubeLink href={result.url} platform={platform} name={result.name} />
       </Box>
     </Card>
   );

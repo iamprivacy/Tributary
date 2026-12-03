@@ -36,7 +36,7 @@ function createChannelSearchRoutes({ verifyToken, channelSearchModule }) {
    * /api/channels/search:
    *   post:
    *     summary: Search YouTube, Rumble, Twitch, Kick, Odysee and BitChute for channels by free text
-   *     description: Search YouTube for channels via the YouTube Data API (when a key is configured) with a yt-dlp fallback, and the other sites through the platform helper (up to 10 each), all at once. YouTube's results come first in its relevance order, then each other site's. Nothing is persisted. A site that could not be searched is named in `errors`; the search fails only when every site fails. Each result includes a `subscribed` flag reflecting whether an enabled Channel row with that channel_id exists locally. `videoCount` is only populated on the YouTube API path; the yt-dlp fallback returns null for it.
+   *     description: Search YouTube for channels via the YouTube Data API (when a key is configured) with a yt-dlp fallback, and the other sites through the platform helper (up to 10 each), all at once. Results from every site are mixed: names or handles that are exactly the query first, then each site's best result, then each site's second, and so on (YouTube first among equals, then Rumble, Twitch, Kick, Odysee, BitChute). Nothing is persisted. A site that could not be searched is named in `errors`; the search fails only when every site fails. Each result includes a `subscribed` flag reflecting whether an enabled Channel row with that channel_id exists locally. `videoCount` is only populated on the YouTube API path; the yt-dlp fallback returns null for it.
    *     tags: [Channels]
    *     requestBody:
    *       required: true

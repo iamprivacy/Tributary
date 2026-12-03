@@ -1,6 +1,7 @@
 // The video platforms Tributary archives, with the icon and brand color the
 // UI marks each channel and video with. Icons are Simple Icons (CC0) via
-// react-icons; colors are the brands' own.
+// react-icons, except BitChute's, which is the site's own favicon (Simple
+// Icons has none); colors are the brands' own.
 
 import { createElement } from 'react';
 import type { CSSProperties, ReactElement } from 'react';
@@ -24,6 +25,18 @@ const brandIcon = (icon: IconType): IconComponent => (props) => icon(props) as R
 
 const GlobeIcon: IconComponent = (props) => createElement(Globe, props);
 
+// bcfiles.bitchute.com/img/icons/favicon144x144.svg, filled like react-icons (currentColor unless colored)
+const BITCHUTE_PATHS = [
+  'M99.9,68.9c-2.6,19.7-20.9,33.5-40.6,30.9-9.4-1.2-18-6.2-23.8-13.8l-28.2,7.7c16.4,31.3,55.1,43.3,86.4,26.9,22-11.4,35.4-34.6,34.3-59.3l-28.1,7.6Z',
+  'M60.7.1C25.3,2-1.7,32.1.1,67.4c.5,9.1,2.9,18.1,7.2,26.2l22.4-18.3c-6.4-18.8,3.7-39.2,22.5-45.6,9.9-3.3,20.9-2.2,29.8,3l22.4-18.3C92.2,4.4,76.6-.7,60.7.1Z',
+];
+const BitChuteIcon: IconComponent = ({ size = '1em', color, className, style }) =>
+  createElement(
+    'svg',
+    { viewBox: '0 0 128 128', width: size, height: size, fill: color || 'currentColor', className, style, 'aria-hidden': true },
+    ...BITCHUTE_PATHS.map((d) => createElement('path', { key: d, d }))
+  );
+
 export interface Platform {
   key: string;
   label: string;
@@ -37,7 +50,7 @@ const KNOWN: Platform[] = [
   { key: 'twitch', label: 'Twitch', color: '#9146FF', Icon: brandIcon(SiTwitch) },
   { key: 'kick', label: 'Kick', color: '#53FC19', Icon: brandIcon(SiKick) },
   { key: 'odysee', label: 'Odysee', color: '#EF1970', Icon: brandIcon(SiOdysee) },
-  { key: 'bitchute', label: 'BitChute', color: '#EF4137', Icon: GlobeIcon },
+  { key: 'bitchute', label: 'BitChute', color: '#EF4137', Icon: BitChuteIcon },
 ];
 
 const BY_KEY = new Map(KNOWN.map((platform) => [platform.key, platform]));

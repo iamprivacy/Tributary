@@ -30,10 +30,8 @@ describe('OpenInYouTubeLink', () => {
     expect(screen.getByRole('link', { name: 'Open in YouTube' })).toBeInTheDocument();
   });
 
-  test('uses a custom accessible name when one is given', () => {
-    render(
-      <OpenInYouTubeLink href="https://www.youtube.com/channel/UC123" ariaLabel="Open Alpha in YouTube" />
-    );
-    expect(screen.getByRole('link', { name: 'Open Alpha in YouTube' })).toBeInTheDocument();
+  test('names what it opens and the site it opens on', () => {
+    render(<OpenInYouTubeLink href="https://www.twitch.tv/tim" platform="twitch" name="Tim" />);
+    expect(screen.getByRole('link', { name: 'Open Tim in Twitch' })).toBeInTheDocument();
   });
 });

@@ -1,3 +1,4 @@
+import React from 'react';
 import {
   OTHER_SITE,
   platformFor,
@@ -14,6 +15,13 @@ describe('platforms', () => {
     expect(platformFor('Twitch').key).toBe('twitch');
     expect(platformFor('dailymotion')).toMatchObject({ key: 'dailymotion', label: 'Dailymotion' });
     expect(platformFor(null)).toMatchObject({ key: 'other', label: 'Other' });
+  });
+
+  test('BitChute has its own logo in the color it is given', () => {
+    const { Icon, color } = platformFor('bitchute');
+    const svg = Icon({ size: 18, color }) as React.ReactElement<{ fill: string; width: number; viewBox: string }>;
+    expect(svg.type).toBe('svg');
+    expect(svg.props).toMatchObject({ fill: '#EF4137', width: 18, viewBox: '0 0 128 128' });
   });
 
   test('platformsIn lists each platform once in filter order, others last', () => {
