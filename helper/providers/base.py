@@ -3,6 +3,7 @@
 from datetime import date, datetime, timezone
 from typing import Literal, Optional, TypedDict
 import ipaddress
+import socket
 from urllib.parse import urlparse
 
 from . import ytdlp
@@ -96,10 +97,11 @@ def host_matches(url: str, hosts: tuple) -> bool:
     return any(hostname == host or hostname.endswith('.' + host) for host in hosts)
 
 
-def public_url_error(url: str) -> Optional[str]:
+def public_url_error(url: str, resolve: bool = False) -> Optional[str]:
     """
     Why a pasted link may not be fetched, or None: it must be an http(s)
     address of a named host, not of this machine or a private network.
+    With resolve, a name is looked up too (for sites no provider knows).
     """
     try:
         parsed = urlparse(url)
@@ -111,10 +113,20 @@ def public_url_error(url: str) -> Optional[str]:
     if hostname == 'localhost' or hostname.endswith(('.localhost', '.local', '.internal', '.home.arpa')):
         return 'Links to this machine or the local network are not fetched'
     try:
-        address = ipaddress.ip_address(hostname)
+        addresses = [ipaddress.ip_address(hostname)]
     except ValueError:
-        return None
-    if not address.is_global:
+        if not resolve:
+            return None
+        # A name, or a short form like 127.1: check where it points. A name
+        # that does not resolve is left to yt-dlp, which fails on it too.
+        # shortcut: a name that changes its answer before yt-dlp asks again
+        # gets through; pin the address in yt-dlp if links come from others.
+        try:
+            infos = socket.getaddrinfo(hostname, None)
+        except (OSError, UnicodeError):
+            return None
+        addresses = [ipaddress.ip_address(info[4][0]) for info in infos]
+    if not all(address.is_global for address in addresses):
         return 'Links to this machine or the local network are not fetched'
     return None
 

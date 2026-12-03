@@ -92,7 +92,7 @@ services:
   # folder: Synology's folder permissions keep MariaDB from writing there.
   # Back it up with a dump (see the Synology guide)
   tributary-db:
-    image: mariadb:10.3
+    image: mariadb:11.4
     container_name: tributary-db
     restart: unless-stopped
     environment:
@@ -101,7 +101,10 @@ services:
       - MYSQL_DATABASE=tributary
       - MYSQL_USER=tributary
       - MYSQL_PASSWORD=tributary-db-internal
-    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci', '--innodb-file-per-table=1', '--innodb-large-prefix=ON']
+      # A database made by an older MariaDB, such as 10.3,
+      # is upgraded in place on first start
+      - MARIADB_AUTO_UPGRADE=1
+    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci', '--innodb-file-per-table=1']
     volumes:
       - tributary-db:/var/lib/mysql
     cap_drop:
@@ -115,7 +118,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-ptributary-root-internal"]
+      test: ["CMD", "mariadb-admin", "ping", "-h", "localhost", "-uroot", "-ptributary-root-internal"]
       interval: 10s
       timeout: 5s
       retries: 5

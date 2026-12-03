@@ -79,13 +79,13 @@ describe('OIDC routes', () => {
   test('login when not set up, or when discovery fails, goes back to the sign-in page', async () => {
     oidcModule.isEnabled.mockReturnValue(false);
     let res = await supertest(makeApp()).get('/auth/oidc/login');
-    expect(res.headers.location).toBe(`/login#oidc_error=${encodeURIComponent('Sign-in with an identity provider is not set up')}`);
+    expect(res.headers.location).toBe('/login#oidc_error=off');
     expect(res.headers['set-cookie']).toBeUndefined();
 
     oidcModule.isEnabled.mockReturnValue(true);
     oidcModule.startLogin.mockRejectedValue(new Error('Discovery answered 500'));
     res = await supertest(makeApp()).get('/auth/oidc/login');
-    expect(res.headers.location).toBe(`/login#oidc_error=${encodeURIComponent('Sign in with Pocket ID failed; see the log')}`);
+    expect(res.headers.location).toBe('/login#oidc_error=failed');
     expect(log.error).toHaveBeenCalled();
   });
 
@@ -93,7 +93,7 @@ describe('OIDC routes', () => {
     const res = await supertest(makeApp()).get('/auth/oidc/callback')
       .query({ error: 'access_denied', error_description: '<script>evil</script>' });
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe(`/login#oidc_error=${encodeURIComponent('Pocket ID refused the sign-in')}`);
+    expect(res.headers.location).toBe('/login#oidc_error=refused');
     expect(res.headers.location).not.toMatch(/evil|access_denied/);
     expect(log.warn.mock.calls[0][0]).toContain('"<script>evil</script>"');
     expect(oidcModule.finishLogin).not.toHaveBeenCalled();
@@ -124,15 +124,15 @@ describe('OIDC routes', () => {
   test('callback failure shows only the user-facing texts', async () => {
     oidcModule.finishLogin.mockRejectedValueOnce(new Error(realOidc.NOT_ALLOWED));
     let res = await supertest(makeApp()).get('/auth/oidc/callback').query({ state: 's', code: 'x' });
-    expect(res.headers.location).toBe(`/login#oidc_error=${encodeURIComponent(realOidc.NOT_ALLOWED)}`);
+    expect(res.headers.location).toBe('/login#oidc_error=not-allowed');
 
     oidcModule.finishLogin.mockRejectedValueOnce(new Error(realOidc.UNKNOWN_REQUEST));
     res = await supertest(makeApp()).get('/auth/oidc/callback').query({ state: 's', code: 'x' });
-    expect(res.headers.location).toBe(`/login#oidc_error=${encodeURIComponent(realOidc.UNKNOWN_REQUEST)}`);
+    expect(res.headers.location).toBe('/login#oidc_error=expired');
 
     oidcModule.finishLogin.mockRejectedValueOnce(new Error('Token endpoint answered 400'));
     res = await supertest(makeApp()).get('/auth/oidc/callback').query({ state: 's', code: 'x' });
-    expect(res.headers.location).toBe(`/login#oidc_error=${encodeURIComponent('Sign in with Pocket ID failed; see the log')}`);
+    expect(res.headers.location).toBe('/login#oidc_error=failed');
     expect(db.Session.create).not.toHaveBeenCalled();
     expect(log.error).toHaveBeenCalledTimes(3);
   });

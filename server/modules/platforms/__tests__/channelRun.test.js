@@ -4,7 +4,7 @@
 
 jest.mock('../../../logger');
 jest.mock('../../channel/channelVideoFetcher', () => ({ fetchAndSaveVideosViaYtDlp: jest.fn() }));
-jest.mock('../../archiveOnlyIds', () => ({ findArchiveOnlyIds: jest.fn(async () => new Set()) }));
+jest.mock('../../goneVideoArchive', () => ({ heldIds: jest.fn(async () => new Set()) }));
 jest.mock('../../titleFilterRegex', () => ({
   matchTitles: jest.fn(async (pattern, titles) => titles.map((title) => new RegExp(pattern).test(title))),
 }));
@@ -42,7 +42,7 @@ const Channel = require('../../../models/channel');
 const ChannelVideo = require('../../../models/channelvideo');
 const Video = require('../../../models/video');
 const channelVideoFetcher = require('../../channel/channelVideoFetcher');
-const { findArchiveOnlyIds } = require('../../archiveOnlyIds');
+const goneVideoArchive = require('../../goneVideoArchive');
 const videoActivity = require('../../download/videoActivity');
 const platforms = require('../index');
 const channelRun = require('../channelRun');
@@ -107,12 +107,21 @@ describe('selectRunVideos', () => {
     v1.ignored = true;
     v2.youtube_removed = true;
     v3.live_status = 'is_upcoming';
-    findArchiveOnlyIds.mockResolvedValueOnce(new Set(['v4']));
+    goneVideoArchive.heldIds.mockResolvedValueOnce(new Set(['v4']));
     jest.spyOn(videoActivity, 'isActive').mockImplementation((id) => id === 'v5');
 
     const rows = await channelRun.selectRunVideos({ channel_id: CHANNEL }, 6);
     expect(rows.map((row) => row.youtube_id)).toEqual(['v6']);
     videoActivity.isActive.mockRestore();
+  });
+
+  it('picks a deleted video again unless its archive line is held', async () => {
+    Video.rows.push({ youtubeId: 'v1', removed: true }, { youtubeId: 'v2', removed: true }, { youtubeId: 'v3' });
+    goneVideoArchive.heldIds.mockResolvedValueOnce(new Set(['v2']));
+
+    const rows = await channelRun.selectRunVideos({ channel_id: CHANNEL }, 3);
+    expect(rows.map((row) => row.youtube_id)).toEqual(['v1']);
+    expect(goneVideoArchive.heldIds).toHaveBeenCalledWith(['v1', 'v2']);
   });
 
   it('keeps downloaded videos when the run allows downloading again', async () => {

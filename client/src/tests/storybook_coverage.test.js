@@ -49,7 +49,7 @@ describe('storybook parity coverage', () => {
     await runStoryWithPlay(downloadProgressStories, 'ShowsQueuedJobs');
 
     expect(screen.getByText('Download Progress')).toBeInTheDocument();
-    expect(screen.getByText('1 job queued')).toBeInTheDocument();
+    expect(screen.getByTestId('download-queue')).toHaveTextContent('1 job');
   });
 
   test('SubtitleLanguageSelector MultiSelect story preserves change callback parity', async () => {

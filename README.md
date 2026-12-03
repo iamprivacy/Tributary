@@ -85,7 +85,7 @@ It uses ffmpeg's VA-API encoder (`h264_vaapi`) with Intel's drivers, which the x
 
 ## Documentation
 
-These guides come from Youtarr and describe the shared base. They use Youtarr's names for things, such as the container `youtarr`, its database `youtarr-db`, port 3087 and the `./start.sh` scripts: with Tributary's compose files the containers are `tributary` and `tributary-db` and the port is 5050. For installing and backing up Tributary, use the two guides above.
+These guides come from Youtarr and describe the shared base. They use Youtarr's names for things, such as the container `youtarr`, its database `youtarr-db`, port 3087 and the `./start.sh` scripts: with Tributary's compose files the containers are `tributary` and `tributary-db` and the port is 5050. They also name MariaDB 10.3 and its `mysql`, `mysqldump` and `mysqladmin` programs; Tributary's database is 11.4, where these are `mariadb`, `mariadb-dump` and `mariadb-admin`. For installing and backing up Tributary, use the two guides above.
 
 ### Setup & Configuration
 - [Installation Guide](docs/INSTALLATION.md) - Install methods, initial setup, and updating

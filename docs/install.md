@@ -108,6 +108,46 @@ docker compose up -d
 
 Downloads that were running carry on after the restart, and database changes are made on start. Your videos, database and settings stay in the folders from step 1.
 
+An update changes only the Tributary image. If your `docker-compose.yml` was made before December 2026, its database still runs MariaDB 10.3: move it to 11.4 once, as below.
+
+## Moving an existing install to MariaDB 11.4
+
+Check first: in `docker-compose.yml`, the `tributary-db:` block says `image: mariadb:10.3`. If it already says `mariadb:11.4`, there is nothing to do. The upgrade cannot be undone, so save the database first. Run everything from the folder with `docker-compose.yml`.
+
+1. **Save a dump**, with the root password as in [Backing up](#backing-up). The 10.3 database has `mysqldump`, not `mariadb-dump`:
+
+   ```bash
+   docker compose exec -T tributary-db mysqldump -u root -p<the root password> tributary > data/tributary-10.3.sql
+   ```
+
+   Then check it. This must print a line starting with `-- Dump completed`; anything else means there is no backup, so do not go on:
+
+   ```bash
+   tail -n 1 data/tributary-10.3.sql
+   ```
+
+2. **Stop the project**, and let it stop on its own:
+
+   ```bash
+   docker compose stop
+   ```
+
+3. **Change three lines together** in the `tributary-db:` block of `docker-compose.yml`:
+   - `image: mariadb:10.3` becomes `image: mariadb:11.4`;
+   - under `environment:`, add the line `- MARIADB_AUTO_UPGRADE=1`, lined up with the other `- MYSQL_...` lines;
+   - in the `test:` line under `healthcheck:`, `"mysqladmin"` becomes `"mariadb-admin"`.
+
+   You may also remove `, '--innodb-large-prefix=ON'` from the end of the `command:` line; 11.4 only prints a warning about it.
+4. **Start it again:**
+
+   ```bash
+   docker compose up -d
+   ```
+
+   Then `docker compose logs tributary-db` shows `Finished mariadb-upgrade`. Tributary opens as before, with your channels and history.
+
+Keep `tributary-10.3.sql` until you are sure all is well. It loads into 11.4 with the restore line in [Backing up](#backing-up); a dump made after the upgrade does not load into 10.3.
+
 ## Changing a setting later
 
 Edit the line in `docker-compose.yml`, then run `docker compose up -d` again. The optional settings are in the lower part of the file: remove the `# ` in front of a line and fill in your value. The [README](../README.md) lists them; most Tributary settings are in the web interface under **Settings**.
@@ -121,7 +161,7 @@ On a computer with an Intel graphics chip, exact-cut clips can be encoded on the
 Tributary's settings are in the `data` folder. Its database, with your channels and history, is in a Docker volume, so save it as a file first. This works while Tributary runs; replace `<the root password>` with the value of `MYSQL_ROOT_PASSWORD` in the compose file (`tributary-root-internal` unless you changed it):
 
 ```bash
-docker compose exec -T tributary-db mysqldump -u root -p<the root password> tributary > data/tributary.sql
+docker compose exec -T tributary-db mariadb-dump -u root -p<the root password> tributary > data/tributary.sql
 ```
 
 Then copy the whole `data` folder, which now holds the dump too. The videos folder is separate: back it up as well.
@@ -129,10 +169,12 @@ Then copy the whole `data` folder, which now holds the dump too. The videos fold
 To restore a dump into a running project, with the same password:
 
 ```bash
-docker compose exec -T tributary-db mysql -u root -p<the root password> tributary < data/tributary.sql
+docker compose exec -T tributary-db mariadb -u root -p<the root password> tributary < data/tributary.sql
 ```
 
 To move to a new computer, put the copied `data` folder in place, start the project, and restore the dump as above.
+
+On a database still on MariaDB 10.3 (see [Moving an existing install to MariaDB 11.4](#moving-an-existing-install-to-mariadb-114)), the programs are called `mysqldump` and `mysql`. With the other names the line fails and still leaves a small `tributary.sql` holding only an error: a good dump ends with a line starting `-- Dump completed`.
 
 ## If something goes wrong
 
@@ -143,4 +185,6 @@ To move to a new computer, put the copied `data` folder in place, start the proj
 - **Downloads fail with a permission error.** Look for the line `Running as uid ...` in the log. It should end with `(the owner of /usr/src/app/data)`. If Docker created the videos folder, it belongs to root: make it yourself (step 1), or set `PUID` and `PGID` in the optional part of the file to your user's ids (`id -u` and `id -g`). A line starting `Warning: could not change the owner` means some files in the folders could not be handed over: check who owns them. On a Mac or Windows PC the folder may show as root's (seen on a Mac), so the line can read `Running as uid 1000, gid 1000` without the owner and the files still end up yours.
 - **The page doesn't open.** Check that `docker compose ps` shows Tributary running, that you used `http://`, not `https://`, and that no firewall blocks port 5050. If another program uses port 5050, change the first `5050` in `- "5050:3011"` to another number.
 - **The database is not healthy.** `docker compose logs tributary-db` says why. "Permission denied" on `/var/lib/mysql` means the compose file maps the database to a folder: use the current [`docker-compose.yml`](../docker-compose.yml), which keeps it in a Docker volume.
+- **The database is not healthy after moving to 11.4.** The health check still calls `mysqladmin`, which 11.4 does not have: make all three changes in [step 3](#moving-an-existing-install-to-mariadb-114), then `docker compose up -d`. Do not go back to 10.3: once 11.4 has started, 10.3 refuses the files (`Unsupported redo log format`). Your data is safe and the upgrade runs when the edit is complete.
+- **11.4 stops with `Upgrade after a crash is not supported`.** 10.3 was not stopped cleanly, for example by a power cut. Put `image: mariadb:10.3` and `"mysqladmin"` back, run `docker compose up -d`, then `docker compose stop`, and make the three changes again. Nothing is lost.
 - **"no matching manifest" or "exec format error".** The computer is 32-bit, or runs a 32-bit system on a 64-bit board. Tributary needs a 64-bit system.

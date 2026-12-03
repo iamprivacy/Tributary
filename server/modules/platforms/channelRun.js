@@ -8,7 +8,7 @@
 const Channel = require('../../models/channel');
 const ChannelVideo = require('../../models/channelvideo');
 const Video = require('../../models/video');
-const { findArchiveOnlyIds } = require('../archiveOnlyIds');
+const goneVideoArchive = require('../goneVideoArchive');
 const videoActivity = require('../download/videoActivity');
 const playlistFilters = require('../playlistFilters');
 const logger = require('../../logger');
@@ -113,10 +113,11 @@ async function selectRunVideos(channel, count, { allowRedownload = false, tabTyp
     row.live_status !== 'is_live' && row.live_status !== 'is_upcoming');
   if (!allowRedownload && rows.length) {
     const ids = rows.map((row) => row.youtube_id);
-    const existing = await Video.findAll({ where: { youtubeId: ids }, attributes: ['youtubeId'] });
-    const downloaded = new Set(existing.map((video) => video.youtubeId));
-    const archiveOnly = await findArchiveOnlyIds(ids.filter((id) => !downloaded.has(id)));
-    rows = rows.filter((row) => !downloaded.has(row.youtube_id) && !archiveOnly.has(row.youtube_id));
+    const existing = await Video.findAll({ where: { youtubeId: ids }, attributes: ['youtubeId', 'removed'] });
+    // As in Download All: a deleted video counts only while its archive line is held.
+    const present = new Set(existing.filter((video) => !video.removed).map((video) => video.youtubeId));
+    const held = await goneVideoArchive.heldIds(ids.filter((id) => !present.has(id)));
+    rows = rows.filter((row) => !present.has(row.youtube_id) && !held.has(row.youtube_id));
   }
   rows = rows.filter((row) => !videoActivity.isActive(row.youtube_id));
   return expiringFirst(await dropFiltered(full, rows));

@@ -68,7 +68,8 @@ def read_input() -> dict:
 
 
 def public_link(url: str) -> str:
-    error = public_url_error(url)
+    # Known sites skip the lookup: some home networks answer them with private addresses
+    error = public_url_error(url, resolve=registry.provider_for_url(url) is registry.GENERIC)
     if error:
         raise CliError(error)
     return url

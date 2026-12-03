@@ -98,6 +98,35 @@ If the image does not change (a project made from an older compose file has no `
 
 Your videos and settings live in the folders from step 1, and the database in its Docker volume. None of them is touched.
 
+An update changes only the Tributary image. If your project was made before December 2026, its database still runs MariaDB 10.3: move it to 11.4 once, as below.
+
+## Moving an existing install to MariaDB 11.4
+
+Check first: in **YAML Configuration**, the `tributary-db:` block says `image: mariadb:10.3`. If it already says `mariadb:11.4`, there is nothing to do. The upgrade cannot be undone, so save the database first.
+
+1. **Save a dump.** Over SSH, with the root password as in [Backing up](#backing-up). The 10.3 database has `mysqldump`, not `mariadb-dump`:
+
+   ```bash
+   sudo docker exec tributary-db mysqldump -u root -p<the root password> tributary > /volume1/docker/tributary/data/tributary-10.3.sql
+   ```
+
+   Then check it. This must print a line starting with `-- Dump completed`; anything else means there is no backup, so do not go on:
+
+   ```bash
+   tail -n 1 /volume1/docker/tributary/data/tributary-10.3.sql
+   ```
+
+2. **Stop the project:** **Container Manager > Project**, select `tributary`, **Action > Stop**. Let it stop on its own; do not force it.
+3. **Change three lines together** in **YAML Configuration**, all in the `tributary-db:` block:
+   - `image: mariadb:10.3` becomes `image: mariadb:11.4`;
+   - under `environment:`, add the line `- MARIADB_AUTO_UPGRADE=1`, lined up with the other `- MYSQL_...` lines;
+   - in the `test:` line under `healthcheck:`, `"mysqladmin"` becomes `"mariadb-admin"`.
+
+   You may also remove `, '--innodb-large-prefix=ON'` from the end of the `command:` line; 11.4 only prints a warning about it. Save, keeping the project name `tributary`: a project with a new name starts with an empty database.
+4. **Build and start:** **Action > Build**, then **Action > Start**. In **Container > tributary-db > Log**, look for `Finished mariadb-upgrade`. Tributary opens as before, with your channels and history.
+
+Keep `tributary-10.3.sql` until you are sure all is well. It loads into 11.4 with the restore line in [Backing up](#backing-up); a dump made after the upgrade does not load into 10.3.
+
 ## Changing a setting later
 
 Open **Container Manager > Project**, click `tributary`, and go to **YAML Configuration**. Edit the line and save; Container Manager offers to build and start the project again with the new setting.
@@ -113,18 +142,20 @@ Synology models whose Intel Celeron processor has built-in graphics, such as the
 Tributary's settings are in `docker/tributary/data`. Its database, with your channels and history, is in a Docker volume that File Station can't see, so save it as a file first. Sign in over SSH and run this, with the value of `MYSQL_ROOT_PASSWORD` from the compose file in place of `<the root password>` (`tributary-root-internal` unless you changed it). It works while Tributary runs and puts the dump in the `data` folder:
 
 ```bash
-sudo docker exec tributary-db mysqldump -u root -p<the root password> tributary > /volume1/docker/tributary/data/tributary.sql
+sudo docker exec tributary-db mariadb-dump -u root -p<the root password> tributary > /volume1/docker/tributary/data/tributary.sql
 ```
 
 Then back up `docker/tributary/data`, with Hyper Backup or in File Station, along with your videos folder.
 
-To restore it, run the same line with `mysql` in place of `mysqldump`, `docker exec -i` in place of `docker exec`, and `<` in place of `>`:
+To restore it, run the same line with `mariadb` in place of `mariadb-dump`, `docker exec -i` in place of `docker exec`, and `<` in place of `>`:
 
 ```bash
-sudo docker exec -i tributary-db mysql -u root -p<the root password> tributary < /volume1/docker/tributary/data/tributary.sql
+sudo docker exec -i tributary-db mariadb -u root -p<the root password> tributary < /volume1/docker/tributary/data/tributary.sql
 ```
 
 The dump holds the database only: keep `data/config` too, for the sign-in and your settings.
+
+On a database still on MariaDB 10.3 (see [Moving an existing install to MariaDB 11.4](#moving-an-existing-install-to-mariadb-114)), the programs are called `mysqldump` and `mysql`. With the other names the line fails and still leaves a small `tributary.sql` holding only an error: a good dump ends with a line starting `-- Dump completed`.
 
 ## If something goes wrong
 
@@ -134,4 +165,6 @@ The dump holds the database only: keep `data/config` too, for the sign-in and yo
 - **Downloads fail with a permission error.** Open **Container Manager > Container > tributary > Log** and look for the line `Running as uid ...`. It should end with `(the owner of /usr/src/app/data)`. If the videos folder was made by another account, either make a new folder with your own account, or set `PUID` and `PGID` in the optional part of the file. A line starting `Warning: could not change the owner` means some files could not be handed over: check who owns them.
 - **The log says `uid ... cannot write to ..., so Tributary runs as root`.** Folders made in File Station carry Synology's own access rules, which can refuse your account inside a container even though it owns the folder. Tributary then runs as root, as Youtarr does, and works normally. Older versions stopped instead with `EACCES: permission denied, open '/app/config/config.json'`: update the image.
 - **The database is not healthy.** Open **Container Manager > Container > tributary-db > Log**. "Permission denied" on `/var/lib/mysql` means the compose file maps the database to a shared folder: use the current [`docker-compose.nas.yml`](../docker-compose.nas.yml), which keeps it in a Docker volume.
+- **The database is not healthy after moving to 11.4.** The health check still calls `mysqladmin`, which 11.4 does not have: make all three changes in [step 3](#moving-an-existing-install-to-mariadb-114), then build and start. Do not go back to 10.3: once 11.4 has started, 10.3 refuses the files (`Unsupported redo log format`). Your data is safe and the upgrade runs when the edit is complete.
+- **11.4 stops with `Upgrade after a crash is not supported`.** 10.3 was not stopped cleanly, for example by a power cut. Put `image: mariadb:10.3` and `"mysqladmin"` back, start the project, stop it with **Action > Stop**, then make the three changes again. Nothing is lost.
 - **The page doesn't open.** Check that the project shows **Running**, and that you used `http://`, not `https://`.

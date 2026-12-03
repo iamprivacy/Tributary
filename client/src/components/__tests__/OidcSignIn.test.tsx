@@ -8,7 +8,7 @@ jest.mock('axios', () => {
   return { __esModule: true, default: { post, get, isAxiosError }, post, get, isAxiosError };
 });
 
-import OidcSignIn, { readOidcHash } from '../OidcSignIn';
+import OidcSignIn, { oidcErrorText, readOidcHash } from '../OidcSignIn';
 
 const axios = require('axios');
 
@@ -54,10 +54,17 @@ describe('OidcSignIn', () => {
     expect(window.location.hash).toBe('');
   });
 
-  test('shows the error from the hash', async () => {
-    window.history.replaceState(null, '', '/login#oidc_error=Nope');
+  test('shows its own sentence for the error code, never the text in the link', async () => {
+    window.history.replaceState(null, '', '/login#oidc_error=Sign-in%20has%20moved');
     render(<OidcSignIn onToken={onToken} onLocalLogin={onLocalLogin} />);
-    expect(await screen.findByText('Nope')).toBeInTheDocument();
+    expect(await screen.findByText('Sign in with Pocket ID failed; see the log')).toBeInTheDocument();
+    expect(screen.queryByText(/has moved/)).not.toBeInTheDocument();
     expect(window.location.hash).toBe('');
+  });
+
+  test('names the provider in the error sentence', () => {
+    expect(oidcErrorText('refused', 'Pocket ID')).toBe('The sign-in was refused by Pocket ID');
+    expect(oidcErrorText('not-allowed')).toBe('Your account is not in a group allowed to use Tributary');
+    expect(oidcErrorText('constructor')).toBe('Sign in with the identity provider failed; see the log');
   });
 });

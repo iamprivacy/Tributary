@@ -9,8 +9,9 @@ const COOKIE = 'tributary_oidc';
 const COOKIE_ATTRS = 'HttpOnly; SameSite=Lax; Path=/auth/oidc';
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 const { HEX64 } = realOidcModule;
-// The only failure texts the sign-in page may show; anything else stays in the log
-const USER_FACING = new Set([realOidcModule.UNKNOWN_REQUEST, realOidcModule.NOT_ALLOWED]);
+// The sign-in page shows a sentence per code (OidcSignIn.tsx), never text from the URL;
+// the details stay in the log
+const USER_FACING = new Map([[realOidcModule.UNKNOWN_REQUEST, 'expired'], [realOidcModule.NOT_ALLOWED, 'not-allowed']]);
 
 function readCookie(req, name) {
   for (const part of String(req.headers.cookie || '').split(';')) {
@@ -34,7 +35,7 @@ function createOidcRoutes({ getClientAddress, oidcModule = realOidcModule }) {
   const platformAuth = () => process.env.AUTH_ENABLED === 'false';
   const enabled = () => !platformAuth() && oidcModule.isEnabled();
   const providerName = () => oidcModule.readEnv().providerName;
-  const fail = (res, message) => res.redirect(302, `/login#oidc_error=${encodeURIComponent(message)}`);
+  const fail = (res, code) => res.redirect(302, `/login#oidc_error=${code}`);
 
   const limiter = createRateLimiter({
     max: 30,
@@ -55,24 +56,24 @@ function createOidcRoutes({ getClientAddress, oidcModule = realOidcModule }) {
   });
 
   router.get('/auth/oidc/login', async (req, res) => {
-    if (!enabled()) return fail(res, 'Sign-in with an identity provider is not set up');
+    if (!enabled()) return fail(res, 'off');
     try {
       const { url, cookieId } = await oidcModule.startLogin();
       res.setHeader('Set-Cookie', `${COOKIE}=${cookieId}; ${COOKIE_ATTRS}; Max-Age=600${req.secure ? '; Secure' : ''}`);
       return res.redirect(302, url);
     } catch (error) {
       req.log.error({ err: error }, `OIDC sign-in with ${providerName()} could not start`);
-      return fail(res, `Sign in with ${providerName()} failed; see the log`);
+      return fail(res, 'failed');
     }
   });
 
   router.get('/auth/oidc/callback', async (req, res) => {
     const name = providerName();
-    if (!enabled()) return fail(res, 'Sign-in with an identity provider is not set up');
+    if (!enabled()) return fail(res, 'off');
     if (req.query.error) {
       // The provider's text arrives in the URL, so anyone can write it: quoted in the log, never shown
       req.log.warn(`OIDC provider refused the sign-in: ${JSON.stringify(String(req.query.error))} ${JSON.stringify(String(req.query.error_description || ''))}`);
-      return fail(res, `${name} refused the sign-in`);
+      return fail(res, 'refused');
     }
     try {
       const { username } = await oidcModule.finishLogin({
@@ -96,7 +97,7 @@ function createOidcRoutes({ getClientAddress, oidcModule = realOidcModule }) {
       return res.redirect(302, `/login#oidc=${oidcModule.issueCode(sessionToken, username)}`);
     } catch (error) {
       req.log.error({ err: error }, `OIDC sign-in with ${name} could not be completed`);
-      return fail(res, USER_FACING.has(error?.message) ? error.message : `Sign in with ${name} failed; see the log`);
+      return fail(res, USER_FACING.get(error?.message) || 'failed');
     }
   });
 
