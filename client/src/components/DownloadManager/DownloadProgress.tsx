@@ -522,11 +522,13 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                                liveProgress.state !== 'terminated' &&
                                liveProgress.state !== 'error' &&
                                liveProgress.state !== 'failed';
+  // While the hero card shows, Stop sits in its corner; otherwise (a lookup, startup) it stays in the header.
+  const showHero = Boolean(currentProgress && showProgress && !lookupContent);
 
   return (
     <Grid item xs={12} md={12} paddingBottom={'8px'}>
       <Box>
-        <Box className="relative py-4 px-4 mb-4 border-b border-border">
+        <Box className="relative py-4 px-4 mb-4" style={{ borderBottom: '1px solid var(--section-divider, var(--border))' }}>
           <Typography variant="h6" component="h2" className="text-center">
             Download Progress
           </Typography>
@@ -540,7 +542,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
               {activityLabel}
             </Typography>
           )}
-          {showTerminateButton && (
+          {showTerminateButton && !showHero && (
             <Box style={{ position: 'absolute', right: 16, top: 12 }}>
               <Tooltip title="Stop the current download job">
                 <Button
@@ -781,9 +783,22 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
           </Box>
         )}
 
-        {currentProgress && showProgress && !lookupContent && (
+        {currentProgress && showHero && (
           <Box className="px-4 pb-4">
             <Box className="dq-hero" data-testid="downloading-now">
+              {showTerminateButton && (
+                <Tooltip title="Stop the current download job">
+                  <button
+                    type="button"
+                    className="dq-stop"
+                    aria-label="Stop the current download job"
+                    onClick={() => setShowTerminateDialog(true)}
+                    disabled={isTerminating}
+                  >
+                    <StopIcon size={18} />
+                  </button>
+                </Tooltip>
+              )}
               <QueueThumbnail video={{ ...heroVideo, state: 'downloading' }} />
               <Box className="min-w-0">
                 <div className="dq-kicker">

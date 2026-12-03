@@ -124,7 +124,7 @@ function InlinePanel({ filters, open, customFilters }: { filters: FilterConfig[]
       // keyed off this data-testid -- keep the two in sync if renaming.
       style={{
         padding: '12px 16px',
-        borderBottom: '1px solid var(--border)',
+        borderBottom: '1px solid var(--section-divider, var(--border))',
         backgroundColor: 'var(--muted)',
         ['--field-label-background' as string]: 'var(--muted)',
       }}

@@ -23,12 +23,15 @@ interface NavHeaderTopItemsProps {
   navItems: NavItem[];
   showLandscapeNavItems: boolean;
   menuPaperStyle: React.CSSProperties;
+  // Tributary: when the header is too narrow to center the items, they start here instead
+  offsetLeft?: number;
 }
 
 export const NavHeaderTopItems: React.FC<NavHeaderTopItemsProps> = ({
   navItems,
   showLandscapeNavItems,
   menuPaperStyle,
+  offsetLeft,
 }) => {
   const location = useLocation();
   const { showSectionIcons } = useThemeEngine();
@@ -67,8 +70,8 @@ export const NavHeaderTopItems: React.FC<NavHeaderTopItemsProps> = ({
       className="flex items-center gap-2"
       style={{
         position: showLandscapeNavItems ? 'relative' : 'absolute',
-        left: showLandscapeNavItems ? undefined : '50%',
-        transform: showLandscapeNavItems ? undefined : 'translateX(-50%)',
+        left: showLandscapeNavItems ? undefined : offsetLeft ?? '50%',
+        transform: showLandscapeNavItems || offsetLeft !== undefined ? undefined : 'translateX(-50%)',
         height: showLandscapeNavItems ? 'auto' : '100%',
         width: showLandscapeNavItems ? '100%' : undefined,
         flex: showLandscapeNavItems ? '0 0 auto' : undefined,

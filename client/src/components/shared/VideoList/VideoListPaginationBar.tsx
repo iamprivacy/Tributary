@@ -33,8 +33,8 @@ function VideoListPaginationBar({
 
   const borderStyle =
     placement === 'top'
-      ? { borderBottom: '1px solid var(--border)' }
-      : { borderTop: '1px solid var(--border)' };
+      ? { borderBottom: '1px solid var(--section-divider, var(--border))' }
+      : { borderTop: '1px solid var(--section-divider, var(--border))' };
 
   const showPageControls = totalPages > 1;
 

@@ -242,29 +242,20 @@ body[data-theme='material'] [data-btn].btn-contained-primary {
   color: var(--md-on-primary);
 }
 
-body[data-theme='material'] [data-btn].btn-contained-error {
-  background-color: var(--md-error);
-  color: var(--md-on-error);
+/* Only primary and secondary are solid; status fills are a tint of their role, like their outlined twins */
+body[data-theme='material'] [data-btn].btn-contained-error { --m3-fg: var(--md-error); }
+body[data-theme='material'] [data-btn].btn-contained-warning { --m3-fg: var(--md-warning); }
+body[data-theme='material'] [data-btn].btn-contained.bg-success { --m3-fg: var(--md-success); }
+body[data-theme='material'] [data-btn].btn-contained.bg-info { --m3-fg: var(--md-info); }
+
+body[data-theme='material'] [data-btn].btn-contained:is(.btn-contained-error, .btn-contained-warning, .bg-success, .bg-info):not(:disabled, [aria-disabled='true']) {
+  background-color: color-mix(in srgb, var(--m3-fg) 13%, transparent);
+  color: var(--m3-fg);
 }
 
-body[data-theme='material'] [data-btn].btn-contained-warning {
-  background-color: var(--md-warning);
-  color: var(--md-on-warning);
-}
-
-body[data-theme='material'] [data-btn].btn-contained.bg-success {
-  background-color: var(--md-success);
-  color: var(--md-on-success);
-}
-
-body[data-theme='material'] [data-btn].btn-contained.bg-info {
-  background-color: var(--md-info);
-  color: var(--md-on-info);
-}
-
-body[data-theme='material'] [data-btn].btn-contained.bg-muted {
-  background-color: var(--md-surface-container-high);
-  color: var(--md-on-surface);
+body[data-theme='material'] [data-btn].btn-contained.bg-muted:not(:disabled, [aria-disabled='true']) {
+  background-color: var(--md-surface-container-highest);
+  color: var(--md-on-surface-variant);
 }
 
 body[data-theme='material'] [data-btn].btn-contained:hover {
@@ -277,17 +268,16 @@ body[data-theme='material'] [data-btn].btn-contained:active {
   opacity: 1;
 }
 
-body[data-theme='material'] [data-btn].btn-outlined {
-  --m3-fg: var(--md-primary);
-  border: 1px solid var(--md-outline);
-  background-color: transparent;
+/* Outlined buttons drop the ring for a tint of their label color; the 1px border keeps their size */
+body[data-theme='material'] [data-btn].btn-outlined,
+body[data-theme='material'] [data-btn].btn-outlined:is(:hover, :active, :focus-visible) {
+  border: 1px solid transparent;
+  background-color: color-mix(in srgb, var(--m3-fg) 13%, transparent);
   color: var(--m3-fg);
 }
 
-body[data-theme='material'] [data-btn].btn-outlined:is(:hover, :active, :focus-visible) {
-  border-color: var(--md-outline);
-  background-color: transparent;
-  color: var(--m3-fg);
+body[data-theme='material'] [data-btn].btn-outlined {
+  --m3-fg: var(--md-primary);
 }
 
 body[data-theme='material'] [data-btn].btn-outlined-secondary {
@@ -314,6 +304,11 @@ body[data-theme='material'] [data-btn].btn-outlined.text-foreground {
   --m3-fg: var(--md-on-surface-variant);
 }
 
+body[data-theme='material'] [data-btn].btn-outlined.text-foreground,
+body[data-theme='material'] [data-btn].btn-outlined.text-foreground:is(:hover, :active, :focus-visible) {
+  background-color: var(--md-surface-container-highest);
+}
+
 /* Text buttons keep the label color their color prop gives them */
 body[data-theme='material'] [data-btn].btn-text,
 body[data-theme='material'] [data-btn].btn-text:is(:hover, :active) {
@@ -334,7 +329,7 @@ body[data-theme='material'] [data-btn].border-2.border-destructive:not(.btn-outl
   color: var(--md-error);
 }
 
-/* Intent buttons (shared themeTokens.css) become outlined with a role-colored label */
+/* Intent buttons (shared themeTokens.css) become tinted with a role-colored label */
 body[data-theme='material'] :is([data-btn], [data-icon-btn]).intent-base {
   --m3-fg: var(--md-on-surface-variant);
 }
@@ -353,9 +348,19 @@ body[data-theme='material'] :is([data-btn], [data-icon-btn]).intent-danger {
 
 body[data-theme='material'] :is([data-btn], [data-icon-btn]):is(.intent-base, .intent-success, .intent-warning, .intent-danger),
 body[data-theme='material'] :is([data-btn], [data-icon-btn]):is(.intent-base, .intent-success, .intent-warning, .intent-danger):hover {
-  border-color: var(--md-outline);
+  border-color: transparent;
   background-color: transparent;
   color: var(--m3-fg);
+}
+
+body[data-theme='material'] [data-btn]:is(.intent-success, .intent-warning, .intent-danger),
+body[data-theme='material'] [data-btn]:is(.intent-success, .intent-warning, .intent-danger):hover {
+  background-color: color-mix(in srgb, var(--m3-fg) 13%, transparent);
+}
+
+body[data-theme='material'] [data-btn].intent-base,
+body[data-theme='material'] [data-btn].intent-base:hover {
+  background-color: var(--md-surface-container-highest);
 }
 
 body[data-theme='material'] [data-btn].btn-contained.intent-base,
@@ -379,7 +384,8 @@ body[data-theme='material'] [data-btn].btn-contained[aria-disabled='true'] {
 }
 
 body[data-theme='material'] [data-btn]:is(.btn-outlined, .intent-base, .intent-success, .intent-warning, .intent-danger):disabled {
-  border-color: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--md-on-surface) 6%, transparent);
 }
 
 /* ─── Icon buttons ─────────────────────────────────────── */
@@ -413,23 +419,20 @@ body[data-theme='material'] [role='dialog'] button[aria-label='Close']:hover {
 }
 
 /* ─── Segmented buttons ────────────────────────────────── */
-/* Toggle groups render as Buttons with aria-pressed inside one bordered strip */
+/* Toggle groups render as Buttons with aria-pressed inside one strip: a tonal track with pill segments */
 
 body[data-theme='material'] .overflow-hidden:has(> [data-btn][aria-pressed]) {
-  border-color: var(--md-outline);
+  border-color: transparent;
   border-radius: var(--md-shape-full);
+  background-color: var(--md-surface-container-highest);
+  padding: 3px;
+  gap: 2px;
 }
 
 body[data-theme='material'] [data-btn][aria-pressed],
 body[data-theme='material'] [data-btn][aria-pressed]:is(:hover, :active) {
-  border-radius: 0;
+  border-radius: var(--md-shape-full);
   box-shadow: none;
-}
-
-/* An inset shadow, not a border, so the segments keep their width */
-body[data-theme='material'] [data-btn][aria-pressed] + [data-btn][aria-pressed],
-body[data-theme='material'] [data-btn][aria-pressed] + [data-btn][aria-pressed]:is(:hover, :active) {
-  box-shadow: inset 1px 0 0 var(--md-outline);
 }
 
 body[data-theme='material'] [data-btn][aria-pressed='true'],
@@ -843,7 +846,7 @@ body[data-theme='material'] [data-switch]:active:not(:disabled) > span {
 /* ─── Tabs ─────────────────────────────────────────────── */
 
 body[data-theme='material'] [role='tablist'] {
-  border-bottom-color: var(--md-outline-variant);
+  border-bottom-color: transparent;
 }
 
 body[data-theme='material'] [role='tab'] {
@@ -880,6 +883,49 @@ body[data-theme='material'] [role='tab']::before {
 body[data-theme='material'] [role='tab']:is([data-state='active'], [aria-selected='true'])::before {
   opacity: 1;
   transform: scaleX(1);
+}
+
+/* The channel's tab strip is a band of tone; the indicator sits inside it */
+body[data-theme='material'] [data-tab-strip] {
+  background-color: var(--md-surface-container);
+  margin: 0 12px 8px;
+  border-radius: var(--md-shape-lg);
+}
+
+body[data-theme='material'] [data-tab-strip] [role='tab']::before {
+  bottom: 4px;
+  left: 28px;
+  right: 28px;
+  border-radius: 3px;
+}
+
+/* ─── Dividers ─────────────────────────────────────────── */
+/* Sections are told apart by tone and space instead of 1px rules */
+
+body[data-theme='material'] {
+  --section-divider: transparent;
+  --tab-dot-glow: none;
+}
+
+body[data-theme='material'] hr:not(.border-l) {
+  border-color: transparent;
+  background: transparent;
+  height: 8px;
+}
+
+/* Settings lists (rows in one outlined card) become separate tonal rows */
+body[data-theme='material'] .divide-y.rounded-ui.border-border {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  border-color: transparent;
+  background: transparent;
+}
+
+body[data-theme='material'] .divide-y.rounded-ui.border-border > * {
+  border-color: transparent;
+  background-color: var(--md-surface-container-low);
 }
 
 /* ─── Dialogs ──────────────────────────────────────────── */
@@ -1088,6 +1134,11 @@ body[data-theme='material'] table thead {
   background-color: transparent;
 }
 
+/* No rule under the header row (some tables draw it inline, so only !important reaches it) */
+body[data-theme='material'] table thead tr {
+  border-bottom-color: transparent !important;
+}
+
 body[data-theme='material'] table thead th {
   color: var(--md-on-surface-variant);
   font-weight: 500;
@@ -1144,6 +1195,14 @@ body[data-theme='material'] header[data-nav-container] .cursor-help:hover {
 /* Section dropdown under a top-level item */
 body[data-theme='material'] header[data-nav-container] [data-btn] + div {
   --header-subnav-active-color: var(--md-on-secondary-container);
+  --layout-header-menu-radius: var(--md-shape-sm);
+  /* The menu paper sets these inline, so only !important reaches them */
+  border-radius: var(--md-shape-lg) !important;
+  background-color: var(--md-surface-container-high) !important;
+  border-color: transparent !important;
+  box-shadow: var(--md-elevation-2) !important;
+  padding: 6px !important;
+  overflow: hidden;
 }
 
 body[data-theme='material'] header[data-nav-container] [data-btn] + div a[aria-current='page'] {

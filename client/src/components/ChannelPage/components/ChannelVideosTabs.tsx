@@ -41,11 +41,11 @@ function ChannelVideosTabs({
               width: 12,
               height: 12,
               borderRadius: '50%',
-              backgroundColor: autoDownloads ? 'var(--success)' : 'rgba(0,0,0,0.08)',
-              border: autoDownloads ? '2px solid var(--success)' : '1px solid rgba(0,0,0,0.25)',
+              backgroundColor: autoDownloads ? 'var(--success)' : 'transparent',
+              border: autoDownloads ? '2px solid var(--success)' : '1.5px solid var(--border-strong)',
               transition: 'all 200ms ease',
               display: 'inline-block',
-              boxShadow: autoDownloads ? '0 0 8px rgba(34,197,94,0.4)' : 'none',
+              boxShadow: autoDownloads ? 'var(--tab-dot-glow, 0 0 8px rgba(34,197,94,0.4))' : 'none',
             }}
             title={autoDownloads ? 'Auto-download enabled' : 'Auto-download disabled'}
           />
@@ -57,8 +57,9 @@ function ChannelVideosTabs({
 
   return (
     <div
+      data-tab-strip
       style={{
-        borderBottom: '1px solid var(--border)',
+        borderBottom: '1px solid var(--section-divider, var(--border))',
         padding: isMobile ? '0 10px' : '0 16px',
       }}
     >

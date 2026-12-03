@@ -349,3 +349,49 @@ describe('NavHeader shared update indicator', () => {
     expect(screen.getByTestId('header-trim')).toHaveAttribute('data-trim', 'halloween');
   });
 });
+/* eslint-disable testing-library/no-node-access -- the fake layout has to find the header's own boxes */
+describe('NavHeader centered nav on narrow windows', () => {
+  // Fake layout: the header is `width` wide, the title ends at 211 (16 once the wordmark gives way),
+  // the actions start 148px from the right and the nav is 523px wide.
+  function mockLayout(width: number) {
+    const rect = (left: number, right: number) => ({ left, right, top: 0, bottom: 64, width: right - left, height: 64, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const isInner = (el: Element) => el.getAttribute('data-testid') === 'nav-header-inner';
+    const rectSpy = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (isInner(this)) return rect(0, width);
+      if (this.getAttribute('href') === '/') return rect(16, this.querySelector('img[alt="Tributary"]') ? 211 : 48);
+      if (this.parentElement?.parentElement && isInner(this.parentElement.parentElement) && !this.nextElementSibling) {
+        return rect(width - 148, width);
+      }
+      return rect(0, 0);
+    });
+    const widthSpy = jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.parentElement && isInner(this.parentElement) && this.previousElementSibling ? 523 : 0;
+    });
+    return () => { rectSpy.mockRestore(); widthSpy.mockRestore(); };
+  }
+
+  beforeEach(() => {
+    localStorage.setItem('uiThemeMode', 'material');
+  });
+
+  it('keeps the wordmark and centers the nav when there is room', () => {
+    const restore = mockLayout(1300);
+    renderHeader({ layoutPolicy: resolveThemeLayoutPolicy(getThemeById('material'), 'desktop') });
+
+    expect(screen.getByRole('img', { name: 'Tributary' })).toBeInTheDocument();
+    restore();
+  });
+
+  it('drops the wordmark and starts the nav after the logo when centering would overlap', () => {
+    const restore = mockLayout(800);
+    renderHeader({ layoutPolicy: resolveThemeLayoutPolicy(getThemeById('material'), 'desktop') });
+
+    expect(screen.queryByRole('img', { name: 'Tributary' })).not.toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Tributary logo' })).toBeInTheDocument();
+    const nav = screen.getByTestId('nav-header-inner').children[1] as HTMLElement;
+    expect(nav.style.transform).toBe('');
+    expect(nav.style.left).toBe('72px');
+    restore();
+  });
+});
+/* eslint-enable testing-library/no-node-access */

@@ -60,14 +60,14 @@ const materialLightColors = {
 };
 
 const materialDarkColors = {
-  'md-primary': '#adc6ff',
-  'md-on-primary': '#002e6a',
-  'md-primary-container': '#004395',
-  'md-on-primary-container': '#d8e2ff',
-  'md-secondary': '#c1c4eb',
+  'md-primary': '#006dea',
+  'md-on-primary': '#ffffff',
+  'md-primary-container': '#003c82',
+  'md-on-primary-container': '#d8e6ff',
+  'md-secondary': '#a9c4f0',
   'md-on-secondary': '#2b2e4d',
-  'md-secondary-container': '#414465',
-  'md-on-secondary-container': '#dfe0ff',
+  'md-secondary-container': '#0f2a52',
+  'md-on-secondary-container': '#d8e6ff',
   'md-tertiary': '#ccbff7',
   'md-on-tertiary': '#332958',
   'md-tertiary-container': '#4a4070',
@@ -76,27 +76,27 @@ const materialDarkColors = {
   'md-on-error': '#690005',
   'md-error-container': '#93000a',
   'md-on-error-container': '#ffdad6',
-  'md-background': '#0f131c',
-  'md-on-background': '#dfe2ef',
-  'md-surface': '#0f131c',
-  'md-on-surface': '#dfe2ef',
-  'md-surface-variant': '#424753',
-  'md-on-surface-variant': '#c2c6d6',
-  'md-surface-dim': '#0f131c',
-  'md-surface-bright': '#353943',
-  'md-surface-container-lowest': '#0a0e17',
-  'md-surface-container-low': '#181b25',
-  'md-surface-container': '#1c2029',
-  'md-surface-container-high': '#262a33',
-  'md-surface-container-highest': '#31353f',
-  'md-outline': '#8c909f',
-  'md-outline-variant': '#424753',
+  'md-background': '#0a0a0c',
+  'md-on-background': '#cfd0d6',
+  'md-surface': '#0a0a0c',
+  'md-on-surface': '#cfd0d6',
+  'md-surface-variant': '#303037',
+  'md-on-surface-variant': '#a2a4ad',
+  'md-surface-dim': '#0a0a0c',
+  'md-surface-bright': '#2e2e35',
+  'md-surface-container-lowest': '#060607',
+  'md-surface-container-low': '#111114',
+  'md-surface-container': '#16161a',
+  'md-surface-container-high': '#1d1d22',
+  'md-surface-container-highest': '#25252b',
+  'md-outline': '#7b7c85',
+  'md-outline-variant': '#2a2a30',
   'md-inverse-surface': '#dfe2ef',
   'md-inverse-on-surface': '#2c303a',
   'md-inverse-primary': '#005ac2',
   'md-scrim': '#000000',
   'md-shadow': '#000000',
-  'md-surface-tint': '#adc6ff',
+  'md-surface-tint': '#006dea',
   'md-success': '#76daa1',
   'md-on-success': '#003920',
   'md-success-container': '#005231',
@@ -520,20 +520,20 @@ export const materialTheme: ThemeDefinition = {
       ...materialDarkColors,
       ...materialSystemTokens,
       ...materialComponentTokens,
-      background: '222 30.2% 8.4%', // surface
-      foreground: '229 33.3% 90.6%', // on-surface
-      card: '226 21.3% 12%', // surface-container-low
-      'card-foreground': '229 33.3% 90.6%',
-      popover: '222 18.8% 13.5%', // surface-container
-      'popover-foreground': '229 33.3% 90.6%',
-      primary: '222 100% 83.9%',
-      'primary-foreground': '214 100% 20.8%',
-      secondary: '236 51.2% 83.9%',
+      background: '240 9.1% 4.3%', // surface
+      foreground: '231 7.9% 82.5%', // on-surface
+      card: '240 8.1% 7.3%', // surface-container-low
+      'card-foreground': '231 7.9% 82.5%',
+      popover: '240 8.3% 9.4%', // surface-container
+      'popover-foreground': '231 7.9% 82.5%',
+      primary: '212 100.0% 45.9%',
+      'primary-foreground': '0 0.0% 100.0%',
+      secondary: '217 70.3% 80.2%',
       'secondary-foreground': '235 28.3% 23.5%',
       tertiary: '254 77.8% 85.9%',
       'tertiary-foreground': '253 36.4% 25.3%',
-      muted: '222 14.6% 17.5%', // surface-container-high
-      'muted-foreground': '228 19.6% 80%', // on-surface-variant
+      muted: '240 7.9% 12.4%', // surface-container-high
+      'muted-foreground': '229 6.3% 65.7%', // on-surface-variant
       // Accent only drives the warning intent buttons (Ignore, Rating), amber in every other theme
       accent: '25 100% 75.5%', // warning
       'accent-foreground': '28 100% 15.5%',
@@ -545,15 +545,15 @@ export const materialTheme: ThemeDefinition = {
       'warning-foreground': '28 100% 15.5%',
       info: '215 100% 82%',
       'info-foreground': '208 100% 18%',
-      border: '222 11.4% 29.2%', // outline-variant
-      'border-strong': '227 9% 58.6%', // outline
-      input: '223 12.5% 22%', // surface-container-highest
-      'input-border': '227 9% 58.6%',
-      'input-border-hover': '229 33.3% 90.6%',
-      ring: '222 100% 83.9%',
-      'action-bar-foreground': '229 33.3% 90.6%',
-      'action-bar-border': '227 9% 58.6%',
-      'action-bar-hover-border': '229 33.3% 90.6%',
+      border: '240 6.7% 17.6%', // outline-variant
+      'border-strong': '234 3.9% 50.2%', // outline
+      input: '240 7.5% 15.7%', // surface-container-highest
+      'input-border': '234 3.9% 50.2%',
+      'input-border-hover': '231 7.9% 82.5%',
+      ring: '212 100.0% 45.9%',
+      'action-bar-foreground': '231 7.9% 82.5%',
+      'action-bar-border': '234 3.9% 50.2%',
+      'action-bar-hover-border': '231 7.9% 82.5%',
       shadow: '0 0% 0%',
       // The dark error role is a pale pink, so white overlay text sits on the container instead
       'media-overlay-danger-background': 'color-mix(in srgb, var(--md-error-container) 94%, transparent)',

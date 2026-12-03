@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   Box,
   Typography,
@@ -115,6 +115,47 @@ export const NavHeader: React.FC<NavHeaderProps> = ({
 
   const topRowGap = showLandscapeNavItems ? 10 : 16;
 
+  // Tributary: on narrower windows the centered nav ran under the wordmark and the version label.
+  // When it does not fit centered, the wordmark gives way and the nav starts right after the logo.
+  const innerRef = useRef<HTMLDivElement>(null);
+  const fullTitleRight = useRef(0);
+  const [navOffset, setNavOffset] = useState<number | undefined>(undefined);
+  const centersNav = showTopNavItems && !showLandscapeNavItems;
+  useLayoutEffect(() => {
+    const inner = innerRef.current;
+    if (!centersNav || !inner || typeof ResizeObserver === 'undefined') {
+      setNavOffset(undefined);
+      return undefined;
+    }
+    const measure = () => {
+      const [row, nav] = Array.from(inner.children) as HTMLElement[];
+      const title = row?.querySelector<HTMLElement>('a[href="/"]');
+      const actions = row?.lastElementChild;
+      const box = inner.getBoundingClientRect();
+      if (!nav || !title || !actions || box.width === 0) return;
+      const titleRight = title.getBoundingClientRect().right - box.left;
+      setNavOffset((current) => {
+        if (current === undefined) fullTitleRight.current = titleRight;
+        const mid = box.width / 2;
+        const half = nav.offsetWidth / 2;
+        const crowded = mid - half < fullTitleRight.current + 16
+          || mid + half > actions.getBoundingClientRect().left - box.left - 16;
+        return crowded ? Math.round(titleRight + 24) : undefined;
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(inner);
+    Array.from(inner.children).forEach((el) => observer.observe(el));
+    const title = inner.querySelector('a[href="/"]');
+    if (title) observer.observe(title);
+    return () => observer.disconnect();
+    // Measured again once the wordmark has given way, so the nav starts after the logo alone
+  }, [centersNav, navOffset === undefined]);
+  const showTitle = navOffset === undefined || !showHeaderLogo;
+  const showWordmark = showHeaderWordmark && showTitle;
+  const showTitleText = !showHeaderWordmark && showTitle;
+
   return (
     <header
       data-layout-contract-header
@@ -129,6 +170,7 @@ export const NavHeader: React.FC<NavHeaderProps> = ({
     >
       <div
         data-testid="nav-header-inner"
+        ref={innerRef}
         style={{
           display: 'flex',
           flexDirection: showLandscapeNavItems ? 'column' : 'row',
@@ -186,7 +228,7 @@ export const NavHeader: React.FC<NavHeaderProps> = ({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: showHeaderLogo && showHeaderWordmark ? 5 : 0,
+                gap: showHeaderLogo && showWordmark ? 5 : 0,
                 marginLeft: 'var(--layout-header-title-inset)',
                 textDecoration: 'none',
                 minWidth: 0,
@@ -204,7 +246,7 @@ export const NavHeader: React.FC<NavHeaderProps> = ({
                   }}
                 />
               )}
-              {showHeaderWordmark ? (
+              {showWordmark ? (
                 <img
                   src={youtarrWordmark}
                   alt={appName}
@@ -219,7 +261,7 @@ export const NavHeader: React.FC<NavHeaderProps> = ({
                     display: 'block',
                   }}
                 />
-              ) : (
+              ) : showTitleText && (
                 <Typography
                   variant="h6"
                   style={{
@@ -267,6 +309,7 @@ export const NavHeader: React.FC<NavHeaderProps> = ({
             navItems={navItems}
             showLandscapeNavItems={showLandscapeNavItems}
             menuPaperStyle={menuPaperStyle}
+            offsetLeft={navOffset}
           />
         )}
       </div>

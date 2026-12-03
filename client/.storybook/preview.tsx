@@ -2,6 +2,7 @@ import type { Preview } from '@storybook/react';
 import { initialize, mswLoader } from 'msw-storybook-addon';
 import '../src/tailwind.css';
 import '../src/index.css';
+import '../src/themes/material.css';
 import WebSocketContext from '../src/contexts/WebSocketContext';
 import { ThemeEngineProvider } from '../src/contexts/ThemeEngineContext';
 import { TooltipProvider } from '../src/components/ui/tooltip';
@@ -68,6 +69,7 @@ const preview: Preview = {
           { value: 'playful', title: 'Playful' },
           { value: 'linear', title: 'Linear' },
           { value: 'flat', title: 'Flat' },
+          { value: 'material', title: 'Material' },
         ],
       },
     },
@@ -101,7 +103,7 @@ const preview: Preview = {
       if (typeof window !== 'undefined') {
         localStorage.setItem(
           'uiThemeMode',
-          context.globals.themeMode === 'linear' || context.globals.themeMode === 'flat'
+          ['linear', 'flat', 'material'].includes(context.globals.themeMode)
             ? context.globals.themeMode
             : 'playful'
         );

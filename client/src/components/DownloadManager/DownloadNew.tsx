@@ -114,7 +114,7 @@ const DownloadNew: React.FC<DownloadNewProps> = ({
           className="px-0 pt-0"
           style={{ marginBottom: '-16px' }}
         />
-        <div style={{ borderBottom: '1px solid var(--border)', marginBottom: 16 }}>
+        <div style={{ borderBottom: '1px solid var(--section-divider, var(--border))', marginBottom: 16 }}>
           <Tabs value={tabValue} onChange={handleTabChange} centered>
             <Tab label="Manual Download" />
             <Tab label="Channel/Playlist Downloads" />

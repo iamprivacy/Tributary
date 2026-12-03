@@ -58,13 +58,13 @@ describe('VideoListPaginationBar', () => {
   test('applies top border when placement is top', () => {
     renderWithProviders(<VideoListPaginationBar {...defaultProps()} placement="top" />);
     const bar = screen.getByTestId('video-list-pagination-bar-top');
-    expect(bar).toHaveStyle({ borderBottom: '1px solid var(--border)' });
+    expect(bar).toHaveStyle({ borderBottom: '1px solid var(--section-divider, var(--border))' });
   });
 
   test('applies bottom border when placement is bottom', () => {
     renderWithProviders(<VideoListPaginationBar {...defaultProps()} placement="bottom" />);
     const bar = screen.getByTestId('video-list-pagination-bar-bottom');
-    expect(bar).toHaveStyle({ borderTop: '1px solid var(--border)' });
+    expect(bar).toHaveStyle({ borderTop: '1px solid var(--section-divider, var(--border))' });
   });
 
   test('fires onPageChange when a page button is clicked', async () => {

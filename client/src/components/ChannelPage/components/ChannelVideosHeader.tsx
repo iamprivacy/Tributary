@@ -92,7 +92,7 @@ function ChannelVideosHeader({
         top: 0,
         zIndex: 10,
         backgroundColor: 'var(--card)',
-        borderBottom: '1px solid var(--border)',
+        borderBottom: '1px solid var(--section-divider, var(--border))',
         padding: '12px 16px 8px 16px',
       }}
     >

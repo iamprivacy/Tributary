@@ -19,6 +19,21 @@
 .dq-hero-title { font-size: 17px; font-weight: 650; line-height: 1.3; margin: 2px 0 6px; overflow-wrap: anywhere; }
 .dq-hero-channel { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; color: var(--muted-foreground); min-width: 0; }
 .dq-hero-channel span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Stop job: a round button in the hero's corner; the text beside it leaves it room */
+.dq-hero { position: relative; }
+.dq-stop {
+  position: absolute; top: 12px; right: 12px; z-index: 1;
+  display: grid; place-items: center;
+  width: 40px; height: 40px; border: 0; border-radius: 50%; cursor: pointer;
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 14%, var(--card));
+  transition: background-color 150ms;
+}
+.dq-stop:hover { background: color-mix(in srgb, var(--destructive) 24%, var(--card)); }
+.dq-stop:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.dq-stop:disabled { opacity: .5; cursor: default; }
+/* Stacked on phones the button sits on the thumbnail, so the text needs no room */
+@media (min-width: 641px) { .dq-hero:has(> .dq-stop) :is(.dq-kicker, .dq-hero-title) { padding-right: 48px; } }
 
 /* ── Queue panel ───────────────────────────────────────────── */
 .dq-panel { border: 1px solid var(--border); border-radius: var(--radius-ui, 12px); background: color-mix(in srgb, var(--muted) 25%, transparent); overflow: hidden; }

@@ -278,7 +278,7 @@ export function Settings({ token, onRequestsNavLinkPreview }: SettingsProps) {
     <div>
       <SaveBar
         hasUnsavedChanges={hasUnsavedChanges}
-        isLoading={isLoading || isSaving}
+        isLoading={isSaving}
         onSave={handleSave}
         validationError={validationError}
         placement="fixed"
