@@ -48,6 +48,105 @@ module.exports = function createJobRoutes({ verifyToken, jobModule, downloadModu
 
   /**
    * @swagger
+   * /api/jobs/queue:
+   *   get:
+   *     summary: Get the download queue with its videos
+   *     description: >
+   *       The running job and the queued ones, in the order they run. A job that
+   *       downloads links lists its videos (at most 200, with total giving the
+   *       full count) with title, channel, thumbnail and state. A channel check
+   *       lists its channels and, while it runs, the videos it has found so far.
+   *     tags: [Jobs]
+   *     responses:
+   *       200:
+   *         description: Queue snapshot
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 jobs:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       jobId:
+   *                         type: string
+   *                       jobType:
+   *                         type: string
+   *                       status:
+   *                         type: string
+   *                         enum: [In Progress, Pending]
+   *                       total:
+   *                         type: integer
+   *                       channels:
+   *                         type: array
+   *                         items:
+   *                           type: object
+   *                           properties:
+   *                             channelId:
+   *                               type: string
+   *                             name:
+   *                               type: string
+   *                             platform:
+   *                               type: string
+   *                             state:
+   *                               type: string
+   *                               enum: [checked, checking, waiting]
+   *                       videos:
+   *                         type: array
+   *                         items:
+   *                           type: object
+   *                           properties:
+   *                             id:
+   *                               type: string
+   *                               nullable: true
+   *                             url:
+   *                               type: string
+   *                               nullable: true
+   *                             state:
+   *                               type: string
+   *                               enum: [downloading, queued, done, skipped]
+   *                             title:
+   *                               type: string
+   *                               nullable: true
+   *                             channelId:
+   *                               type: string
+   *                               nullable: true
+   *                             channelName:
+   *                               type: string
+   *                               nullable: true
+   *                             platform:
+   *                               type: string
+   *                             thumbnail:
+   *                               type: string
+   *                               nullable: true
+   *                             duration:
+   *                               type: integer
+   *                               nullable: true
+   *       500:
+   *         description: Failed to read the queue
+   */
+  router.get('/api/jobs/queue', verifyToken, async (req, res) => {
+    try {
+      const { jobId, terminal, activity } = downloadModule.getCurrentActivitySnapshot();
+      const current = !terminal && activity ? {
+        jobId,
+        youtubeId: activity.youtubeId || null,
+        title: /^unknown title$/i.test(activity.videoInfo?.title || '') ? null : activity.videoInfo?.title || null,
+        channelName: activity.currentChannelName || activity.videoInfo?.channel || null,
+      } : {};
+      // Loaded on first use: it pulls in the models, which the route harness mocks.
+      const queueDetails = require('../modules/download/queueDetails');
+      res.json(await queueDetails.build(current));
+    } catch (error) {
+      req.log.error({ err: error }, 'Failed to read the download queue');
+      res.status(500).json({ error: 'Failed to read the download queue' });
+    }
+  });
+
+  /**
+   * @swagger
    * /jobstatus/{jobId}:
    *   get:
    *     summary: Get job status

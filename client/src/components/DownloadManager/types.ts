@@ -38,6 +38,8 @@ export interface StructuredProgress {
   // Page of the channel's video list being read (state 'listing'), 0 when unknown.
   listingPage?: number;
   videoCount?: VideoCount;
+  // The video downloading now (any platform's id), null between videos
+  youtubeId?: string | null;
 }
 
 export interface TerminatedChannelSummary {
@@ -86,4 +88,38 @@ export interface DownloadProgressPayload {
   text?: string;
   progress?: StructuredProgress;
   finalSummary?: FinalSummary;
+}
+
+// GET /api/jobs/queue (server: modules/download/queueDetails.js; keep in sync).
+export interface QueueVideo {
+  id: string | null;
+  url: string | null;
+  state: 'downloading' | 'queued' | 'done' | 'skipped';
+  title: string | null;
+  channelId: string | null;
+  channelName: string | null;
+  platform: string;
+  thumbnail: string | null;
+  duration: number | null;
+}
+
+export interface QueueChannel {
+  channelId: string;
+  name: string;
+  platform: string;
+  state: 'checked' | 'checking' | 'waiting';
+}
+
+export interface QueueJob {
+  jobId: string;
+  jobType: string;
+  status: 'In Progress' | 'Pending';
+  // Every video the job holds; videos lists at most 200 of them
+  total: number;
+  channels: QueueChannel[];
+  videos: QueueVideo[];
+}
+
+export interface QueueSnapshot {
+  jobs: QueueJob[];
 }

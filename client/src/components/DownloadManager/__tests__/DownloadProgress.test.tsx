@@ -67,6 +67,7 @@ describe('DownloadProgress', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    window.sessionStorage.clear();
     // Default: the activity-seed probe stays pending so tests drive state
     // exclusively through WebSocket messages unless they opt in
     axios.get.mockImplementation(() => new Promise(() => {}));
@@ -126,7 +127,7 @@ describe('DownloadProgress', () => {
     await waitFor(() => {
       expect(screen.getByText('Test Video Title')).toBeInTheDocument();
     });
-    expect(screen.getByText('· ETA 2m')).toBeInTheDocument();
+    expect(screen.getByText('ETA 2m')).toBeInTheDocument();
     expect(screen.getByText('Downloading video stream...')).toBeInTheDocument();
     expect(screen.getByText(/45.5%/)).toBeInTheDocument();
     expect(screen.getByText(/500.0 KB\/s/)).toBeInTheDocument();
@@ -256,7 +257,7 @@ describe('DownloadProgress', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Videos: 2 of 5')).toBeInTheDocument();
+      expect(screen.getByText(/video 2 of 5/)).toBeInTheDocument();
     });
   });
 
@@ -993,7 +994,7 @@ describe('DownloadProgress', () => {
       expect(screen.getByText('Looking up video 3 of 5')).toBeInTheDocument();
       expect(screen.getByText('twitch')).toBeInTheDocument();
       expect(screen.getByText('2 already downloaded')).toBeInTheDocument();
-      expect(screen.getByText('1 job queued')).toBeInTheDocument(); // the queue list above the panel
+      expect(screen.getByTestId('download-queue')).toHaveTextContent('1 job'); // the queue under the panel
       // The download bar and its byte counts stay away until bytes arrive.
       expect(screen.queryByText(/ETA/)).not.toBeInTheDocument();
     });
@@ -1124,6 +1125,7 @@ describe('DownloadProgress', () => {
       processCallback({
         text: '[youtube:tab] Playlist Test Playlist: Downloading 8 items of 15',
       });
+      processCallback({ text: '[download] Downloading item 3 of 15' });
     });
 
     await act(async () => {
@@ -1144,7 +1146,7 @@ describe('DownloadProgress', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/of 15/)).toBeInTheDocument();
+      expect(screen.getByText(/video 3 of 15/)).toBeInTheDocument();
     });
   });
 
@@ -1456,7 +1458,7 @@ describe('DownloadProgress', () => {
     await waitFor(() => {
       expect(screen.getByText('My Awesome Video Title')).toBeInTheDocument();
     });
-    expect(screen.getByText('· ETA 2m5s')).toBeInTheDocument();
+    expect(screen.getByText('ETA 2m5s')).toBeInTheDocument();
   });
 
   test('displays title without ETA when etaSeconds is zero', async () => {
@@ -1930,117 +1932,95 @@ describe('DownloadProgress', () => {
         />
       );
 
-      expect(screen.queryByText(/jobs queued/)).not.toBeInTheDocument();
+      expect(screen.queryByTestId('download-queue')).not.toBeInTheDocument();
     });
 
-    test('shows single queued job', async () => {
-      const user = userEvent.setup();
-      const pendingJobs = [
-        {
-          id: 'job-1',
-          jobType: 'Channel Downloads',
-          status: 'Pending',
-          timeCreated: Date.now(),
-          timeInitiated: Date.now(),
-          output: '',
-          data: { videos: [] }
-        }
-      ];
+    const queueJob = (overrides: Record<string, unknown>) => ({
+      jobId: 'job-1', jobType: 'Manually Added Urls', status: 'Pending', total: 0, channels: [], videos: [], ...overrides,
+    });
+    const queueVideo = (overrides: Record<string, unknown>) => ({
+      id: 'aaaaaaaaaaa', url: null, state: 'queued', title: 'A video', channelId: 'UC1', channelName: 'Channel One',
+      platform: 'youtube', thumbnail: null, duration: 125, ...overrides,
+    });
+    const pendingJob = (id: string, jobType: string) => ({
+      id, jobType, status: 'Pending', timeCreated: Date.now(), timeInitiated: Date.now(), output: '', data: { videos: [] },
+    });
+    const serveQueue = (jobs: unknown[]) => {
+      axios.get.mockImplementation((url: string) =>
+        url === '/api/jobs/queue' ? Promise.resolve({ data: { jobs } }) : new Promise(() => {}));
+    };
+    const renderQueue = (jobs: Job[]) => renderWithContext(
+      <DownloadProgress
+        downloadProgressRef={mockDownloadProgressRef}
+        downloadInitiatedRef={mockDownloadInitiatedRef}
+        jobs={jobs}
+        token="test-token"
+      />
+    );
 
-      renderWithContext(
-        <DownloadProgress
-          downloadProgressRef={mockDownloadProgressRef}
-          downloadInitiatedRef={mockDownloadInitiatedRef}
-          jobs={pendingJobs}
-          token="test-token"
-        />
-      );
+    test('shows each video by channel with its state', async () => {
+      serveQueue([queueJob({
+        status: 'In Progress',
+        total: 3,
+        videos: [
+          queueVideo({ id: 'v1', title: 'First', state: 'done' }),
+          queueVideo({ id: 'v2', title: 'Second', state: 'downloading' }),
+          queueVideo({ id: 'v3', title: 'Third', channelId: 'UC2', channelName: 'Channel Two' }),
+        ],
+      })]);
+      renderQueue([{ ...pendingJob('job-1', 'Manually Added Urls'), status: 'In Progress' }] as Job[]);
 
-      expect(screen.getByText('1 job queued')).toBeInTheDocument();
-
-      // Expand accordion to see details
-      const accordion = screen.getByText('1 job queued');
-      await user.click(accordion);
-
-      await waitFor(() => {
-        expect(screen.getByText('1. Channel update')).toBeInTheDocument();
-      });
+      expect(await screen.findByText('Third')).toBeInTheDocument();
+      const queue = screen.getByTestId('download-queue');
+      expect(queue).toHaveTextContent('1 job · downloading 1 · 1 waiting · 1 done');
+      expect(screen.getByRole('region', { name: 'Channel One' })).toHaveTextContent('1 of 2');
+      expect(screen.getByRole('region', { name: 'Channel Two' })).toHaveTextContent('Waiting');
+      expect(screen.getAllByTestId('queue-video').map((tile) => tile.className)).toEqual([
+        'dq-tile dq-done', 'dq-tile dq-downloading', 'dq-tile dq-queued',
+      ]);
+      expect(screen.getByText('Running')).toBeInTheDocument();
     });
 
-    test('shows multiple queued jobs with correct grammar', async () => {
-      const user = userEvent.setup();
-      const pendingJobs = [
-        {
-          id: 'job-1',
-          jobType: 'Channel Downloads',
-          status: 'Pending',
-          timeCreated: Date.now(),
-          timeInitiated: Date.now(),
-          output: '',
-          data: { videos: [] }
-        },
-        {
-          id: 'job-2',
-          jobType: 'Manually Added Urls',
-          status: 'Pending',
-          timeCreated: Date.now() + 1000,
-          timeInitiated: Date.now() + 1000,
-          output: '',
-          data: { videos: [] }
-        }
-      ];
+    test('shows several queued jobs in order and counts videos it does not draw', async () => {
+      serveQueue([
+        queueJob({ jobType: 'Channel Downloads', channels: [{ channelId: 'UC1', name: 'Channel One', platform: 'youtube', state: 'waiting' }] }),
+        queueJob({ jobId: 'job-2', total: 250, videos: [queueVideo({})] }),
+      ]);
+      renderQueue([pendingJob('job-1', 'Channel Downloads'), pendingJob('job-2', 'Manually Added Urls')] as Job[]);
 
-      renderWithContext(
-        <DownloadProgress
-          downloadProgressRef={mockDownloadProgressRef}
-          downloadInitiatedRef={mockDownloadInitiatedRef}
-          jobs={pendingJobs}
-          token="test-token"
-        />
-      );
-
-      expect(screen.getByText('2 jobs queued')).toBeInTheDocument();
-
-      // Expand accordion to see details
-      const accordion = screen.getByText('2 jobs queued');
-      await user.click(accordion);
-
-      await waitFor(() => {
-        expect(screen.getByText('1. Channel update')).toBeInTheDocument();
-      });
-      expect(screen.getByText('2. Manual download')).toBeInTheDocument();
+      expect(await screen.findByText('+249 more videos in this job')).toBeInTheDocument();
+      expect(screen.getByTestId('download-queue')).toHaveTextContent('2 jobs · 250 waiting · 1 channel check');
+      const [first, second] = screen.getAllByTestId('queue-job');
+      expect(first).toHaveTextContent(/^Channel update/);
+      expect(second).toHaveTextContent(/^Manual download/);
     });
 
-    test('displays job types correctly', async () => {
+    test('marks other platforms and shows the link when nothing else is known', async () => {
+      serveQueue([queueJob({ total: 2, videos: [
+        queueVideo({ id: 'v4abc', platform: 'rumble', title: 'On Rumble', thumbnail: 'https://rumble/t.jpg' }),
+        queueVideo({ id: null, url: 'https://www.bitchute.com/video/k3Rq9', platform: 'bitchute', title: null, channelId: null, channelName: null, thumbnail: null }),
+      ] })]);
+      renderQueue([pendingJob('job-1', 'Manually Added Urls')] as Job[]);
+
+      expect(await screen.findByText('On Rumble')).toBeInTheDocument();
+      expect(screen.getByText('Rumble')).toBeInTheDocument();
+      expect(screen.getByText('https://www.bitchute.com/video/k3Rq9')).toBeInTheDocument();
+      expect(screen.getByText('Details not found yet')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Channel not known yet' })).toBeInTheDocument();
+    });
+
+    test('closes and opens from its header', async () => {
       const user = userEvent.setup();
-      const pendingJobs = [
-        {
-          id: 'job-1',
-          jobType: 'Manually Added Urls',
-          status: 'Pending',
-          timeCreated: Date.now(),
-          timeInitiated: Date.now(),
-          output: '',
-          data: { videos: [] }
-        }
-      ];
+      serveQueue([queueJob({ total: 1, videos: [queueVideo({ title: 'Only one' })] })]);
+      renderQueue([pendingJob('job-1', 'Manually Added Urls')] as Job[]);
 
-      renderWithContext(
-        <DownloadProgress
-          downloadProgressRef={mockDownloadProgressRef}
-          downloadInitiatedRef={mockDownloadInitiatedRef}
-          jobs={pendingJobs}
-          token="test-token"
-        />
-      );
-
-      // Expand accordion
-      const accordion = screen.getByText('1 job queued');
-      await user.click(accordion);
-
-      await waitFor(() => {
-        expect(screen.getByText('1. Manual download')).toBeInTheDocument();
-      });
+      expect(await screen.findByText('Only one')).toBeInTheDocument();
+      const header = screen.getByRole('button', { name: /Queue/ });
+      await user.click(header);
+      expect(header).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText('Only one')).not.toBeInTheDocument();
+      await user.click(header);
+      expect(screen.getByText('Only one')).toBeInTheDocument();
     });
   });
 

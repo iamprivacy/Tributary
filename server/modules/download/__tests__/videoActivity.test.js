@@ -53,6 +53,13 @@ describe('video queue ownership', () => {
     expect(activity.snapshot().videos[A]).toEqual({ jobId: 'retry', state: 'queued' });
   });
 
+  it('reads one job\'s own states even where another job owns the same video', () => {
+    activity.claim('pending', [url(A), url(B)]);
+    activity.start('sweep', A);
+    expect([...activity.statesForJob('pending')]).toEqual([[A, 'queued'], [B, 'queued']]);
+    expect([...activity.statesForJob('sweep')]).toEqual([[A, 'downloading']]);
+  });
+
   it('releases all remaining IDs on cancellation or failed enqueue', () => {
     activity.claim('failed', [url(A), url(B)]);
     activity.start('failed', A);

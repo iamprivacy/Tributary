@@ -30,6 +30,15 @@ class VideoActivity {
     };
   }
 
+  // One job's own videos and their states, unlike snapshot() which keeps one owner per video.
+  statesForJob(jobId) {
+    const states = new Map();
+    for (const [id, owners] of this.entries) {
+      if (owners.has(jobId)) states.set(id, owners.get(jobId));
+    }
+    return states;
+  }
+
   isActive(youtubeId) {
     return this.entries.has(youtubeId);
   }

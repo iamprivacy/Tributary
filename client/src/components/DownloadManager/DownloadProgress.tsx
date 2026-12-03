@@ -13,12 +13,9 @@ import {
   AlertTitle,
   Button,
   Chip,
-  Accordion,
-  AccordionSummary,
-  AccordionDetails,
   Tooltip,
 } from '../ui';
-import { ChevronDown as ExpandMoreIcon, List as QueueIcon, PlaySquare as PlaylistPlayIcon, Square as StopIcon } from 'lucide-react';
+import { Square as StopIcon } from 'lucide-react';
 import { Loader2 } from '../../lib/icons';
 import { useNavigate } from 'react-router-dom';
 import WebSocketContext from '../../contexts/WebSocketContext';
@@ -31,12 +28,16 @@ import { useSocketEvents } from '../../hooks/useSocketEvents';
 import {
   DownloadProgressPayload,
   FinalSummary,
+  QueueVideo,
   StructuredProgress,
   VideoCount,
 } from './types';
 import TerminateJobDialog from './TerminateJobDialog';
 import FailedVideoLineList from './FailedVideoLineList';
 import NebulaProgress, { NebulaProgressVariant } from './NebulaProgress';
+import DownloadQueue, { ChannelAvatar, QueueThumbnail, useDownloadQueue } from './DownloadQueue';
+
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 
 const PROGRESS_BYTE_DECIMALS = 1;
 // Before a video downloads: starting up, reading a channel's video list, looking up a video.
@@ -430,6 +431,32 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
   const reseed = useCurrentActivitySeed({ token, liveMessageGenerationRef, applyPayload, resetActivityState });
   useSocketEvents(PROGRESS_MESSAGE_TYPES, processMessagesCallback, reseed);
 
+  const queue = useDownloadQueue(
+    token,
+    jobs,
+    `${currentProgress?.jobId ?? ''}:${currentProgress?.youtubeId ?? ''}:${overlayContent.title}`
+  );
+
+  // The video the card at the top shows: the queue's own entry, or what the live progress knows.
+  const heroVideo = useMemo((): QueueVideo => {
+    const queued = queue?.jobs.flatMap((job) => job.videos).find((video) => video.state === 'downloading');
+    if (queued) return queued;
+    const id = currentProgress?.youtubeId || null;
+    return {
+      id,
+      url: null,
+      state: 'downloading',
+      title: overlayContent.title || null,
+      channelId: null,
+      channelName: currentProgress?.currentChannelName || currentProgress?.videoInfo?.channel || null,
+      platform: 'youtube',
+      thumbnail: id && YOUTUBE_ID.test(id) ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : null,
+      duration: null,
+    };
+  }, [queue, currentProgress, overlayContent.title]);
+  const heroTitle = overlayContent.title ? heroVideo.title || overlayContent.title : '';
+  const isDownloadingNow = ['downloading_video', 'downloading_audio', 'downloading_subtitles'].includes(currentProgress?.state || '');
+
   // Determine if terminate button should be shown
   const showTerminateButton = currentProgress &&
                                showProgress &&
@@ -441,7 +468,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
   return (
     <Grid item xs={12} md={12} paddingBottom={'8px'}>
       <Box>
-        <Box className="relative py-4 px-4 border-b border-border">
+        <Box className="relative py-4 px-4 mb-4 border-b border-border">
           <Typography variant="h6" component="h2" className="text-center">
             Download Progress
           </Typography>
@@ -476,48 +503,6 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
             </Box>
           )}
         </Box>
-
-        {/* Show queued jobs if any */}
-        {pendingJobs.length > 0 && (
-          <Box className="px-4 pb-2">
-            <Accordion
-              elevation={0}
-              className="bg-muted/50 rounded-[var(--radius-ui)]"
-            >
-              <AccordionSummary
-                expandIcon={<ExpandMoreIcon />}
-                className="min-h-[42px]"
-              >
-                <QueueIcon size={16} className="text-muted-foreground" />
-                <Typography variant="body2" color="text.secondary">
-                  {pendingJobs.length} {pendingJobs.length === 1 ? 'job' : 'jobs'} queued
-                </Typography>
-              </AccordionSummary>
-              <AccordionDetails className="pt-0 pb-3">
-                <Box className="flex flex-wrap gap-2">
-                  {pendingJobs.map((job, index) => {
-                    const isChannelDownload = job.jobType.includes('Channel Downloads');
-                    const label = jobTypeLabel(job.jobType);
-                    const icon = isChannelDownload ?
-                      <PlaylistPlayIcon size={16} /> :
-                      <QueueIcon size={16} />;
-
-                    return (
-                      <Chip
-                        key={job.id}
-                        icon={icon}
-                        label={`${index + 1}. ${label}`}
-                        size="small"
-                        variant="outlined"
-                        color="primary"
-                      />
-                    );
-                  })}
-                </Box>
-              </AccordionDetails>
-            </Accordion>
-          </Box>
-        )}
 
         {/* Show error if available */}
         {errorDetails && !currentProgress && (
@@ -740,63 +725,50 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
 
         {currentProgress && showProgress && !lookupContent && (
           <Box className="px-4 pb-4">
-            {/* Thicker progress bar with overlay text */}
-            <Box className="relative mb-2">
-              <NebulaProgress variant={barVariant} value={currentProgress.progress?.percent ?? 0}>
-                <Box className="flex items-center gap-1 max-w-full overflow-hidden">
-                  {overlayContent.title && (
-                    <Typography variant="body2" noWrap className="font-bold" style={{ flex: 1, minWidth: 0 }}>
-                      {overlayContent.title}
+            <Box className="dq-hero" data-testid="downloading-now">
+              <QueueThumbnail video={{ ...heroVideo, state: 'downloading' }} />
+              <Box className="min-w-0">
+                <div className="dq-kicker">
+                  {isDownloadingNow ? 'Downloading now' : currentProgress.state === 'complete' ? 'Finished' : 'Working on'}
+                  {/* A channel check doesn't know its total up front, so only link jobs count */}
+                  {videoCount.current > 0 && videoCount.total > 0 && !currentProgress.downloadType?.includes('Channel Downloads')
+                    ? ` · video ${Math.min(videoCount.current, videoCount.total)} of ${videoCount.total}`
+                    : ''}
+                </div>
+                {heroTitle && <div className="dq-hero-title">{heroTitle}</div>}
+                {heroVideo.channelName && (
+                  <div className="dq-hero-channel">
+                    <ChannelAvatar channelId={heroVideo.channelId} name={heroVideo.channelName} size={24} />
+                    <span>{heroVideo.channelName}</span>
+                  </div>
+                )}
+                <NebulaProgress variant={barVariant} value={currentProgress.progress?.percent ?? 0}>
+                  {overlayContent.eta && (
+                    <Typography variant="body2" className="font-bold" style={{ whiteSpace: 'nowrap' }}>
+                      {`ETA ${overlayContent.eta}`}
                     </Typography>
                   )}
-                  {overlayContent.eta && (
-                    <Typography variant="body2" className="font-bold" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
-                      {overlayContent.title ? `· ETA ${overlayContent.eta}` : `ETA ${overlayContent.eta}`}
+                </NebulaProgress>
+
+                {/* Status row below progress bar */}
+                <Box className="flex justify-between items-center gap-2 flex-wrap mt-1">
+                  <Typography variant="caption" color="text.secondary">
+                    {statusMessage}
+                  </Typography>
+                  {/* Show progress details for actual downloads (video, audio, subtitles) */}
+                  {currentProgress.progress && isDownloadingNow && (
+                    <Typography variant="caption" color="text.secondary">
+                      {formatBytes(currentProgress.progress?.speedBytesPerSecond ?? 0, PROGRESS_BYTE_DECIMALS)}/s •{' '}
+                      {(currentProgress.progress?.percent ?? 0).toFixed(1)}% •{' '}
+                      {formatBytes(currentProgress.progress?.downloadedBytes ?? 0, PROGRESS_BYTE_DECIMALS)}
+                      {currentProgress.progress?.totalBytes
+                        ? ` / ${formatBytes(currentProgress.progress.totalBytes, PROGRESS_BYTE_DECIMALS)}`
+                        : ''}
                     </Typography>
                   )}
                 </Box>
-              </NebulaProgress>
-            </Box>
-
-            {/* Status row below progress bar */}
-            <Box className="flex justify-between items-center mt-1">
-              <Typography variant="caption" color="text.secondary">
-                {statusMessage}
-              </Typography>
-              {/* Show progress details for actual downloads (video, audio, subtitles) */}
-              {currentProgress.progress &&
-               (currentProgress.state === 'downloading_video' ||
-                currentProgress.state === 'downloading_audio' ||
-                currentProgress.state === 'downloading_subtitles') && (
-                <Typography variant="caption" color="text.secondary">
-                  {formatBytes(currentProgress.progress?.speedBytesPerSecond ?? 0, PROGRESS_BYTE_DECIMALS)}/s •{' '}
-                  {(currentProgress.progress?.percent ?? 0).toFixed(1)}% •{' '}
-                  {formatBytes(currentProgress.progress?.downloadedBytes ?? 0, PROGRESS_BYTE_DECIMALS)}
-                  {currentProgress.progress?.totalBytes
-                    ? ` / ${formatBytes(currentProgress.progress.totalBytes, PROGRESS_BYTE_DECIMALS)}`
-                    : ''}
-                </Typography>
-              )}
-            </Box>
-
-            {/* Video count display with context */}
-            {videoCount.total > 0 && (
-              <Box className="flex justify-center items-center mt-2 px-[5px] py-[3px] bg-card border border-border rounded-[var(--radius-ui)] shadow-sm">
-                <Typography variant="body2" className="font-semibold">
-                  {(() => {
-                    const isChannelDownload = currentProgress.downloadType?.includes('Channel Downloads');
-
-                    if (isChannelDownload) {
-                      const channelName = currentProgress.currentChannelName || 'channels';
-                      // Don't show the count, the user can see the videos downloading in the progress bar.
-                      return `Downloading recent from all channels. Currently "${channelName}"`;
-                    } else {
-                      return `Videos: ${videoCount.current} of ${videoCount.total}`;
-                    }
-                  })()}
-                </Typography>
               </Box>
-            )}
+            </Box>
           </Box>
         )}
 
@@ -818,10 +790,20 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
           </Box>
         )}
 
+        {(activeJob || pendingJobs.length > 0) && (
+          <Box className="px-4 pb-4">
+            <DownloadQueue
+              queue={queue}
+              jobCount={(activeJob ? 1 : 0) + pendingJobs.length}
+              percent={isDownloadingNow ? currentProgress?.progress?.percent ?? null : null}
+            />
+          </Box>
+        )}
+
         {/* Show placeholder when no activity */}
         {!currentProgress && !finalSummary && !activeJob && pendingJobs.length === 0 && (
           <Box className="px-4 pb-4">
-            <Box className="p-6 text-center text-muted-foreground border-t border-border">
+            <Box className="p-6 text-center text-muted-foreground">
               <Typography variant="body2">
                 No download activity at the moment
               </Typography>

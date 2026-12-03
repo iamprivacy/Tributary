@@ -60,7 +60,7 @@ export const ShowsQueuedJobs: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Download Progress')).toBeInTheDocument();
-    await expect(canvas.getByText('1 job queued')).toBeInTheDocument();
+    await expect(canvas.getByTestId('download-queue')).toHaveTextContent('1 job');
   },
 };
 
