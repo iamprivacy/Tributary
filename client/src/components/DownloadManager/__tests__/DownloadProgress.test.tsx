@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import DownloadProgress, { formatEta } from '../DownloadProgress';
@@ -1975,10 +1975,19 @@ describe('DownloadProgress', () => {
       expect(queue).toHaveTextContent('1 job · downloading 1 · 1 waiting · 1 done');
       expect(screen.getByRole('region', { name: 'Channel One' })).toHaveTextContent('1 of 2');
       expect(screen.getByRole('region', { name: 'Channel Two' })).toHaveTextContent('Waiting');
+      const rows = screen.getAllByTestId('queue-video');
+      expect(rows.map((row) => row.className)).toEqual(['dq-row dq-done', 'dq-row dq-downloading', 'dq-row dq-queued']);
+      // Only videos still to come get a place in line.
+      expect(rows[0]).toHaveTextContent(/^First/);
+      expect(rows[1]).toHaveTextContent(/^1Second/);
+      expect(rows[2]).toHaveTextContent(/^2Third/);
+      expect(screen.getByText('Running')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Grid' }));
+      expect(screen.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getAllByTestId('queue-video').map((tile) => tile.className)).toEqual([
         'dq-tile dq-done', 'dq-tile dq-downloading', 'dq-tile dq-queued',
       ]);
-      expect(screen.getByText('Running')).toBeInTheDocument();
     });
 
     test('shows several queued jobs in order and counts videos it does not draw', async () => {
@@ -2004,8 +2013,8 @@ describe('DownloadProgress', () => {
 
       expect(await screen.findByText('On Rumble')).toBeInTheDocument();
       expect(screen.getByText('Rumble')).toBeInTheDocument();
+      // The list shows the link in place of a title it does not know yet.
       expect(screen.getByText('https://www.bitchute.com/video/k3Rq9')).toBeInTheDocument();
-      expect(screen.getByText('Details not found yet')).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Channel not known yet' })).toBeInTheDocument();
     });
 

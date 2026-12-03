@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, LayoutGrid, List } from 'lucide-react';
 import { Job } from '../../types/Job';
 import { jobTypeLabel } from '../../utils/jobTypeLabel';
 import { platformFor } from '../../platforms';
@@ -10,8 +10,6 @@ import NebulaProgress from './NebulaProgress';
 import { QueueChannel, QueueJob, QueueSnapshot, QueueVideo } from './types';
 import './DownloadQueue.css';
 
-// Enough to see what's coming without drawing a whole Download All.
-const TILES_PER_CHANNEL = 24;
 const PEEK_COUNT = 6;
 const REFETCH_DELAY_MS = 300;
 // Titles the server looks up in the background show up on a later read.
@@ -134,10 +132,52 @@ function groupByChannel(videos: QueueVideo[]) {
   return [...groups.values()];
 }
 
-const ChannelRow: React.FC<{ videos: QueueVideo[]; percent: number | null }> = ({ videos, percent }) => {
+export type QueueView = 'list' | 'grid';
+
+const VideoRow: React.FC<{ video: QueueVideo; pos: number | undefined; percent: number | null; showChannel?: boolean }> = ({ video, pos, percent, showChannel = false }) => {
+  const platform = platformFor(video.platform);
+  return (
+  <li className={`dq-row dq-${video.state}`} data-testid="queue-video">
+    <span className="dq-pos">{video.state === 'done' ? <Check size={14} strokeWidth={3} aria-label="Done" /> : pos ?? '–'}</span>
+    <QueueThumbnail video={video} bare />
+    <span className="dq-row-title">
+      {video.platform !== 'youtube' && (
+        <span className="dq-row-pf"><platform.Icon size={12} color={platform.color} />{platform.label}</span>
+      )}
+      {video.title || video.url || 'Details not found yet'}
+      {showChannel && video.channelName ? <span className="dq-muted"> · {video.channelName}</span> : null}
+    </span>
+    <span className="dq-row-dur">{formatDuration(video.duration)}</span>
+    <span className="dq-row-state">
+      {video.state === 'downloading' && percent !== null ? `${Math.round(percent)}%` : STATE_WORDS[video.state]}
+    </span>
+  </li>
+  );
+};
+
+// Videos in a box of fixed height that scrolls down, as a list or a grid.
+const VideoBox: React.FC<{ videos: QueueVideo[]; view: QueueView; positions: Map<QueueVideo, number>; percent: number | null; showChannel?: boolean }> = ({
+  videos, view, positions, percent, showChannel = false,
+}) => {
+  const widest = String(Math.max(0, ...videos.map((video) => positions.get(video) ?? 0))).length;
+  return view === 'grid' ? (
+    <ul className="dq-box dq-grid">
+      {videos.map((video, index) => (
+        <VideoTile key={`${video.id || video.url}-${index}`} video={video} percent={percent} showChannel={showChannel} />
+      ))}
+    </ul>
+  ) : (
+    <ul className="dq-box dq-rows" style={{ '--dq-pos-w': `${Math.max(widest, 1)}ch` } as React.CSSProperties}>
+      {videos.map((video, index) => (
+        <VideoRow key={`${video.id || video.url}-${index}`} video={video} pos={positions.get(video)} percent={percent} showChannel={showChannel} />
+      ))}
+    </ul>
+  );
+};
+
+const ChannelRow: React.FC<{ videos: QueueVideo[]; view: QueueView; positions: Map<QueueVideo, number>; percent: number | null }> = ({ videos, view, positions, percent }) => {
   const first = videos[0];
   const name = first.channelName || (first.channelId ? first.channelId : 'Channel not known yet');
-  const shown = videos.slice(0, TILES_PER_CHANNEL);
   const done = videos.filter((video) => video.state === 'done').length;
   return (
     <section className="dq-channel" aria-label={name}>
@@ -146,12 +186,7 @@ const ChannelRow: React.FC<{ videos: QueueVideo[]; percent: number | null }> = (
         <span className="dq-channel-name">{name}</span>
         <span className="dq-muted">{done} of {videos.length}</span>
       </div>
-      <ul className="dq-strip">
-        {shown.map((video, index) => (
-          <VideoTile key={`${video.id || video.url}-${index}`} video={video} percent={percent} />
-        ))}
-        {videos.length > shown.length && <li className="dq-more">+{videos.length - shown.length} more</li>}
-      </ul>
+      <VideoBox videos={videos} view={view} positions={positions} percent={percent} />
     </section>
   );
 };
@@ -167,7 +202,11 @@ const ChannelCheck: React.FC<{ channels: QueueChannel[] }> = ({ channels }) => (
   </ul>
 );
 
-const QueueJobSection: React.FC<{ job: QueueJob; percent: number | null }> = ({ job, percent }) => {
+const QueueJobSection: React.FC<{ job: QueueJob; view: QueueView; percent: number | null }> = ({ job, view, percent }) => {
+  // Place in line: only videos still to come get a number.
+  const positions = new Map<QueueVideo, number>();
+  job.videos.filter((video) => video.state === 'queued' || video.state === 'downloading')
+    .forEach((video, index) => positions.set(video, index + 1));
   const done = job.videos.filter((video) => video.state === 'done').length;
   const notShown = job.total - job.videos.length;
   const isCheck = job.channels.length > 0;
@@ -187,15 +226,11 @@ const QueueJobSection: React.FC<{ job: QueueJob; percent: number | null }> = ({ 
         // The channels are shown above, so found videos share one row.
         <section className="dq-channel" aria-label="New videos found so far">
           <div className="dq-found">New videos found so far</div>
-          <ul className="dq-strip">
-            {job.videos.map((video, index) => (
-              <VideoTile key={`${video.id || video.url}-${index}`} video={video} percent={percent} showChannel />
-            ))}
-          </ul>
+          <VideoBox videos={job.videos} view={view} positions={positions} percent={percent} showChannel />
         </section>
       )}
       {!isCheck && groupByChannel(job.videos).map((videos) => (
-        <ChannelRow key={channelKey(videos[0]) || 'unknown'} videos={videos} percent={percent} />
+        <ChannelRow key={channelKey(videos[0]) || 'unknown'} videos={videos} view={view} positions={positions} percent={percent} />
       ))}
       {notShown > 0 && <div className="dq-muted dq-not-shown">+{notShown} more videos in this job</div>}
     </section>
@@ -214,6 +249,7 @@ interface DownloadQueueProps {
 // when open, each job's videos in rows by channel.
 const DownloadQueue: React.FC<DownloadQueueProps> = ({ queue, jobCount, percent }) => {
   const [open, setOpen] = useSessionState('downloads.queueOpen', true);
+  const [view, setView] = useSessionState<QueueView>('downloads.queueView', 'list');
   const jobs = queue?.jobs ?? [];
   const counts = useMemo(() => {
     const videos = jobs.flatMap((job) => job.videos);
@@ -239,6 +275,7 @@ const DownloadQueue: React.FC<DownloadQueueProps> = ({ queue, jobCount, percent 
 
   return (
     <div className={`dq-panel${open ? ' dq-open' : ''}`} data-testid="download-queue">
+      <div className="dq-headbar">
       <button type="button" className="dq-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="dq-head-text">
           <span className="dq-title">Queue</span>
@@ -253,9 +290,16 @@ const DownloadQueue: React.FC<DownloadQueueProps> = ({ queue, jobCount, percent 
         <ChevronDown className="dq-chevron" size={20} aria-hidden />
       </button>
       {open && (
+        <div className="dq-view" role="group" aria-label="Show the queue as">
+          <button type="button" aria-label="List" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16} /></button>
+          <button type="button" aria-label="Grid" aria-pressed={view === 'grid'} onClick={() => setView('grid')}><LayoutGrid size={16} /></button>
+        </div>
+      )}
+      </div>
+      {open && (
         <div className="dq-body">
           {queue
-            ? jobs.map((job) => <QueueJobSection key={job.jobId} job={job} percent={percent} />)
+            ? jobs.map((job) => <QueueJobSection key={job.jobId} job={job} view={view} percent={percent} />)
             : <div className="dq-muted dq-loading">Reading the queue…</div>}
         </div>
       )}
