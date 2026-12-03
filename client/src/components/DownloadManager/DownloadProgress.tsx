@@ -43,6 +43,8 @@ const PROGRESS_BYTE_DECIMALS = 1;
 // Before a video downloads: starting up, reading a channel's video list, looking up a video.
 const LOOKUP_STATES = ['initiating', 'listing', 'preparing'];
 const BUSY_STATES = ['merging', 'metadata', 'processing', 'extracting_audio', 'preparing', 'preparing_subtitles', 'processing_metadata'];
+// After the download: putting the file together.
+const FINISHING_STATES = ['merging', 'metadata', 'processing', 'extracting_audio'];
 
 interface LookupCardProps {
   headline: string;
@@ -211,10 +213,23 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
     }
   }, [currentProgress]);
 
-  // Steps with nothing to measure show the bar busy; a finished job shows it done.
-  const barVariant: NebulaProgressVariant = currentProgress?.state === 'complete'
+  // Which streams of the current video are already in, so the bar knows its phase.
+  const streamsRef = useRef({ key: '', video: false, any: false, part2: false });
+  const state = currentProgress?.state || '';
+  const videoKey = `${currentProgress?.jobId ?? ''}:${currentProgress?.youtubeId ?? ''}:${videoCount.current}`;
+  if (streamsRef.current.key !== videoKey) streamsRef.current = { key: videoKey, video: false, any: false, part2: false };
+  if (state === 'downloading_video') streamsRef.current.video = true;
+  if (state === 'downloading_video' || state === 'downloading_audio') streamsRef.current.any = true;
+
+  // Before the download, steps with nothing to measure show the bar busy; after it they show it finishing.
+  const barVariant: NebulaProgressVariant = state === 'complete'
     ? 'done'
-    : BUSY_STATES.includes(currentProgress?.state || '') ? 'busy' : 'filling';
+    : FINISHING_STATES.includes(state) || (streamsRef.current.any && BUSY_STATES.includes(state))
+      ? 'finishing'
+      : BUSY_STATES.includes(state) ? 'busy' : 'filling';
+  // Once the audio follows the video, the bar keeps that look until this video is done, so nothing jumps back.
+  if (state === 'downloading_audio' && streamsRef.current.video) streamsRef.current.part2 = true;
+  const audioAfterVideo = streamsRef.current.part2;
 
   // Plain words for the lookup panel, from the state and counts the server sends.
   const lookupContent = useMemo(() => {
@@ -742,7 +757,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                     <span>{heroVideo.channelName}</span>
                   </div>
                 )}
-                <NebulaProgress variant={barVariant} value={currentProgress.progress?.percent ?? 0}>
+                <NebulaProgress variant={barVariant} secondPart={audioAfterVideo} value={currentProgress.progress?.percent ?? 0}>
                   {overlayContent.eta && (
                     <Typography variant="body2" className="font-bold" style={{ whiteSpace: 'nowrap' }}>
                       {`ETA ${overlayContent.eta}`}

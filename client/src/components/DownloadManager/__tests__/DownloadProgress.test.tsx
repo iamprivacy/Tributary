@@ -1336,6 +1336,46 @@ describe('DownloadProgress', () => {
     }
   });
 
+  test('the bar is busy before a download, shows audio as a second part, and finishes after it', async () => {
+    renderWithContext(
+      <DownloadProgress
+        downloadProgressRef={mockDownloadProgressRef}
+        downloadInitiatedRef={mockDownloadInitiatedRef}
+        jobs={[]}
+        token="test-token"
+      />
+    );
+    const processCallback = getProcessCallback();
+    const send = async (state: string, percent = 50) => {
+      await act(async () => {
+        processCallback({
+          progress: {
+            jobId: 'test-job',
+            youtubeId: 'abcdefghijk',
+            progress: { percent, downloadedBytes: 1, totalBytes: 2, speedBytesPerSecond: 1, etaSeconds: 1 },
+            stalled: false,
+            state,
+          },
+        });
+      });
+    };
+    const bar = () => screen.getByRole('progressbar');
+
+    await send('processing_metadata');
+    expect(bar()).toHaveAttribute('data-variant', 'busy');
+    await send('downloading_video');
+    expect(bar()).toHaveAttribute('data-variant', 'filling');
+    expect(bar()).not.toHaveClass('nebula-part2');
+    await send('downloading_audio', 10);
+    expect(bar()).toHaveClass('nebula-part2');
+    await send('processing_metadata');
+    expect(bar()).toHaveAttribute('data-variant', 'finishing');
+    await send('merging');
+    expect(bar()).toHaveAttribute('data-variant', 'finishing');
+    await send('complete', 100);
+    expect(bar()).toHaveAttribute('data-variant', 'done');
+  });
+
   test('uses determinate progress bar for download states', async () => {
     renderWithContext(
       <DownloadProgress

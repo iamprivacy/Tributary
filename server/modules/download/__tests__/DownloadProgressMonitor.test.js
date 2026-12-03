@@ -448,6 +448,28 @@ describe('DownloadProgressMonitor', () => {
         expect(monitor.currentState).toBe('downloading_audio');
       });
 
+      it('should start each new stream and video at 0% instead of the last percent', () => {
+        const json = (p) => JSON.stringify({ percent: `${p}%`, downloaded: p, total: 100, speed: 1, eta: 0 });
+        monitor.processProgress('', '[download] Destination: /path/a [abc].f315.webm', {});
+        monitor.processProgress(json(100), '[download] 100%', {});
+        expect(monitor.processProgress('', '[download] Destination: /path/a [abc].f140.m4a', {}).progress.percent).toBe(0);
+        monitor.processProgress(json(100), '[download] 100%', {});
+        expect(monitor.processProgress('', '[Merger] Merging formats into "/path/a.mp4"', {}).progress.percent).toBe(100);
+        expect(monitor.processProgress('', '[download] Downloading item 2 of 3', {}).progress.percent).toBe(0);
+      });
+
+      it('should not go back to looking up once a video is past its lookup, unless a new URL starts', () => {
+        monitor.inPlaylistItems = true;
+        monitor.processProgress('', '[info] Writing video thumbnail 41 to: /path/a.webp', {});
+        expect(monitor.processProgress('', '[youtube] abc123: Downloading m3u8 information', {})).toBeNull();
+        expect(monitor.currentState).toBe('processing_metadata');
+        monitor.processProgress('', '[download] Destination: /path/a [abc].f315.webm', {});
+        monitor.processProgress('', '[hlsnative] Downloading m3u8 manifest', {});
+        expect(monitor.currentState).toBe('downloading_video');
+        monitor.processProgress('', '[youtube] Extracting URL: https://youtube.com/watch?v=def456', {});
+        expect(monitor.currentState).toBe('initiating');
+      });
+
       it('should identify downloading_thumbnail state', () => {
         expect(monitor.determineState('[download] Destination: poster.jpg')).toBe('downloading_thumbnail');
         expect(monitor.determineState('[download] Destination: thumbnail.png')).toBe('downloading_thumbnail');
@@ -825,7 +847,9 @@ describe('DownloadProgressMonitor', () => {
     });
 
     it('should preserve lastParsed data structure', () => {
+      monitor.currentState = 'downloading_video';
       monitor.lastParsed = {
+        state: 'downloading_video',
         progress: {
           percent: 50,
           downloadedBytes: 500,

@@ -1,7 +1,8 @@
 /* Download Manager progress bar. The bar is its own night sky in every theme:
    specks of light drift through it while Tributary looks things up, a drifting
-   nebula with faint warp streaks fills it while a file downloads, and on
-   completion the streaks fade back to stars and the nebula turns green. */
+   nebula with faint warp streaks fills it while a file downloads, a black hole
+   pulls everything in while the file is put together, and on completion it
+   bursts and the nebula turns green. */
 
 .nebula-bar {
   --p: 0%;
@@ -49,7 +50,11 @@
 .nebula-fill {
   position: absolute; inset: 0 auto 0 0; width: var(--p); border-radius: inherit; overflow: hidden;
   transition: width .6s var(--nebula-ease);
+  animation: nebula-appear .8s ease-out;
 }
+@keyframes nebula-appear { from { opacity: 0; } }
+.nebula-bar.nebula-rewind .nebula-fill, .nebula-bar.nebula-rewind .nebula-front,
+.nebula-bar.nebula-rewind .nebula-space, .nebula-bar.nebula-rewind > .nebula-clip > .nebula-motes { transition: none; }
 .nebula-busy .nebula-fill, .nebula-busy .nebula-front { display: none; }
 .nebula-cloud, .nebula-cloud-done {
   position: absolute; inset: 0; background-size: 260% 100%;
@@ -63,6 +68,7 @@
     radial-gradient(30% 190% at 100% 60%, rgb(190 170 255 / .8), transparent 70%),
     #1a2156;
   background-size: 260% 100%;
+  transition: filter 1s ease;
 }
 .nebula-cloud-done {
   opacity: 0;
@@ -104,24 +110,136 @@
 }
 @keyframes nebula-flicker { 50% { opacity: .7; } }
 
-/* Finish: out of warp, one wave of light, the nebula turns green. */
-.nebula-flare {
-  position: absolute; inset: 0; opacity: 0; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgb(235 245 255 / 0) 30%, rgb(235 245 255 / .7) 50%, rgb(235 245 255 / 0) 70%, transparent) -100% 0 / 60% 100% no-repeat;
+/* The audio after the video: the video stays as a dim full layer, the audio fills over it. */
+.nebula-part1 {
+  position: absolute; inset: 0; opacity: .3; animation: nebula-settle 1.4s ease-out;
+  background:
+    radial-gradient(40% 170% at 18% 40%, rgb(120 150 255 / .9), transparent 70%),
+    radial-gradient(35% 190% at 48% 70%, rgb(170 130 255 / .75), transparent 70%),
+    radial-gradient(40% 170% at 78% 30%, rgb(90 200 235 / .65), transparent 70%),
+    #1a2156;
 }
-.nebula-done .nebula-flare { animation: nebula-flare 1.1s cubic-bezier(.3, .6, .3, 1) .15s 1 forwards; }
-@keyframes nebula-flare {
-  0% { opacity: 1; background-position: -100% 0; }
-  85% { opacity: 1; }
-  100% { opacity: 0; background-position: 200% 0; }
+.nebula-part2 .nebula-cloud { filter: hue-rotate(-45deg) brightness(1.15); }
+/* The finished video starts bright and settles back to a dim layer. */
+@keyframes nebula-settle { from { opacity: .95; } }
+/* The fill steps back to 0% for the second part: hide that rewind and fade the new fill in. */
+.nebula-part2 .nebula-fill { animation: nebula-restart .8s ease-out; }
+@keyframes nebula-restart { 0%, 35% { opacity: 0; } }
+/* The space ahead of the second part is the finished video, not empty sky. */
+.nebula-part2 > .nebula-clip > .nebula-motes { opacity: 0; transition: opacity .3s ease; }
+.nebula-part2 .nebula-front { animation: nebula-flicker 1.3s ease-in-out infinite, nebula-restart .8s ease-out; }
+
+/* Finishing and done share these layers; the Download Manager only draws them on the 32px bar. */
+.nebula-finishing, .nebula-done {
+  --nebula-short:
+    radial-gradient(10px 1px at 30% 28%, rgb(235 240 255 / .95), transparent) 0 0 / 83px 32px,
+    radial-gradient(14px 1.1px at 70% 64%, rgb(235 240 255 / .85), transparent) 0 0 / 131px 32px,
+    radial-gradient(8px .9px at 52% 46%, rgb(200 215 255 / .7), transparent) 0 0 / 59px 32px;
+  --nebula-long:
+    radial-gradient(26px 1px at 30% 28%, rgb(255 238 215 / .95), transparent) 0 0 / 83px 32px,
+    radial-gradient(36px 1.2px at 70% 64%, rgb(245 235 255 / .9), transparent) 0 0 / 131px 32px,
+    radial-gradient(18px .9px at 52% 46%, rgb(255 225 200 / .75), transparent) 0 0 / 59px 32px;
+  --nebula-embers:
+    radial-gradient(circle at 20% 40%, rgb(255 240 215 / .95) 0 1.3px, transparent 2px) 0 0 / 67px 32px,
+    radial-gradient(circle at 60% 70%, rgb(170 250 200 / .9) 0 1.1px, transparent 1.8px) 0 0 / 103px 32px,
+    radial-gradient(circle at 80% 25%, rgb(255 255 255 / .85) 0 1px, transparent 1.6px) 0 0 / 139px 32px;
 }
-.nebula-done .nebula-cloud-done { opacity: 1; }
+.nebula-infall-out, .nebula-infall-in, .nebula-dark, .nebula-disk, .nebula-flash, .nebula-embers, .nebula-flare {
+  position: absolute; inset: 0; pointer-events: none;
+}
+.nebula-infall-out::before, .nebula-infall-out::after, .nebula-infall-in::before, .nebula-infall-in::after,
+.nebula-embers::before, .nebula-embers::after { content: ""; position: absolute; top: 0; bottom: 0; width: 50%; }
+.nebula-infall-out::before, .nebula-infall-in::before, .nebula-embers::before { left: 0; }
+.nebula-infall-out::after, .nebula-infall-in::after, .nebula-embers::after { right: 0; }
+.nebula-dark { background: linear-gradient(90deg, rgb(2 3 9 / .97), rgb(2 3 9 / .85) 18%, rgb(2 3 9 / .6) 40%, rgb(2 3 9 / .32) 64%, rgb(2 3 9 / .1) 85%, transparent) left / 0 100% no-repeat,
+    linear-gradient(270deg, rgb(2 3 9 / .97), rgb(2 3 9 / .85) 18%, rgb(2 3 9 / .6) 40%, rgb(2 3 9 / .32) 64%, rgb(2 3 9 / .1) 85%, transparent) right / 0 100% no-repeat; }
+
+/* The hole: a black disc with a hot photon ring, in the middle of the bar. */
+.nebula-finishing .nebula-front, .nebula-done .nebula-front {
+  left: 50%; width: 30px; margin-left: -15px; top: 1px; bottom: 1px; filter: none; transition: none;
+  background: radial-gradient(closest-side, #000 0 54%, rgb(255 236 210 / .95) 62%, rgb(190 170 255 / .55) 72%, transparent 90%);
+}
+
+/* Finishing: everything falls into the hole, which slowly grows while the dark eats in from the ends. */
+.nebula-finishing .nebula-streaks, .nebula-finishing .nebula-fill .nebula-motes { opacity: 0; }
+.nebula-finishing .nebula-infall-out::before {
+  background: var(--nebula-short); animation: nebula-in-r 1.5s linear infinite;
+  -webkit-mask: linear-gradient(90deg, #000 35%, transparent 70%); mask: linear-gradient(90deg, #000 35%, transparent 70%);
+}
+.nebula-finishing .nebula-infall-out::after {
+  background: var(--nebula-short); animation: nebula-in-l 1.5s linear infinite;
+  -webkit-mask: linear-gradient(270deg, #000 35%, transparent 70%); mask: linear-gradient(270deg, #000 35%, transparent 70%);
+}
+/* Close in, the streaks stretch long and fast and vanish at the hole's edge. */
+.nebula-finishing .nebula-infall-in::before {
+  background: var(--nebula-long); animation: nebula-in-r .55s linear infinite;
+  -webkit-mask: linear-gradient(90deg, transparent 35%, #000 65%, #000 90%, transparent 97%);
+  mask: linear-gradient(90deg, transparent 35%, #000 65%, #000 90%, transparent 97%);
+}
+.nebula-finishing .nebula-infall-in::after {
+  background: var(--nebula-long); animation: nebula-in-l .55s linear infinite;
+  -webkit-mask: linear-gradient(270deg, transparent 35%, #000 65%, #000 90%, transparent 97%);
+  mask: linear-gradient(270deg, transparent 35%, #000 65%, #000 90%, transparent 97%);
+}
+@keyframes nebula-in-r { to { background-position: 166px 0, 262px 0, 118px 0; } }
+@keyframes nebula-in-l { to { background-position: -166px 0, -262px 0, -118px 0; } }
+.nebula-finishing .nebula-dark { animation: nebula-devour 8s ease-in-out forwards; }
+@keyframes nebula-devour { to { background-size: 65% 100%, 65% 100%; } }
+/* Everything new fades in rather than popping. */
+.nebula-finishing .nebula-infall-out, .nebula-finishing .nebula-infall-in { animation: nebula-appear 1.6s ease-out; }
+.nebula-finishing .nebula-cloud { animation: nebula-cloud 9s ease-in-out infinite alternate, nebula-dim 6s ease-in forwards; }
+@keyframes nebula-dim { to { filter: brightness(.4) saturate(.7); } }
+.nebula-part2.nebula-finishing .nebula-cloud { animation-name: nebula-cloud, nebula-dim-part2; }
+@keyframes nebula-dim-part2 { to { filter: hue-rotate(-45deg) brightness(.4) saturate(.7); } }
+.nebula-finishing .nebula-front { animation: nebula-grow 6s ease-out forwards, nebula-ring 1.6s ease-in-out infinite; }
+@keyframes nebula-grow { from { transform: scale(0); } to { transform: scale(1.35); } }
+@keyframes nebula-ring { 50% { filter: brightness(1.4); } }
+/* A thin accretion disk glows across the hole. */
+.nebula-finishing .nebula-disk {
+  background: radial-gradient(closest-side, rgb(255 232 205 / .9), rgb(200 170 255 / .35) 55%, transparent) 50% 50% / 150px 6px no-repeat;
+  animation: nebula-disk 2.2s ease-in-out infinite, nebula-appear 2s ease-out;
+}
+@keyframes nebula-disk { 50% { background-size: 210px 7px; } }
+
+/* Done: the hole collapses, a flash and a shockwave throw everything back out, green fills in
+   behind the ring, and embers drift outward. Each layer's resting state is its end state, so
+   with reduced motion the bar simply shows green. */
+.nebula-done .nebula-cloud-done {
+  opacity: 1; transition: none;
+  -webkit-mask: radial-gradient(closest-side, #000 84%, transparent 86%) 50% 50% / 0 0 no-repeat;
+  mask: radial-gradient(closest-side, #000 84%, transparent 86%) 50% 50% / 0 0 no-repeat;
+  animation: nebula-cloud 9s ease-in-out infinite alternate, nebula-reveal 1.1s cubic-bezier(.2, .7, .3, 1) .25s forwards;
+}
+@keyframes nebula-reveal { to { -webkit-mask-size: 140% 700%; mask-size: 140% 700%; } }
 .nebula-done .nebula-streaks { opacity: 0; }
 .nebula-done .nebula-fill .nebula-motes { opacity: .55; }
-.nebula-done .nebula-front { opacity: 0; animation: none; }
+.nebula-done .nebula-front { scale: 0; animation: nebula-grow 6s ease-out forwards, nebula-collapse .28s cubic-bezier(.6, 0, 1, 1); }
+@keyframes nebula-collapse { from { scale: 1; } }
+.nebula-done .nebula-dark { opacity: 0; animation: nebula-devour 8s ease-in-out forwards, nebula-undark .55s ease-out .2s both; }
+@keyframes nebula-undark { from { opacity: 1; } }
+.nebula-flash { background: radial-gradient(closest-side, #fff, rgb(255 240 220 / .6) 40%, transparent) 50% 50% / 0 0 no-repeat; }
+.nebula-done .nebula-flash { animation: nebula-flash .9s cubic-bezier(.1, .8, .3, 1) .25s; }
+@keyframes nebula-flash { from { background-size: 0 0; opacity: 1; } to { background-size: 80% 500%; opacity: 0; } }
+.nebula-flare { background: radial-gradient(closest-side, transparent 82%, rgb(225 255 238 / .95) 90%, transparent) 50% 50% / 0 0 no-repeat; }
+.nebula-done .nebula-flare { animation: nebula-shock 1.1s cubic-bezier(.2, .7, .3, 1) .25s; }
+@keyframes nebula-shock { 80% { opacity: 1; } to { opacity: 0; background-size: 140% 700%; } }
+.nebula-done .nebula-infall-out::before, .nebula-done .nebula-infall-out::after { background: var(--nebula-long); opacity: 0; }
+.nebula-done .nebula-infall-out::before { animation: nebula-out-l 1s ease-out .25s both; }
+.nebula-done .nebula-infall-out::after { animation: nebula-out-r 1s ease-out .25s both; }
+@keyframes nebula-out-l { from { opacity: 1; } to { background-position: -420px 0, -380px 0, -300px 0; opacity: 0; } }
+@keyframes nebula-out-r { from { opacity: 1; } to { background-position: 420px 0, 380px 0, 300px 0; opacity: 0; } }
+.nebula-done .nebula-embers::before, .nebula-done .nebula-embers::after { background: var(--nebula-embers); opacity: 0; }
+.nebula-done .nebula-embers::before { animation: nebula-ember-l 3.4s cubic-bezier(.2, .6, .3, 1) .35s; }
+.nebula-done .nebula-embers::after { animation: nebula-ember-r 3.4s cubic-bezier(.2, .6, .3, 1) .35s; }
+@keyframes nebula-ember-l { 0% { opacity: 1; } 70% { opacity: .8; } 100% { background-position: -160px 0, -120px 0, -90px 0; opacity: 0; } }
+@keyframes nebula-ember-r { 0% { opacity: 1; } 70% { opacity: .8; } 100% { background-position: 160px 0, 120px 0, 90px 0; opacity: 0; } }
+/* The bar itself flashes, so the blast reaches past its edges, then settles to a green glow. */
 .nebula-bar.nebula-done {
-  transition: box-shadow var(--nebula-finish) ease;
   box-shadow: inset 0 1px 3px rgb(0 0 0 / .55), 0 0 0 1px rgb(126 224 166 / .25), 0 0 16px -2px rgb(126 224 166 / .3);
+  animation: nebula-boom 1.5s ease-out .25s;
+}
+@keyframes nebula-boom {
+  from { box-shadow: inset 0 1px 3px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 250 240 / .9), 0 0 40px 10px rgb(255 245 230 / .7); }
 }
 
 /* Text on the bar stays light: everything under it is deep. */
@@ -132,6 +250,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nebula-bar *, .nebula-bar { animation: none !important; }
+  .nebula-bar, .nebula-bar *, .nebula-bar *::before, .nebula-bar *::after { animation: none !important; }
   .nebula-cloud-done, .nebula-streaks, .nebula-fill .nebula-motes { transition-duration: .3s !important; }
+  .nebula-done .nebula-cloud-done { -webkit-mask: none; mask: none; }
 }

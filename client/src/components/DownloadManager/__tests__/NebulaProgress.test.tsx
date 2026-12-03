@@ -20,6 +20,19 @@ describe('NebulaProgress', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
   });
 
+  test('a finishing bar is full and has no value to report', () => {
+    render(<NebulaProgress variant="finishing" value={12} />);
+    const bar = screen.getByRole('progressbar');
+    expect(bar).not.toHaveAttribute('aria-valuenow');
+    expect(bar.style.getPropertyValue('--p')).toBe('100%');
+  });
+
+  test('a second part is marked so the first part shows under the fill', () => {
+    render(<NebulaProgress variant="filling" value={30} secondPart />);
+    const bar = screen.getByRole('progressbar');
+    expect(bar).toHaveClass('nebula-part2');
+  });
+
   test('a finished bar is full whatever value it was given', () => {
     render(<NebulaProgress variant="done" value={97} thin />);
     const bar = screen.getByRole('progressbar');

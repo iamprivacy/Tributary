@@ -5,6 +5,11 @@ const { CHANNEL_DOWNLOAD_LABEL, isSpecificUrlDownloadJob } = require('./jobTypes
 // or "[twitch:vod] 123: Downloading m3u8 information". [info] and [download] share the shape.
 const EXTRACTOR_LINE = /^\[(?!info\]|download\])[^\]]+\] (?:Extracting URL: |.+?: (?:Downloading|Checking) )/;
 const EXTRACTING_URL = /^\[(?!info\]|download\])[^\]]+\] Extracting URL: /;
+// A new video, or a new stream of one, starts its bar from 0% instead of the last bar's percent.
+const STARTS_FRESH = new Set(['initiating', 'listing', 'preparing', 'preparing_subtitles',
+  'downloading_video', 'downloading_audio', 'downloading_subtitles', 'downloading_thumbnail']);
+// Once a video is past its lookup, only a new URL goes back to looking up (an HLS manifest fetch mid-download does not).
+const LOOKUP_STATES = new Set(['initiating', 'listing', 'preparing']);
 // Printed once for every video yt-dlp downloads, on every site.
 const FORMATS_CHOSEN = /^\[info\] [^:]+: Downloading \d+ format\(s\)/;
 // "[RumbleChannel] Bongino: Downloading page 37", "[twitch:videos] x: Downloading Videos GraphQL page 1"
@@ -221,7 +226,8 @@ class DownloadProgressMonitor {
   // variant used on the emission path.
   toPayload(stateOverride, videoInfoOverride) {
     const state = stateOverride || this.currentState || 'initiating';
-    const baseProgress = this.lastParsed && this.lastParsed.progress
+    const carry = this.lastParsed?.progress && (this.lastParsed.state === state || !STARTS_FRESH.has(state));
+    const baseProgress = carry
       ? { ...this.lastParsed.progress }
       : {
         percent: state === 'complete' ? 100 : 0,
@@ -382,6 +388,10 @@ class DownloadProgressMonitor {
 
     // Looking things up before a download: the channel's video list first, then each video.
     if (EXTRACTOR_LINE.test(line)) {
+      if (!LOOKUP_STATES.has(this.currentState) && !EXTRACTING_URL.test(line)
+        && !['complete', 'error', 'warning', 'terminated'].includes(this.currentState)) {
+        return null;
+      }
       return this.isChannelDownload && !this.inPlaylistItems ? 'listing' : 'preparing';
     }
 
@@ -621,7 +631,7 @@ class DownloadProgressMonitor {
 
     // Clear video title only while looking up what comes next (between videos)
     // Keep title during subtitle/metadata processing - those are for a specific video
-    if (['initiating', 'listing', 'preparing'].includes(this.currentState)) {
+    if (LOOKUP_STATES.has(this.currentState)) {
       videoInfo = {
         channel: videoInfo?.channel || this.currentChannelName || '',
         title: '',
