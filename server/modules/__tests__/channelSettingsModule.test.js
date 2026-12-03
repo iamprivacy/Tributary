@@ -382,6 +382,12 @@ describe('ChannelSettingsModule', () => {
       expect(result).toEqual({ valid: true });
     });
 
+    test('accepts the members-only switch as a boolean only (Tributary)', () => {
+      expect(channelSettingsModule.validateNewChannelSettings({ download_members_only: true })).toEqual({ valid: true });
+      expect(channelSettingsModule.validateNewChannelSettings({ download_members_only: 'yes' }))
+        .toEqual({ valid: false, error: 'download_members_only must be a boolean' });
+    });
+
     test('accepts null overrides meaning use the global setting', () => {
       const result = channelSettingsModule.validateNewChannelSettings({
         video_quality: null,

@@ -180,13 +180,18 @@ async function finalizeDownloadJob({
   tempChannelsFile,
   onTempChannelsFileCleaned,
   enqueueAutoRetry = null,
-  cookiesEnabled = Boolean(configModule.getCookiesPath()),
+  // Tributary: re-checks a channel sweep with cookies; resolves true once queued.
+  enqueueCookieRerun = null,
+  cookiesEnabled = configModule.downloadUsesCookies(),
   // Whether yt-dlp actually got --cookies; preparation drops it for an unusable file.
   cookiesPassed = cookiesEnabled,
   // membersAccess's key of the cookie file the run started with. A run can
   // outlive that file, so what it saw must not be pinned on a replacement.
   cookieKey,
   anonymousRetry = false,
+  // Tributary: the run let members-only videos through on purpose (a channel
+  // that wants them, or videos the user picked); only those go to a retry with cookies.
+  membersWanted = false,
   stdioClosed = true,
   // The user chose to protect this download from automatic removal.
   protectVideos = false,
@@ -295,11 +300,63 @@ async function finalizeDownloadJob({
     // tagged so run summaries and notifications report the post-retry outcome
     // instead of a failure the retry is about to fix.
     let autoRetryQueuedCount = 0;
+    // Tributary: a bot check that a retry with cookies took over does not fail the job.
+    let botCheckHandedOff = false;
     if (typeof enqueueAutoRetry === 'function') {
       const preTerminalJob = jobModule.getJob(jobId);
       const sourceJobData = (preTerminalJob && preTerminalJob.data) || {};
-      const retryPlan = transient403RetryPlanner.planAutoRetry({
+      const handOff = async (retryVideos, autoRetryAttempt) => {
+        const retryJobs = await enqueueAutoRetry({ retryVideos, autoRetryAttempt, runId, sourceJobData });
+        const retryIds = new Set(Object.keys(retryJobs || {}));
+        for (const failedVideo of failedVideosList) {
+          if (retryIds.has(failedVideo.youtubeId)) {
+            failedVideo.autoRetryQueued = true;
+            failedVideo.autoRetryJobId = retryJobs[failedVideo.youtubeId];
+          }
+        }
+        autoRetryQueuedCount += retryIds.size;
+        return retryIds;
+      };
+
+      // Tributary: videos that need sign-in go to one retry with cookies first.
+      const cookieState = {
+        sourceJobData,
+        cookiesPassed: usedCookies,
+        cookiesAvailable: configModule.cookiesOnlyWhenNeeded() && Boolean(configModule.getCookiesPath()),
+        wasTerminated,
+      };
+      const cookiePlan = transient403RetryPlanner.planCookieRetry({
         failedVideosList,
+        membersOnlyIds: membersWanted ? [...(errorTracker.membersOnlyVideoIds || [])] : [],
+        ...cookieState,
+      });
+      if (cookiePlan) {
+        try {
+          const retryIds = await handOff(
+            cookiePlan.retryVideos,
+            Number(transient403RetryPlanner.readJobDataValue(sourceJobData, 'autoRetryAttempt')) || 0
+          );
+          botCheckHandedOff = failedVideosList.some(
+            (video) => retryIds.has(video.youtubeId) && isBotCheck(video.error)
+          );
+          logger.info({ jobId, count: retryIds.size }, 'Queued a retry with cookies for videos that need sign-in');
+        } catch (err) {
+          logger.error({ err, jobId }, 'Failed to enqueue a retry with cookies');
+        }
+      }
+      // A bot check while listing a channel names no video: check the
+      // channels again once with cookies.
+      if (botDetected && !botCheckHandedOff && tempChannelsFile && typeof enqueueCookieRerun === 'function'
+        && transient403RetryPlanner.canRetryWithCookies(cookieState)) {
+        try {
+          botCheckHandedOff = await enqueueCookieRerun({ jobId, sourceJobData });
+        } catch (err) {
+          logger.error({ err, jobId }, 'Failed to queue a channel check with cookies');
+        }
+      }
+
+      const retryPlan = transient403RetryPlanner.planAutoRetry({
+        failedVideosList: failedVideosList.filter((video) => !video.autoRetryQueued),
         httpForbiddenDetected,
         botDetected,
         wasTerminated,
@@ -309,22 +366,9 @@ async function finalizeDownloadJob({
       });
       if (retryPlan) {
         try {
-          const retryJobs = await enqueueAutoRetry({
-            retryVideos: retryPlan.retryVideos,
-            autoRetryAttempt: retryPlan.nextAttempt,
-            runId,
-            sourceJobData,
-          });
-          const retryIds = new Set(Object.keys(retryJobs || {}));
-          for (const failedVideo of failedVideosList) {
-            if (retryIds.has(failedVideo.youtubeId)) {
-              failedVideo.autoRetryQueued = true;
-              failedVideo.autoRetryJobId = retryJobs[failedVideo.youtubeId];
-            }
-          }
-          autoRetryQueuedCount = retryIds.size;
+          const retryIds = await handOff(retryPlan.retryVideos, retryPlan.nextAttempt);
           logger.info(
-            { jobId, count: autoRetryQueuedCount, attempt: retryPlan.nextAttempt },
+            { jobId, count: retryIds.size, attempt: retryPlan.nextAttempt },
             'Queued auto-retry job for retryable download failures'
           );
         } catch (err) {
@@ -395,7 +439,7 @@ async function finalizeDownloadJob({
     let output = '';
     let jobErrorCode;
 
-    if (botDetected) {
+    if (botDetected && !botCheckHandedOff) {
       status = 'Error';
       output = botCheckSummary({ cookiesEnabled, anonymousRetry });
 

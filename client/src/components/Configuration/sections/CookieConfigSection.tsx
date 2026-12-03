@@ -1,5 +1,5 @@
 import React from 'react';
-import { Typography, Accordion, AccordionSummary, AccordionDetails } from '../../ui';
+import { Typography, Accordion, AccordionSummary, AccordionDetails, FormControlLabel, Switch } from '../../ui';
 import { ConfigurationAccordion } from '../common/ConfigurationAccordion';
 import { useCookieManagement } from '../hooks/useCookieManagement';
 import { CookieFileCard } from './components/CookieFileCard';
@@ -109,9 +109,9 @@ export const CookieConfigSection: React.FC<CookieConfigSectionProps> = ({
       <div className="space-y-4">
         <Typography variant="body2" className="text-muted-foreground">
           Cookies let yt-dlp act as a signed-in YouTube account, which can get past
-          "Sign in to confirm you're not a bot" checks. They also unlock members-only
-          videos of channels that account is a member of: those download like any other,
-          and Tributary remembers for 24 hours when the account is not a member, so
+          "Sign in to confirm you're not a bot" checks and age checks. They also unlock
+          members-only videos of channels that account is a member of, for channels set to
+          download them; Tributary remembers for 24 hours when the account is not a member, so
           automatic downloads skip those videos until then. Using cookies from your main
           account is at your own risk: YouTube can restrict or ban accounts used for
           automated downloads (see the{' '}
@@ -134,6 +134,26 @@ export const CookieConfigSection: React.FC<CookieConfigSectionProps> = ({
             yt-dlp cookie guide
           </a>
         </Typography>
+
+        {config.cookiesEnabled && (
+          <div>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={config.cookiesOnlyWhenNeeded}
+                  onChange={(e) => onConfigChange({ cookiesOnlyWhenNeeded: e.target.checked })}
+                />
+              }
+              label="Only use cookies when a video needs them"
+            />
+            <Typography variant="caption" color="text.secondary" className="block">
+              Downloads run without cookies first. A video that fails because YouTube wants a
+              sign-in (an age check, a bot check, members-only) is tried once more on its own,
+              with cookies. Off sends cookies with every download. Channel lists, searches and
+              thumbnails use cookies either way.
+            </Typography>
+          </div>
+        )}
 
         {showFileCard && cookieStatus && (
           <CookieFileCard

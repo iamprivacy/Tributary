@@ -63,14 +63,14 @@ describe('ChannelDownloadGrouper', () => {
         const filterConfig = new ChannelFilterConfig(300, 3600, 'test.*regex');
         const key = filterConfig.buildFilterKey();
 
-        expect(key).toBe('{"min":300,"max":3600,"regex":"test.*regex","audio":null,"skipVF":false}');
+        expect(key).toBe('{"min":300,"max":3600,"regex":"test.*regex","audio":null,"skipVF":false,"members":false}');
       });
 
       it('should build unique key with null values', () => {
         const filterConfig = new ChannelFilterConfig(null, null, null);
         const key = filterConfig.buildFilterKey();
 
-        expect(key).toBe('{"min":null,"max":null,"regex":null,"audio":null,"skipVF":false}');
+        expect(key).toBe('{"min":null,"max":null,"regex":null,"audio":null,"skipVF":false,"members":false}');
       });
 
       it('should build different keys for different filters', () => {
@@ -92,6 +92,12 @@ describe('ChannelDownloadGrouper', () => {
       it('should return true when minDuration is set', () => {
         const filterConfig = new ChannelFilterConfig(300, null, null);
         expect(filterConfig.hasGroupingCriteria()).toBe(true);
+      });
+
+      it('should return true when the channel wants members-only videos (Tributary)', () => {
+        const filterConfig = new ChannelFilterConfig(null, null, null, null, false, true);
+        expect(filterConfig.hasGroupingCriteria()).toBe(true);
+        expect(filterConfig.buildFilterKey()).not.toBe(new ChannelFilterConfig().buildFilterKey());
       });
 
       it('should return true when maxDuration is set', () => {
@@ -239,6 +245,7 @@ describe('ChannelDownloadGrouper', () => {
           'title_filter_regex',
           'audio_format',
           'skip_video_folder',
+          'download_members_only',
           'platform'
         ]
       });

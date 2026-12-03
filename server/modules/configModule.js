@@ -585,6 +585,18 @@ class ConfigModule extends EventEmitter {
     return null;
   }
 
+  // Tributary: whether a download run sends cookies. Unless the owner turned
+  // cookiesOnlyWhenNeeded off, only a retry of videos that need sign-in does.
+  downloadUsesCookies({ cookieRetry = false, anonymousRetry = false } = {}) {
+    if (anonymousRetry) return false;
+    if (this.cookiesOnlyWhenNeeded() && !cookieRetry) return false;
+    return Boolean(this.getCookiesPath());
+  }
+
+  cookiesOnlyWhenNeeded() {
+    return this.config.cookiesOnlyWhenNeeded !== false;
+  }
+
   getCookiesStatus() {
     const configDir = path.dirname(this.configPath);
     const customPath = path.join(configDir, 'cookies.user.txt');

@@ -14,10 +14,15 @@ jest.mock('../../jobModule', () => ({
   saveJobOnly: jest.fn().mockResolvedValue()
 }));
 
-jest.mock('../../configModule', () => ({
-  getConfig: jest.fn().mockReturnValue({}),
-  getCookiesPath: jest.fn().mockReturnValue(null)
-}));
+jest.mock('../../configModule', () => {
+  const mockConfig = {
+    getConfig: jest.fn().mockReturnValue({}),
+    getCookiesPath: jest.fn().mockReturnValue(null),
+    cookiesOnlyWhenNeeded: jest.fn().mockReturnValue(false),
+  };
+  mockConfig.downloadUsesCookies = jest.fn(({ cookieRetry = false, anonymousRetry = false } = {}) => !anonymousRetry && (!mockConfig.cookiesOnlyWhenNeeded() || cookieRetry) && Boolean(mockConfig.getCookiesPath()));
+  return mockConfig;
+});
 
 jest.mock('../failureAdvisor', () => {
   const actual = jest.requireActual('../failureAdvisor');
@@ -155,6 +160,7 @@ describe('downloadJobFinalizer', () => {
     jobModule.getJob.mockReturnValue(undefined);
     configModule.getConfig.mockReturnValue({});
     configModule.getCookiesPath.mockReturnValue(null);
+    configModule.cookiesOnlyWhenNeeded.mockReturnValue(false);
     failureAdvisor.adviseFailures.mockImplementation(jest.requireActual('../failureAdvisor').adviseFailures);
     downloadRunTracker.isActive.mockReturnValue(false);
     downloadResultProcessor.resolveUrlsToProcess.mockReturnValue([]);
@@ -797,6 +803,79 @@ describe('downloadJobFinalizer', () => {
       expect(jobModule.updateJob).toHaveBeenCalledTimes(1);
       expect(jobModule.updateJob.mock.calls[0][1].status).toBe('Complete');
       expect(jobModule.startNextJob).toHaveBeenCalled();
+    });
+
+    // Tributary: cookies only when a video needs them
+    describe('retry with cookies', () => {
+      const botFailure = {
+        youtubeId: 'botvideoaa1', title: 'Bot', channel: 'C', url: null,
+        error: '[youtube] botvideoaa1: Sign in to confirm you’re not a bot',
+      };
+      beforeEach(() => {
+        configModule.getCookiesPath.mockReturnValue('/app/config/cookies.user.txt');
+        configModule.cookiesOnlyWhenNeeded.mockReturnValue(true);
+        jobModule.getJob.mockReturnValue({ data: {} });
+      });
+
+      it('hands bot-checked videos of a run without cookies to a retry with cookies instead of failing the job', async () => {
+        downloadResultProcessor.partitionDownloadResults.mockReturnValue({ successfulVideos: [], failedVideosList: [botFailure] });
+        const enqueueAutoRetry = jest.fn().mockResolvedValue({ botvideoaa1: 'retry-job-1' });
+
+        await finalizeDownloadJob(makeContext({
+          code: 1, cookiesEnabled: false, enqueueAutoRetry, router: makeRouter({ botDetected: true }),
+        }));
+
+        expect(enqueueAutoRetry).toHaveBeenCalledWith(expect.objectContaining({
+          retryVideos: [{ youtubeId: 'botvideoaa1', url: 'https://www.youtube.com/watch?v=botvideoaa1', cookieRetry: true }],
+          autoRetryAttempt: 0,
+        }));
+        const errors = jobModule.updateJob.mock.calls.map(([, update]) => update.error);
+        expect(errors).not.toContain('COOKIES_REQUIRED');
+      });
+
+      it('checks a channel sweep again with cookies when YouTube asked before naming a video', async () => {
+        const enqueueCookieRerun = jest.fn().mockResolvedValue(true);
+
+        await finalizeDownloadJob(makeContext({
+          code: 1, jobType: 'Channel Downloads', cookiesEnabled: false, tempChannelsFile: '/tmp/channels.txt',
+          enqueueAutoRetry: jest.fn(), enqueueCookieRerun, router: makeRouter({ botDetected: true }),
+        }));
+
+        expect(enqueueCookieRerun).toHaveBeenCalledWith({ jobId: mockJobId, sourceJobData: {} });
+        const errors = jobModule.updateJob.mock.calls.map(([, update]) => update.error);
+        expect(errors).not.toContain('COOKIES_REQUIRED');
+      });
+
+      it('hands members-only videos to the retry with cookies only when the run wanted them', async () => {
+        const errorTracker = () => makeErrorTracker({ membersOnlyVideoIds: new Set(['membersvid1']) });
+        const unwanted = jest.fn().mockResolvedValue({});
+        await finalizeDownloadJob(makeContext({ code: 1, cookiesEnabled: false, errorTracker: errorTracker(), enqueueAutoRetry: unwanted }));
+        expect(unwanted).not.toHaveBeenCalled();
+
+        const wanted = jest.fn().mockResolvedValue({});
+        await finalizeDownloadJob(makeContext({
+          code: 1, cookiesEnabled: false, membersWanted: true, errorTracker: errorTracker(), enqueueAutoRetry: wanted,
+        }));
+        expect(wanted).toHaveBeenCalledWith(expect.objectContaining({
+          retryVideos: [{ youtubeId: 'membersvid1', url: 'https://www.youtube.com/watch?v=membersvid1', cookieRetry: true }],
+        }));
+      });
+
+      it('still fails with COOKIES_REQUIRED when the retry with cookies is bot-checked too', async () => {
+        jobModule.getJob.mockReturnValue({ data: { cookieRetry: true } });
+        downloadResultProcessor.partitionDownloadResults.mockReturnValue({ successfulVideos: [], failedVideosList: [{ ...botFailure }] });
+        const enqueueAutoRetry = jest.fn();
+        const enqueueCookieRerun = jest.fn();
+
+        await finalizeDownloadJob(makeContext({
+          code: 1, cookiesEnabled: true, cookiesPassed: true, tempChannelsFile: '/tmp/channels.txt',
+          enqueueAutoRetry, enqueueCookieRerun, router: makeRouter({ botDetected: true }),
+        }));
+
+        expect(enqueueAutoRetry).not.toHaveBeenCalled();
+        expect(enqueueCookieRerun).not.toHaveBeenCalled();
+        expect(jobModule.updateJob).toHaveBeenCalledWith(mockJobId, expect.objectContaining({ error: 'COOKIES_REQUIRED' }));
+      });
     });
 
     describe('auto-retry of retryable download failures', () => {

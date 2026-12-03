@@ -9,6 +9,7 @@ describe('newChannelSettings', () => {
     video_quality: '720',
     audio_format: 'mp3_only',
     sub_folder: 'Kids',
+    download_members_only: true,
   };
 
   test('getNewChannelSettings reads the dialog settings from a channel', () => {
@@ -17,6 +18,7 @@ describe('newChannelSettings', () => {
       video_quality: '720',
       audio_format: 'mp3_only',
       sub_folder: 'Kids',
+      download_members_only: true,
     });
   });
 
@@ -26,6 +28,7 @@ describe('newChannelSettings', () => {
       video_quality: null,
       audio_format: null,
       sub_folder: null,
+      download_members_only: false,
     });
   });
 

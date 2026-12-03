@@ -79,8 +79,9 @@ function channelDownloadAllJobLabel(channel) {
 // Build the activity-view job label for an auto-retry job. The retry of a
 // Sonarr/Radarr grab keeps the grab's suffix: the job type is all Download
 // History has to tell such a job from any other retry.
-function autoRetryJobLabel(videoCount, { anonymous = false, arrBridge = false } = {}) {
-  const suffix = `${anonymous ? ' (no cookies)' : ''}${arrBridge ? ` ${ARR_BRIDGE_LABEL_SUFFIX}` : ''}`;
+function autoRetryJobLabel(videoCount, { anonymous = false, withCookies = false, arrBridge = false } = {}) {
+  const mode = anonymous ? ' (no cookies)' : (withCookies ? ' (with cookies)' : '');
+  const suffix = `${mode}${arrBridge ? ` ${ARR_BRIDGE_LABEL_SUFFIX}` : ''}`;
   return `${AUTO_RETRY_LABEL_PREFIX}${videoCount} video${videoCount !== 1 ? 's' : ''}${suffix}`;
 }
 

@@ -71,6 +71,8 @@ interface ChannelSettings {
   plex_seasons: 'show' | 'hide';
   // Tributary: a Clips tab on Twitch and Kick channels
   include_clips: boolean;
+  // Tributary: channel downloads fetch members-only videos (with cookies)
+  download_members_only: boolean;
   // Tributary: creators (the name, empty for none)
   creator: string;
 }
@@ -95,6 +97,7 @@ const EMPTY_SETTINGS: ChannelSettings = {
   live_vod: 'skip',
   plex_seasons: 'show',
   include_clips: false,
+  download_members_only: false,
   creator: '',
 };
 const SETTING_KEYS = Object.keys(EMPTY_SETTINGS) as Array<keyof ChannelSettings>;
@@ -278,6 +281,7 @@ function ChannelSettingsDialog({
           live_vod: settingsData.live_vod === 'keep' ? 'keep' : 'skip',
           plex_seasons: settingsData.plex_seasons === 'hide' ? 'hide' : 'show',
           include_clips: settingsData.include_clips === true,
+          download_members_only: settingsData.download_members_only === true,
           creator: typeof settingsData.creator === 'string' ? settingsData.creator : '',
         };
         setSettings(loadedSettings);
@@ -334,6 +338,7 @@ function ChannelSettingsDialog({
       live_vod: settings.live_vod,
       plex_seasons: settings.plex_seasons,
       include_clips: settings.include_clips,
+      download_members_only: settings.download_members_only,
       creator: settings.creator.trim() || null,
     };
 
@@ -400,6 +405,7 @@ function ChannelSettingsDialog({
         record_live: result?.settings?.record_live ?? settings.record_live,
         live_vod: result?.settings?.live_vod === 'keep' ? 'keep' : result?.settings?.live_vod === 'skip' ? 'skip' : settings.live_vod,
         include_clips: result?.settings?.include_clips ?? settings.include_clips,
+        download_members_only: result?.settings?.download_members_only ?? settings.download_members_only,
         plex_seasons: result?.settings?.plex_seasons === 'hide' ? 'hide' : result?.settings?.plex_seasons === 'show' ? 'show' : settings.plex_seasons,
         creator: result?.settings?.creator ?? settings.creator.trim(),
       };
@@ -813,6 +819,24 @@ function ChannelSettingsDialog({
                     </Select>
                   </FormControl>
                 )}
+              </div>
+            )}
+
+            {/* Tributary: members-only videos are YouTube's */}
+            {showTabsEditor && (
+              <div className="mt-2">
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={settings.download_members_only}
+                      onChange={(e) => setSettings({ ...settings, download_members_only: e.target.checked })}
+                    />
+                  }
+                  label="Download members-only videos"
+                />
+                <Typography variant="caption" color="text.secondary" className="mt-1 block">
+                  Only if you are a member of this channel. These videos need your cookies, so they are fetched with them; off skips them
+                </Typography>
               </div>
             )}
 

@@ -150,6 +150,9 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
    *                                 sub_folder:
    *                                   type: string
    *                                   nullable: true
+   *                                 download_members_only:
+   *                                   type: boolean
+   *                                   description: Download the channel's members-only videos (with cookies); off skips them
    *                     description: Channel URLs (or objects with url, channel_id, and settings) to enable
    *                   remove:
    *                     type: array

@@ -611,6 +611,7 @@ class YtdlpCommandBuilder {
    * @param {string|null} audioFormat - Audio format ('video_mp3', 'mp3_only', or null for video only)
    * @param {boolean} skipVideoFolder - If true, skip the video subfolder level (flat structure)
    * @param {Object} [options]
+   * @param {boolean} [options.cookiesEnabled] - pass the configured cookies to yt-dlp
    * @param {string|null} [options.membersFilter] - members-only match filter clause (membersAccess.buildDownloadFilter)
    * @returns {string[]} - Array of yt-dlp command arguments
    */
@@ -621,11 +622,11 @@ class YtdlpCommandBuilder {
     filterConfig = null,
     audioFormat = null,
     skipVideoFolder = false,
-    { membersFilter = MEMBERS_ONLY_EXCLUDED_FILTER } = {}
+    { cookiesEnabled = true, membersFilter = MEMBERS_ONLY_EXCLUDED_FILTER } = {}
   ) {
     return this._buildDownloadArgs({
       resolution, allowRedownload, subFolder, filterConfig, audioFormat, skipVideoFolder,
-      cookiesEnabled: true, membersFilter,
+      cookiesEnabled, membersFilter,
     });
   }
 

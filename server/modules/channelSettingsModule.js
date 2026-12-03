@@ -34,7 +34,8 @@ function detectedTabsCsv(channel) {
 }
 
 // Settings the Add Channel dialog can set before a channel is subscribed.
-const NEW_CHANNEL_SETTING_KEYS = ['auto_download_enabled_tabs', 'video_quality', 'audio_format', 'sub_folder'];
+const NEW_CHANNEL_SETTING_KEYS = ['auto_download_enabled_tabs', 'video_quality', 'audio_format', 'sub_folder', 'download_members_only'];
+const NEW_CHANNEL_BOOLEAN_KEYS = ['download_members_only']; // Tributary
 
 /**
  * Module for managing channel-level configuration settings
@@ -388,10 +389,16 @@ class ChannelSettingsModule {
     }
 
     const nonString = NEW_CHANNEL_SETTING_KEYS.find(
-      (key) => settings[key] != null && typeof settings[key] !== 'string'
+      (key) => !NEW_CHANNEL_BOOLEAN_KEYS.includes(key) && settings[key] != null && typeof settings[key] !== 'string'
     );
     if (nonString) {
       return { valid: false, error: `${nonString} must be a string or null` };
+    }
+    const nonBoolean = NEW_CHANNEL_BOOLEAN_KEYS.find(
+      (key) => settings[key] !== undefined && typeof settings[key] !== 'boolean'
+    );
+    if (nonBoolean) {
+      return { valid: false, error: `${nonBoolean} must be a boolean` };
     }
 
     const allTabsCsv = Object.keys(MEDIA_TAB_TYPE_MAP).join(',');
@@ -611,6 +618,7 @@ class ChannelSettingsModule {
       live_vod: channel.live_vod === 'keep' ? 'keep' : 'skip',
       plex_seasons: channel.plex_seasons === 'hide' ? 'hide' : 'show',
       include_clips: Boolean(channel.include_clips), // Tributary: Twitch and Kick
+      download_members_only: Boolean(channel.download_members_only), // Tributary
       creator: await creatorsModule.nameOf(channel.creator_id), // Tributary: creators
       detected_tabs: detectedTabs,
       hidden_tabs: Array.from(hiddenTabsSet),
@@ -800,6 +808,9 @@ class ChannelSettingsModule {
       throw new Error('Invalid plex_seasons: must be \'show\' or \'hide\'');
     }
     // Tributary: stored on any platform; platformTabs ignores it outside Twitch and Kick
+    if (settings.download_members_only !== undefined && typeof settings.download_members_only !== 'boolean') {
+      throw new Error('Invalid download_members_only: must be a boolean');
+    }
     if (settings.include_clips !== undefined && typeof settings.include_clips !== 'boolean') {
       throw new Error('Invalid include_clips: must be a boolean');
     }
@@ -932,6 +943,9 @@ class ChannelSettingsModule {
     if (settings.include_clips !== undefined) {
       updateData.include_clips = settings.include_clips;
     }
+    if (settings.download_members_only !== undefined) {
+      updateData.download_members_only = settings.download_members_only;
+    }
     if (settings.creator !== undefined) {
       updateData.creator_id = await creatorsModule.creatorIdFor(settings.creator);
     }
@@ -1048,6 +1062,7 @@ class ChannelSettingsModule {
         live_vod: updatedChannel.live_vod === 'keep' ? 'keep' : 'skip',
         plex_seasons: updatedChannel.plex_seasons === 'hide' ? 'hide' : 'show',
         include_clips: Boolean(updatedChannel.include_clips),
+        download_members_only: Boolean(updatedChannel.download_members_only),
         creator_id: updatedChannel.creator_id ?? null, // Tributary: creators
         creator: await creatorsModule.nameOf(updatedChannel.creator_id),
         detected_tabs: detectedTabsAfter,

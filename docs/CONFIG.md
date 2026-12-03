@@ -471,10 +471,24 @@ Sync is one-way (server -> Tributary). Non-owner Plex users come from the server
 - **Description**: Use cookies for YouTube authentication
 - **Note**: May be required in some cases to get around YouTube bot detection. Enable only when needed: logged-in sessions use different YouTube player clients, and YouTube has been restricting stream formats on those for some accounts. When cookies are enabled Tributary adds the `mweb` and `web_safari` player clients to every video download and metadata fetch; free (non-Premium) accounts affected by the restriction top out at 1080p. See "Downloads Are Only 360p With Cookies Enabled" in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
+### Only Use Cookies When a Video Needs Them
+- **Config Key**: `cookiesOnlyWhenNeeded`
+- **Type**: `boolean`
+- **Default**: `true`
+- **Description**: Downloads run without cookies first. A video that fails because YouTube wants a sign-in (an age check, "Sign in to confirm you're not a bot", or any error where yt-dlp suggests cookies) is downloaded once more, in its own job labelled "(with cookies)". When YouTube asks a channel check to sign in before it names any video, the channel check runs once more with cookies. This retry does not count against `downloadAutoRetryCount`.
+- **Note**: Turn it off to send cookies with every download, as before. Channel lists, searches, thumbnails and metadata lookups use cookies either way. Without cookies yt-dlp already tries YouTube's embedded player for age-restricted videos, which gets some of them; there is no other way around the age check, and in some countries the account in the cookies must itself be age-verified.
+
 ### Members-Only Videos
-With cookies enabled, members-only videos are downloaded like any other video
-when the account in the cookies is a member of the channel. Without cookies they
-are skipped, as before.
+Each channel has a **Download members-only videos** switch (in the Add Channel
+dialog and the channel's settings), off by default: channel downloads skip
+members-only videos unless it is on. With it on and cookies enabled,
+members-only videos are downloaded like any other video when the account in the
+cookies is a member of the channel. With **Only use cookies when a video needs
+them**, they are tried without cookies first and then retried with cookies.
+Without cookies they are skipped, as before. Videos you pick yourself are tried
+whatever the channel's switch says. Playlists and Download All follow the
+cookies: with **Only use cookies when a video needs them** on they skip
+members-only videos; with it off they try them as before.
 
 Using cookies from your main YouTube account, usually the one with the
 membership, is at your own risk: YouTube can restrict or ban accounts used for

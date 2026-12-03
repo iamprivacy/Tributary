@@ -74,7 +74,18 @@ describe('AddChannelSettingsDialog', () => {
       video_quality: null,
       audio_format: null,
       sub_folder: '##USE_GLOBAL_DEFAULT##',
+      download_members_only: false,
     });
+  });
+
+  test('skips members-only videos unless the switch is turned on', async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog();
+
+    await user.click(screen.getByLabelText('Download members-only videos'));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ download_members_only: true }));
   });
 
   test('shows an auto-download switch for each detected tab', () => {

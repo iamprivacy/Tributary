@@ -1262,6 +1262,20 @@ describe('ConfigModule', () => {
       expect(ConfigModule.getCookiesPath()).toBeNull();
     });
 
+    test('downloads use cookies only on a retry with cookies unless cookiesOnlyWhenNeeded is off (Tributary)', () => {
+      process.env.YOUTARR_COOKIES_FILE = '/external/cookies.txt';
+      ConfigModule.config.cookiesEnabled = true;
+      delete ConfigModule.config.cookiesOnlyWhenNeeded;
+      expect(ConfigModule.downloadUsesCookies()).toBe(false);
+      expect(ConfigModule.downloadUsesCookies({ cookieRetry: true })).toBe(true);
+      expect(ConfigModule.downloadUsesCookies({ cookieRetry: true, anonymousRetry: true })).toBe(false);
+      ConfigModule.config.cookiesOnlyWhenNeeded = false;
+      expect(ConfigModule.downloadUsesCookies()).toBe(true);
+      ConfigModule.config.cookiesEnabled = false;
+      expect(ConfigModule.downloadUsesCookies({ cookieRetry: true })).toBe(false);
+      delete process.env.YOUTARR_COOKIES_FILE;
+    });
+
     test('restores uploaded cookies when the external source is unset', () => {
       ConfigModule.config.cookiesEnabled = true;
       ConfigModule.config.customCookiesUploaded = true;

@@ -44,8 +44,9 @@ const OUTPUT_DIR_UNAVAILABLE_NOTES = 'The output directory could not be written 
 class DownloadExecutor {
   // enqueueAutoRetry is injected by downloadModule so the finalizer can queue
   // auto-retry jobs without a require cycle back into downloadModule.
-  constructor({ enqueueAutoRetry = null } = {}) {
+  constructor({ enqueueAutoRetry = null, enqueueCookieRerun = null } = {}) {
     this.enqueueAutoRetry = enqueueAutoRetry;
+    this.enqueueCookieRerun = enqueueCookieRerun;
     this.tempChannelsFile = null;
     // Timeout configuration
     this.activityTimeoutMs = 30 * 60 * 1000; // 30 minutes of no activity (default)
@@ -301,8 +302,10 @@ class DownloadExecutor {
 
       const cookiesEnabled =
         postProcessDirectives.cookiesEnabled ??
-        Boolean(configModule.getCookiesPath());
+        configModule.downloadUsesCookies();
       const anonymousRetry = postProcessDirectives.anonymousRetry === true;
+      // Tributary: members-only videos this run may hand to a retry with cookies
+      const membersWanted = postProcessDirectives.membersWanted === true;
 
       const router = new YtdlpOutputRouter({
         jobId,
@@ -392,10 +395,12 @@ class DownloadExecutor {
             tempChannelsFile: this.tempChannelsFile,
             onTempChannelsFileCleaned: () => { this.tempChannelsFile = null; },
             enqueueAutoRetry: this.enqueueAutoRetry,
+            enqueueCookieRerun: this.enqueueCookieRerun,
             cookiesEnabled,
             cookiesPassed: proc.cookiesPassed === true,
             cookieKey: proc.cookieKey,
             anonymousRetry,
+            membersWanted,
             stdioClosed,
             protectVideos: postProcessDirectives.protectVideos === true,
           });

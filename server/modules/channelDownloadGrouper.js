@@ -8,12 +8,14 @@ const downloadSettingsResolver = require('./download/downloadSettingsResolver');
  * Encapsulates channel filter settings for download filtering
  */
 class ChannelFilterConfig {
-  constructor(minDuration = null, maxDuration = null, titleFilterRegex = null, audioFormat = null, skipVideoFolder = false) {
+  constructor(minDuration = null, maxDuration = null, titleFilterRegex = null, audioFormat = null, skipVideoFolder = false, downloadMembersOnly = false) {
     this.minDuration = minDuration;
     this.maxDuration = maxDuration;
     this.titleFilterRegex = titleFilterRegex;
     this.audioFormat = audioFormat;
     this.skipVideoFolder = !!skipVideoFolder;
+    // Tributary: the channel wants its members-only videos (off: skip them)
+    this.downloadMembersOnly = !!downloadMembersOnly;
   }
 
   /**
@@ -28,7 +30,8 @@ class ChannelFilterConfig {
       max: this.maxDuration,
       regex: this.titleFilterRegex,
       audio: this.audioFormat,
-      skipVF: this.skipVideoFolder
+      skipVF: this.skipVideoFolder,
+      members: this.downloadMembersOnly
     });
   }
 
@@ -45,7 +48,9 @@ class ChannelFilterConfig {
            this.audioFormat !== null ||
            // skipVideoFolder affects download path structure, so channels with
            // different settings must be in separate download groups
-           this.skipVideoFolder;
+           this.skipVideoFolder ||
+           // one members-only filter serves a whole yt-dlp run
+           this.downloadMembersOnly;
   }
 
   /**
@@ -60,7 +65,8 @@ class ChannelFilterConfig {
       channel.max_duration,
       channel.title_filter_regex,
       channel.audio_format,
-      downloadSettingsResolver.resolveSkipVideoFolder({ channel, config })
+      downloadSettingsResolver.resolveSkipVideoFolder({ channel, config }),
+      channel.download_members_only === true
     );
   }
 }
@@ -88,6 +94,7 @@ class ChannelDownloadGrouper {
         'title_filter_regex',
         'audio_format',
         'skip_video_folder',
+        'download_members_only', // Tributary
         'platform' // Tributary: other platforms run in groups of their own
       ]
     });

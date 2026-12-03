@@ -62,6 +62,7 @@
   "tmpFilePath": "/tmp/youtarr-downloads",
   "cookiesEnabled": false,
   "customCookiesUploaded": false,
+  "cookiesOnlyWhenNeeded": true,
   "writeChannelPosters": true,
   "writeVideoNfoFiles": true,
   "writeVideoFanart": false,

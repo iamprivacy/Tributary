@@ -133,6 +133,24 @@ const AddChannelSettingsDialog: React.FC<AddChannelSettingsDialogProps> = ({
             subfolderHelperText="Choose where this channel's videos are saved"
           />
 
+          {/* Tributary: members-only videos are YouTube's */}
+          {(!channel.platform || channel.platform === 'youtube') && (
+            <div>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={settings.download_members_only}
+                    onChange={(e) => setSettings({ ...settings, download_members_only: e.target.checked })}
+                  />
+                }
+                label="Download members-only videos"
+              />
+              <Typography variant="caption" color="text.secondary" className="block">
+                Only if you are a member of this channel. These videos need your cookies; off skips them.
+              </Typography>
+            </div>
+          )}
+
           <Typography variant="caption" color="text.secondary">
             Filters, ratings, and auto-removal are available on the channel page after you save.
           </Typography>

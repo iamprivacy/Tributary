@@ -46,6 +46,8 @@ export interface Channel {
   plex_seasons?: 'show' | 'hide';
   // Tributary: Twitch and Kick channels list their clips on a Clips tab
   include_clips?: boolean;
+  // Tributary: channel downloads fetch members-only videos (with cookies)
+  download_members_only?: boolean;
   creator_id?: number | null; // Tributary: creators
   // Only on /getchannels entries.
   tab_download_stats?: TabDownloadStatsByTab;

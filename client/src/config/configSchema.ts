@@ -133,6 +133,7 @@ export const CONFIG_FIELDS = {
   // Cookies
   cookiesEnabled: { default: false, trackChanges: true },
   customCookiesUploaded: { default: false, trackChanges: true },
+  cookiesOnlyWhenNeeded: { default: true, trackChanges: true }, // Tributary
 
   // Kodi compatibility
   writeChannelPosters: { default: true, trackChanges: true },
@@ -330,6 +331,7 @@ export const DEFAULT_CONFIG: ConfigState = {
   proxy: CONFIG_FIELDS.proxy.default,
   cookiesEnabled: CONFIG_FIELDS.cookiesEnabled.default,
   customCookiesUploaded: CONFIG_FIELDS.customCookiesUploaded.default,
+  cookiesOnlyWhenNeeded: CONFIG_FIELDS.cookiesOnlyWhenNeeded.default, // Tributary
   writeChannelPosters: CONFIG_FIELDS.writeChannelPosters.default,
   writeVideoNfoFiles: CONFIG_FIELDS.writeVideoNfoFiles.default,
   writeVideoFanart: CONFIG_FIELDS.writeVideoFanart.default,

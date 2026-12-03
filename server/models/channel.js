@@ -179,6 +179,12 @@ Channel.init(
       allowNull: false,
       defaultValue: 'show',
     },
+    // Tributary: channel downloads fetch members-only videos too (off: skip them)
+    download_members_only: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
     // Tributary: list the channel's clips on a Clips tab (Twitch, Kick)
     include_clips: {
       type: DataTypes.BOOLEAN,

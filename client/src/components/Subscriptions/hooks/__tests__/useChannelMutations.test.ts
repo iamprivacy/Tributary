@@ -264,6 +264,7 @@ describe('useChannelMutations', () => {
         video_quality: '720',
         audio_format: 'video_mp3',
         sub_folder: 'Kids',
+        download_members_only: true,
       });
     });
 
@@ -272,6 +273,7 @@ describe('useChannelMutations', () => {
       video_quality: '720',
       audio_format: 'video_mp3',
       sub_folder: 'Kids',
+      download_members_only: true,
     });
   });
 
@@ -379,6 +381,7 @@ describe('useChannelMutations', () => {
           video_quality: '1080',
           audio_format: null,
           sub_folder: 'folder',
+          download_members_only: false,
         },
       }],
       remove: [],

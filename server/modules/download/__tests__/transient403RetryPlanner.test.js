@@ -2,6 +2,8 @@
 
 const {
   planAutoRetry,
+  planCookieRetry,
+  isCookieNeededFailure,
   isTransient403Failure,
   isCookieVideoUnavailableFailure,
   resolveRetryCount,
@@ -273,6 +275,70 @@ describe('transient403RetryPlanner', () => {
       });
 
       expect(plan).not.toBeNull();
+    });
+  });
+
+  // Tributary: cookies only when a video needs them
+  describe('isCookieNeededFailure', () => {
+    it.each([
+      'Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies for the authentication.',
+      '[youtube] abc123def45: This video is age-restricted and YouTube is requiring account age-verification',
+      '[youtube] abc123def45: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication.',
+      'Private video. Sign in if you\'ve been granted access to this video. Use --cookies-from-browser or --cookies for the authentication.',
+    ])('matches %s', (error) => {
+      expect(isCookieNeededFailure(failedVideo({ error }))).toBe(true);
+    });
+
+    it.each([
+      'unable to download video data: HTTP Error 403: Forbidden',
+      '[youtube] abc123def45: Video unavailable',
+      'Video unavailable. This video has been removed by the uploader',
+    ])('does not match %s', (error) => {
+      expect(isCookieNeededFailure(failedVideo({ error }))).toBe(false);
+    });
+  });
+
+  describe('planCookieRetry', () => {
+    const ageGated = failedVideo({ error: 'Sign in to confirm your age' });
+    const state = { cookiesPassed: false, cookiesAvailable: true };
+
+    it('retries videos that need sign-in, and wanted members-only ones, with cookies', () => {
+      const plan = planCookieRetry({
+        ...state,
+        failedVideosList: [ageGated, failedVideo({ youtubeId: 'other403vid' })],
+        membersOnlyIds: ['membersvid1'],
+      });
+      expect(plan.retryVideos).toEqual([
+        { youtubeId: 'abc123def45', url: 'https://www.youtube.com/watch?v=abc123def45', cookieRetry: true },
+        { youtubeId: 'membersvid1', url: 'https://www.youtube.com/watch?v=membersvid1', cookieRetry: true },
+      ]);
+    });
+
+    it('ignores the auto-retry budget', () => {
+      expect(planCookieRetry({ ...state, failedVideosList: [ageGated], sourceJobData: { autoRetryAttempt: 3 } }))
+        .not.toBeNull();
+    });
+
+    it.each([
+      ['the run sent cookies', { cookiesPassed: true }],
+      ['no cookies are configured', { cookiesAvailable: false }],
+      ['the job was stopped', { wasTerminated: true }],
+      ['the job is already the retry with cookies', { sourceJobData: { cookieRetry: true } }],
+      ['the job is the anonymous retry', { sourceJobData: { data: { anonymousRetry: true } } }],
+    ])('plans nothing when %s', (_name, overrides) => {
+      expect(planCookieRetry({ ...state, failedVideosList: [ageGated], ...overrides })).toBeNull();
+    });
+
+    it('keeps a 403 retry of the retry with cookies on cookies, and never sends it back anonymous', () => {
+      const plan = planAutoRetry({
+        failedVideosList: [failedVideo(), failedVideo({ youtubeId: 'unavailabl1', error: 'Video unavailable' })],
+        sourceJobData: { cookieRetry: true },
+        cookiesEnabled: true,
+        maxAttempts: 1,
+      });
+      expect(plan.retryVideos).toEqual([
+        { youtubeId: 'abc123def45', url: 'https://www.youtube.com/watch?v=abc123def45', anonymousRetry: false, cookieRetry: true },
+      ]);
     });
   });
 });

@@ -7,6 +7,8 @@ export interface NewChannelSettings {
   video_quality: string | null;
   audio_format: string | null;
   sub_folder: string | null;
+  /** Tributary: fetch the channel's members-only videos (with cookies). */
+  download_members_only: boolean;
 }
 
 /** A channel waiting in the pending list until the user saves. */
@@ -20,6 +22,7 @@ export const getNewChannelSettings = (channel: Channel): NewChannelSettings => (
   video_quality: channel.video_quality ?? null,
   audio_format: channel.audio_format ?? null,
   sub_folder: channel.sub_folder ?? null,
+  download_members_only: channel.download_members_only === true,
 });
 
 export const hasDetectedTabs = (channel: Channel): boolean => Boolean(channel.available_tabs?.trim());

@@ -57,7 +57,10 @@ class DownloadModule {
     this.config = configModule.getConfig(); // Get the initial configuration
     this.downloadExecutor = new DownloadExecutor({
       enqueueAutoRetry: (payload) => this.enqueueAutoRetryJob(payload),
+      enqueueCookieRerun: (payload) => this.enqueueCookieRerunJob(payload),
     });
+    // Tributary: jobs whose channel sweep was already handed to a check with cookies
+    this.cookieRerunJobIds = new Set();
     configModule.on('change', this.handleConfigChange.bind(this)); // Listen for configuration changes
 
     // Clean temp directory on startup if temp downloads are enabled
@@ -163,18 +166,21 @@ class DownloadModule {
 
     // Keep normal transient-403 retries authenticated, while videos that
     // specifically failed with cookie-induced "Video unavailable" are retried
-    // anonymously. Never mix the two modes in one yt-dlp invocation.
-    const anonymousVideos = retryVideos.filter(
-      (video) => video && video.anonymousRetry === true
-    );
-    const authenticatedVideos = retryVideos.filter(
-      (video) => !video || video.anonymousRetry !== true
-    );
+    // anonymously, and videos that need sign-in are retried with cookies
+    // (Tributary). Never mix the modes in one yt-dlp invocation.
+    const retryMode = (video) => {
+      if (video && video.anonymousRetry === true) return 'anonymous';
+      if (video && video.cookieRetry === true) return 'cookies';
+      return 'default';
+    };
+    const modeGroups = ['default', 'anonymous', 'cookies']
+      .map((mode) => retryVideos.filter((video) => retryMode(video) === mode))
+      .filter((videos) => videos.length > 0);
 
-    if (anonymousVideos.length > 0 && authenticatedVideos.length > 0) {
+    if (modeGroups.length > 1) {
       const links = {};
       let lastError;
-      for (const videos of [authenticatedVideos, anonymousVideos]) {
+      for (const videos of modeGroups) {
         try {
           Object.assign(links, await this.enqueueAutoRetryJob({
             retryVideos: videos, autoRetryAttempt, runId, sourceJobData,
@@ -221,17 +227,19 @@ class DownloadModule {
     const anonymousRetry = retryVideos.every(
       (video) => video && video.anonymousRetry === true
     );
+    const cookieRetry = retryVideos.every((video) => video && video.cookieRetry === true);
 
     const sourceLabel = this.getJobDataValue(sourceJobData, 'jobLabel');
     const body = {
       urls: retryVideos.map((video) => video.url),
       overrideSettings: { ...this.getOverrideSettings(sourceJobData) },
       jobLabel: autoRetryJobLabel(retryVideos.length, {
-        anonymous: anonymousRetry, arrBridge: isArrBridgeJob(sourceLabel),
+        anonymous: anonymousRetry, withCookies: cookieRetry, arrBridge: isArrBridgeJob(sourceLabel),
       }),
       autoRetryAttempt,
       anonymousRetry,
     };
+    if (cookieRetry) body.cookieRetry = true;
     if (Object.keys(ownerChannelMap).length > 0) body.ownerChannelMap = ownerChannelMap;
     if (channelId) body.channelId = channelId;
     if (effectiveQuality) body.effectiveQuality = effectiveQuality;
@@ -249,6 +257,31 @@ class DownloadModule {
     const admission = await this.doSpecificDownloads({ body }, false, { includeJobId: true });
     if (!admission?.jobId) return {};
     return Object.fromEntries(admission.acceptedIds.map((id) => [id, admission.jobId]));
+  }
+
+  /**
+   * Tributary: queue the channel sweep once more with cookies, after YouTube
+   * asked a sweep without them to sign in before it named any video. Once per
+   * job: the later groups of a grouped job hit the same check.
+   * @param {{ jobId: string, sourceJobData: Object }} params
+   * @returns {Promise<boolean>} true when a check with cookies is queued
+   */
+  async enqueueCookieRerunJob({ jobId, sourceJobData = {} }) {
+    if (this.cookieRerunJobIds.has(jobId)) return true;
+    this.cookieRerunJobIds.add(jobId);
+    const jobData = { cookieRetry: true };
+    const overrideSettings = this.getJobDataValue(sourceJobData, 'overrideSettings');
+    if (overrideSettings) jobData.overrideSettings = overrideSettings;
+    const runId = this.getJobDataValue(sourceJobData, 'runId');
+    if (runId) jobData.runId = runId;
+    logger.info({ jobId }, 'Checking the channels again with cookies after a sign-in request');
+    try {
+      await this.doChannelDownloads(jobData);
+      return true;
+    } catch (err) {
+      this.cookieRerunJobIds.delete(jobId);
+      throw err;
+    }
   }
 
   async doChannelDownloads(jobData = {}, isNextJob = false) {
@@ -410,15 +443,17 @@ class DownloadModule {
         const videoCount = overrideSettings.videoCount || configModule.config.channelFilesToDownload;
         const allowRedownload = !!overrideSettings.allowRedownload;
 
-        const membersFilter = await membersAccess.buildDownloadFilter({ cookiesEnabled: Boolean(configModule.getCookiesPath()) });
-        const args = YtdlpCommandBuilder.getBaseCommandArgs(resolution, allowRedownload, null, null, null, false, { membersFilter });
+        const cookiesEnabled = configModule.downloadUsesCookies({ cookieRetry: this.getJobDataValue(jobData, 'cookieRetry') === true });
+        // Tributary: this ungrouped run holds no channel that wants members-only
+        // videos (that setting groups a channel), so the builder's default skips them.
+        const args = YtdlpCommandBuilder.getBaseCommandArgs(resolution, allowRedownload, null, null, null, false, { cookiesEnabled });
         args.push('-a', tempChannelsFile);
         args.push('--playlist-end', String(videoCount));
 
         // Store temp file path for cleanup later
         this.downloadExecutor.tempChannelsFile = tempChannelsFile;
 
-        this.downloadExecutor.doDownload(args, jobId, jobType);
+        this.downloadExecutor.doDownload(args, jobId, jobType, 0, null, false, false, { cookiesEnabled });
       } catch (err) {
         logger.error({ err }, 'Error in channel downloads');
         if (tempChannelsFile) {
@@ -770,9 +805,16 @@ class DownloadModule {
       // Pass audioFormat from filterConfig for MP3 downloads
       const audioFormat = group.filterConfig?.audioFormat || null;
       const skipVideoFolder = group.filterConfig?.skipVideoFolder || false;
-      // Tributary: members-only access is YouTube's; other platforms keep the builder's default filter
-      const membersOptions = group.platform ? {} : { membersFilter: await membersAccess.buildDownloadFilter({ cookiesEnabled: Boolean(configModule.getCookiesPath()) }) };
-      const args = YtdlpCommandBuilder.getBaseCommandArgs(group.quality, allowRedownload, null, group.filterConfig, audioFormat, skipVideoFolder, membersOptions);
+      const cookiesEnabled = configModule.downloadUsesCookies({ cookieRetry: this.getJobDataValue(jobData, 'cookieRetry') === true });
+      // Tributary: members-only videos only for channels that want them, and
+      // only YouTube's; the rest keep the builder's default filter. A run
+      // without cookies attempts them when its retry can bring the cookies.
+      const membersOptions = group.platform || !group.filterConfig?.downloadMembersOnly ? {} : {
+        membersFilter: await membersAccess.buildDownloadFilter({
+          cookiesEnabled: cookiesEnabled || configModule.downloadUsesCookies({ cookieRetry: true }),
+        }),
+      };
+      const args = YtdlpCommandBuilder.getBaseCommandArgs(group.quality, allowRedownload, null, group.filterConfig, audioFormat, skipVideoFolder, { cookiesEnabled, ...membersOptions });
       if (group.platform) platformDownloads.adaptDownloadArgs(args, group.platform);
       args.push('-a', tempChannelsFile);
       args.push('--playlist-end', String(videoCount));
@@ -781,7 +823,9 @@ class DownloadModule {
       this.downloadExecutor.tempChannelsFile = tempChannelsFile;
 
       // Execute download with skipJobTransition flag
-      await this.downloadExecutor.doDownload(args, jobId, jobType, 0, null, allowRedownload, skipJobTransition, { skipVideoFolder });
+      await this.downloadExecutor.doDownload(args, jobId, jobType, 0, null, allowRedownload, skipJobTransition, {
+        skipVideoFolder, cookiesEnabled, membersWanted: Boolean(membersOptions.membersFilter !== undefined),
+      });
     } catch (err) {
       logger.error({ err, jobType }, 'Error executing group download');
       if (tempChannelsFile) {
@@ -918,7 +962,8 @@ class DownloadModule {
         // Subfolder override is passed to post-processor via environment variable
         // Pass audioFormat for MP3 downloads
         const anonymousRetry = Boolean(this.getJobDataValue(jobData, 'anonymousRetry'));
-        const cookiesEnabled = Boolean(configModule.getCookiesPath()) && !anonymousRetry;
+        const cookieRetry = this.getJobDataValue(jobData, 'cookieRetry') === true;
+        const cookiesEnabled = configModule.downloadUsesCookies({ cookieRetry, anonymousRetry });
         // An External API request never uses the owner's membership, so its
         // members-only videos stay filtered out as in a run without cookies.
         const externalRequest = this.isExternalRequestJob(jobData, jobType);
@@ -927,13 +972,17 @@ class DownloadModule {
         // URL only after fetching it, so playlist and Download All jobs leave
         // fresh denials out of their URL lists before queuing instead.
         const userPicked = jobType.includes(MANUAL_DOWNLOAD_LABEL) && !externalRequest;
-        if (userPicked && cookiesEnabled) {
+        // Tributary: videos the user picked are tried even without cookies when
+        // the retry can bring them; playlists and Download All are not.
+        const membersWanted = userPicked && !anonymousRetry;
+        const membersCookies = cookiesEnabled || (membersWanted && configModule.downloadUsesCookies({ cookieRetry: true }));
+        if (userPicked && membersCookies) {
           await membersAccess.clearVerdicts(acceptedIds).catch((err) => {
             logger.warn({ err, jobId }, 'Could not clear members-only verdicts for a manual download');
           });
         }
         const membersFilter = await membersAccess.buildDownloadFilter({
-          cookiesEnabled: cookiesEnabled && !externalRequest,
+          cookiesEnabled: membersCookies && !externalRequest,
           skipDenied: false,
         });
         const args = YtdlpCommandBuilder.getBaseCommandArgsForManualDownload(
@@ -1010,6 +1059,7 @@ class DownloadModule {
             ownerChannelMap: this.getJobDataValue(jobData, 'ownerChannelMap') || null,
             cookiesEnabled,
             anonymousRetry,
+            membersWanted,
             protectVideos: overrideSettings.protect === true,
           }
         )).catch(async err => {

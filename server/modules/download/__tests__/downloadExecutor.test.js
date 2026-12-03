@@ -31,11 +31,16 @@ jest.mock('fs', () => {
 jest.mock('../../../logger');
 
 // Mock dependencies
-jest.mock('../../configModule', () => ({
-  getConfig: jest.fn(),
-  getCookiesPath: jest.fn().mockReturnValue(null),
-  directoryPath: '/mock/output'
-}));
+jest.mock('../../configModule', () => {
+  const mockConfig = {
+    getConfig: jest.fn(),
+    getCookiesPath: jest.fn().mockReturnValue(null),
+    cookiesOnlyWhenNeeded: jest.fn().mockReturnValue(false),
+    directoryPath: '/mock/output'
+  };
+  mockConfig.downloadUsesCookies = jest.fn(({ cookieRetry = false, anonymousRetry = false } = {}) => !anonymousRetry && (!mockConfig.cookiesOnlyWhenNeeded() || cookieRetry) && Boolean(mockConfig.getCookiesPath()));
+  return mockConfig;
+});
 
 jest.mock('../../plexModule', () => ({
   refreshLibrary: jest.fn().mockResolvedValue(),

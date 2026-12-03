@@ -19,6 +19,8 @@ jest.mock('../configModule', () => {
   mockConfigModule.on = jest.fn();
   mockConfigModule.getDefaultSubfolder = jest.fn().mockReturnValue(null);
   mockConfigModule.getCookiesPath = jest.fn().mockReturnValue('/cookies/file.txt');
+  mockConfigModule.cookiesOnlyWhenNeeded = jest.fn().mockReturnValue(false);
+  mockConfigModule.downloadUsesCookies = jest.fn(({ cookieRetry = false, anonymousRetry = false } = {}) => !anonymousRetry && (!mockConfigModule.cookiesOnlyWhenNeeded() || cookieRetry) && Boolean(mockConfigModule.getCookiesPath()));
   return mockConfigModule;
 });
 
@@ -476,7 +478,7 @@ describe('DownloadModule', () => {
 
       await downloadModule.doChannelDownloads(queuedJob, true);
 
-      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('720', true, null, null, null, false, { membersFilter: null });
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('720', true, null, null, null, false, { cookiesEnabled: true });
       expect(mockDownloadExecutor.doDownload).toHaveBeenCalled();
       const doDownloadCall = mockDownloadExecutor.doDownload.mock.calls[0];
       const args = doDownloadCall[0];
@@ -714,7 +716,7 @@ describe('DownloadModule', () => {
         false
       );
       expect(channelModuleMock.generateChannelsFile).toHaveBeenCalled();
-      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('1080', false, null, null, null, false, { membersFilter: null });
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('1080', false, null, null, null, false, { cookiesEnabled: true });
       expect(mockDownloadExecutor.doDownload).toHaveBeenCalledWith(
         expect.arrayContaining([
           '--format', 'best[height<=1080]',
@@ -723,7 +725,8 @@ describe('DownloadModule', () => {
           '--playlist-end', '3'
         ]),
         mockJobId,
-        'Channel Downloads'
+        'Channel Downloads',
+        0, null, false, false, { cookiesEnabled: true }
       );
       expect(mockDownloadExecutor.tempChannelsFile).toBe(mockTempFile);
     });
@@ -734,7 +737,7 @@ describe('DownloadModule', () => {
 
       await downloadModule.doSingleChannelDownloadJob(jobData);
 
-      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('720', false, null, null, null, false, { membersFilter: null });
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('720', false, null, null, null, false, { cookiesEnabled: true });
     });
 
     it('should use override settings when provided', async () => {
@@ -749,13 +752,14 @@ describe('DownloadModule', () => {
 
       await downloadModule.doSingleChannelDownloadJob(jobData);
 
-      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('720', true, null, null, null, false, { membersFilter: null });
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('720', true, null, null, null, false, { cookiesEnabled: true });
       expect(mockDownloadExecutor.doDownload).toHaveBeenCalledWith(
         expect.arrayContaining([
           '--playlist-end', '10'
         ]),
         mockJobId,
-        'Channel Downloads'
+        'Channel Downloads',
+        0, null, false, false, { cookiesEnabled: true }
       );
     });
 
@@ -770,7 +774,7 @@ describe('DownloadModule', () => {
 
       await downloadModule.doSingleChannelDownloadJob(jobData);
 
-      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('480', false, null, null, null, false, { membersFilter: null });
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('480', false, null, null, null, false, { cookiesEnabled: true });
     });
 
     it('should handle existing job id', async () => {
@@ -1299,30 +1303,66 @@ describe('DownloadModule', () => {
       YtdlpCommandBuilderMock = require('../download/ytdlpCommandBuilder');
     });
 
-    it('passes the fresh-denial filter of the cookies to yt-dlp on a scheduled run', async () => {
+    it('passes the fresh-denial filter of the cookies to yt-dlp for a channel that wants members-only videos', async () => {
       const membersAccess = require('../membersAccess');
       membersAccess.buildDownloadFilter.mockResolvedValueOnce('id!~=\'^(?:aaaaaaaaaaa)$\'');
-      const group = { quality: '1080', subFolder: null, channels: [{ channel_id: 'UC1', auto_download_enabled_tabs: 'video' }] };
+      const filterConfig = { downloadMembersOnly: true };
+      const group = { quality: '1080', subFolder: null, filterConfig, channels: [{ channel_id: 'UC1', auto_download_enabled_tabs: 'video' }] };
 
       await downloadModule.executeGroupDownload(group, mockJobId, 'Channel Downloads - Group 1/1 (1080p)', {}, true);
 
       expect(membersAccess.buildDownloadFilter).toHaveBeenCalledWith({ cookiesEnabled: true });
       expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith(
-        '1080', false, null, undefined, null, false, { membersFilter: 'id!~=\'^(?:aaaaaaaaaaa)$\'' }
+        '1080', false, null, filterConfig, null, false, { cookiesEnabled: true, membersFilter: 'id!~=\'^(?:aaaaaaaaaaa)$\'' }
       );
     });
 
-    it('keeps members-only videos out of a scheduled run without cookies', async () => {
+    it('skips members-only videos of a channel that does not want them', async () => {
       const membersAccess = require('../membersAccess');
-      const configModule = require('../configModule');
-      configModule.getCookiesPath.mockReturnValueOnce(null);
       const group = { quality: '1080', subFolder: null, channels: [{ channel_id: 'UC1', auto_download_enabled_tabs: 'video' }] };
 
       await downloadModule.executeGroupDownload(group, mockJobId, 'Channel Downloads - Group 1/1 (1080p)', {}, true);
 
-      expect(membersAccess.buildDownloadFilter).toHaveBeenCalledWith({ cookiesEnabled: false });
+      expect(membersAccess.buildDownloadFilter).not.toHaveBeenCalled();
       expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith(
-        '1080', false, null, undefined, null, false, { membersFilter: 'availability!=subscriber_only' }
+        '1080', false, null, undefined, null, false, { cookiesEnabled: true }
+      );
+    });
+
+    it('runs without cookies but attempts wanted members-only videos when cookies are only used when needed', async () => {
+      const membersAccess = require('../membersAccess');
+      const configModule = require('../configModule');
+      configModule.cookiesOnlyWhenNeeded.mockReturnValue(true);
+      membersAccess.buildDownloadFilter.mockResolvedValueOnce(null);
+      const filterConfig = { downloadMembersOnly: true };
+      const group = { quality: '1080', subFolder: null, filterConfig, channels: [{ channel_id: 'UC1', auto_download_enabled_tabs: 'video' }] };
+
+      try {
+        await downloadModule.executeGroupDownload(group, mockJobId, 'Channel Downloads - Group 1/1 (1080p)', {}, true);
+      } finally {
+        configModule.cookiesOnlyWhenNeeded.mockReturnValue(false);
+      }
+
+      expect(membersAccess.buildDownloadFilter).toHaveBeenCalledWith({ cookiesEnabled: true });
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith(
+        '1080', false, null, filterConfig, null, false, { cookiesEnabled: false, membersFilter: null }
+      );
+      expect(mockDownloadExecutor.doDownload.mock.calls[0][7]).toMatchObject({ cookiesEnabled: false, membersWanted: true });
+    });
+
+    it('sends cookies on the check with cookies of a channel sweep', async () => {
+      const configModule = require('../configModule');
+      configModule.cookiesOnlyWhenNeeded.mockReturnValue(true);
+      const group = { quality: '1080', subFolder: null, channels: [{ channel_id: 'UC1', auto_download_enabled_tabs: 'video' }] };
+
+      try {
+        await downloadModule.executeGroupDownload(group, mockJobId, 'Channel Downloads - Group 1/1 (1080p)', { cookieRetry: true }, true);
+      } finally {
+        configModule.cookiesOnlyWhenNeeded.mockReturnValue(false);
+      }
+
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith(
+        '1080', false, null, undefined, null, false, { cookiesEnabled: true }
       );
     });
 
@@ -1338,7 +1378,7 @@ describe('DownloadModule', () => {
       expect(channelRun.runLinks).toHaveBeenCalledWith(channels, 4, { allowRedownload: false });
       expect(fsPromises.writeFile).toHaveBeenCalledWith(expect.stringMatching(/channels-group-/), 'https://rumble.com/v7chsm8-a-clip.html');
       expect(membersAccess.buildDownloadFilter).not.toHaveBeenCalled();
-      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('360', false, null, undefined, null, false, {});
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('360', false, null, undefined, null, false, { cookiesEnabled: true });
       expect(mockDownloadExecutor.doDownload.mock.calls[0][0]).toEqual(expect.arrayContaining(['--impersonate', 'chrome']));
     });
 
@@ -1393,7 +1433,7 @@ describe('DownloadModule', () => {
       await downloadModule.executeGroupDownload(group, mockJobId, 'Channel Downloads - Group 1/1 (480p, lowres)', jobData, true);
 
       // Subfolder should NOT be passed to download - post-processing handles subfolder routing
-      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('480', false, null, undefined, null, false, { membersFilter: null });
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('480', false, null, undefined, null, false, { cookiesEnabled: true });
       expect(mockDownloadExecutor.doDownload).toHaveBeenCalledWith(
         expect.arrayContaining([
           '--playlist-end', '5'
@@ -1404,7 +1444,7 @@ describe('DownloadModule', () => {
         null,
         false,
         true,
-        { skipVideoFolder: false }
+        { skipVideoFolder: false, cookiesEnabled: true, membersWanted: false }
       );
     });
 
@@ -1424,7 +1464,7 @@ describe('DownloadModule', () => {
       await downloadModule.executeGroupDownload(group, mockJobId, 'Channel Downloads - Group 1/1 (1080p)', jobData, true);
 
       // Subfolder should NOT be passed - post-processing handles it
-      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('1080', true, null, undefined, null, false, { membersFilter: null });
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('1080', true, null, undefined, null, false, { cookiesEnabled: true });
     });
 
     it('should pass filterConfig to YtdlpCommandBuilder when group has filters', async () => {
@@ -1449,7 +1489,7 @@ describe('DownloadModule', () => {
       await downloadModule.executeGroupDownload(group, mockJobId, 'Channel Downloads - Group 1/1 (1080p)', {}, true);
 
       // Verify filterConfig is passed as the 4th parameter, audioFormat is null when not in filterConfig
-      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('1080', false, null, mockFilterConfig, null, false, { membersFilter: null });
+      expect(YtdlpCommandBuilderMock.getBaseCommandArgs).toHaveBeenCalledWith('1080', false, null, mockFilterConfig, null, false, { cookiesEnabled: true });
     });
 
     it('should pass skipJobTransition flag to doDownload', async () => {
@@ -1469,7 +1509,7 @@ describe('DownloadModule', () => {
         null,
         false,
         true, // skipJobTransition
-        { skipVideoFolder: false }
+        { skipVideoFolder: false, cookiesEnabled: true, membersWanted: false }
       );
     });
 
@@ -1525,6 +1565,45 @@ describe('DownloadModule', () => {
           runId: 'run-1',
         }),
       }, false, { includeJobId: true });
+    });
+
+    it('queues videos that need sign-in as their own retry with cookies (Tributary)', async () => {
+      doSpecificDownloadsSpy
+        .mockResolvedValueOnce({ jobId: 'retry-job-1', acceptedIds: ['abc123def45'] })
+        .mockResolvedValueOnce({ jobId: 'retry-job-2', acceptedIds: ['agegated001'] });
+
+      const links = await downloadModule.enqueueAutoRetryJob({
+        retryVideos: [
+          retryVideo,
+          { youtubeId: 'agegated001', url: 'https://www.youtube.com/watch?v=agegated001', cookieRetry: true },
+        ],
+        autoRetryAttempt: 1,
+        runId: null,
+        sourceJobData: {},
+      });
+
+      expect(links).toEqual({ abc123def45: 'retry-job-1', agegated001: 'retry-job-2' });
+      const bodies = doSpecificDownloadsSpy.mock.calls.map(([req]) => req.body);
+      expect(bodies[0].cookieRetry).toBeUndefined();
+      expect(bodies[1]).toMatchObject({
+        urls: ['https://www.youtube.com/watch?v=agegated001'],
+        cookieRetry: true,
+        jobLabel: 'Auto-retry: 1 video (with cookies)',
+      });
+    });
+
+    it('checks the channels again with cookies only once per job (Tributary)', async () => {
+      const channelSpy = jest.spyOn(downloadModule, 'doChannelDownloads').mockResolvedValue();
+      try {
+        const source = { overrideSettings: { resolution: '720' }, runId: 'run-3' };
+        await expect(downloadModule.enqueueCookieRerunJob({ jobId: 'job-a', sourceJobData: source })).resolves.toBe(true);
+        await expect(downloadModule.enqueueCookieRerunJob({ jobId: 'job-a', sourceJobData: source })).resolves.toBe(true);
+
+        expect(channelSpy).toHaveBeenCalledTimes(1);
+        expect(channelSpy).toHaveBeenCalledWith({ cookieRetry: true, overrideSettings: { resolution: '720' }, runId: 'run-3' });
+      } finally {
+        channelSpy.mockRestore();
+      }
     });
 
     it('marks cookie-specific retries as anonymous', async () => {
