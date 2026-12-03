@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { Typography } from '../../ui';
@@ -61,8 +61,10 @@ export async function lookUpChannel(
 // Channels on YouTube and every other site for what the Channels search bar holds
 export default function OnlineChannelResults({ token, query, onSubscribe, onError }: OnlineChannelResultsProps) {
   const navigate = useNavigate();
-  const nameSearch = useChannelSearch(token);
+  const nameSearch = useChannelSearch(token, query);
   const { search, cancel } = nameSearch;
+  // Back from a channel page: the same query's results are already shown, so not searched again
+  const restoredQueryRef = useRef(nameSearch.restoredQuery);
   const [linked, setLinked] = useState<LinkedChannel>({ result: null, loading: false, error: null });
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -73,6 +75,8 @@ export default function OnlineChannelResults({ token, query, onSubscribe, onErro
       cancel();
       return undefined;
     }
+    if (query === restoredQueryRef.current && attempt === 0) return undefined;
+    restoredQueryRef.current = null;
     if (!explicitUrl) {
       search(query, RESULTS_PER_SITE);
       return undefined;

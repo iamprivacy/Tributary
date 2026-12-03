@@ -34,6 +34,21 @@ const renderResults = (query: string) => {
 describe('OnlineChannelResults', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    window.sessionStorage.clear();
+  });
+
+  test('back on the same search shows its results again without searching', async () => {
+    mockPost.mockResolvedValueOnce({ data: { results: [twitchResult], errors: {} } });
+    const { unmount } = renderWithProviders(
+      <OnlineChannelResults token="t" query="tim" onSubscribe={jest.fn()} onError={jest.fn()} />
+    );
+    expect(await screen.findByText('Tim')).toBeInTheDocument();
+    unmount();
+    mockPost.mockClear();
+
+    renderResults('tim');
+    expect(screen.getByText('Tim')).toBeInTheDocument();
+    expect(mockPost).not.toHaveBeenCalled();
   });
 
   test('shows nothing without a query', () => {

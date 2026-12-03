@@ -34,7 +34,7 @@ import {
 import { Undo2 as UndoIcon, FolderOpen as FolderSpecialIcon } from 'lucide-react';
 import { MOBILE_NAV_SAFE_GAP } from './layout/navLayoutConstants';
 import useMediaQuery from '../hooks/useMediaQuery';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import WebSocketContext from '../contexts/WebSocketContext';
 import { useConfig } from '../hooks/useConfig';
 import { useDebouncedCallback } from '../hooks/useDebouncedCallback';
@@ -85,6 +85,15 @@ const CHANNEL_SEARCH_DEBOUNCE_MS = 300;
 // Every site is searched once typing pauses this long, from this many characters
 const ONLINE_SEARCH_DELAY_MS = 1000;
 const ONLINE_SEARCH_MIN_CHARS = 3;
+// The search bar's text, kept in the address so Back from a channel page finds it again
+const SEARCH_PARAM = 'q';
+
+// A half-typed @handle is searched as a name: looking it up would store
+// whichever channel the partial handle names. Enter looks it up exactly.
+const toOnlineQuery = (typed: string) => {
+  const next = /^@[^/.]*$/.test(typed) ? typed.slice(1) : typed;
+  return next.length < ONLINE_SEARCH_MIN_CHARS ? '' : next;
+};
 const CHANNEL_LIST_MESSAGE_TYPES = ['channelsUpdated'];
 const CHANNEL_REFRESH_DEBOUNCE_MS = 1000;
 
@@ -100,13 +109,15 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialSearch = searchParams.get(SEARCH_PARAM)?.trim() ?? '';
   const isMobile = useMediaQuery('(max-width: 767px)');
   const { config } = useConfig(token);
   const useInfiniteScroll = config.channelVideosHotLoad ?? false;
   const globalPreferredResolution = config.preferredResolution || '1080';
   const { activeImport } = useActiveImport(token);
 
-  const [newSubscriptionUrl, setNewSubscriptionUrl] = useState('');
+  const [newSubscriptionUrl, setNewSubscriptionUrl] = useState(initialSearch);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [selectedSubFolder, setSelectedSubFolder] = useState<string | null>(null);
   // Tributary: creator filter; the list stays empty (filter hidden) when GET /api/creators fails
@@ -121,9 +132,9 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
   const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
   const [page, setPage] = useState(1);
   // The add bar's text, applied to the channel list once typing pauses.
-  const [channelSearch, setChannelSearch] = useState('');
+  const [channelSearch, setChannelSearch] = useState(initialSearch);
   // The same text, searched on every site (OnlineChannelResults)
-  const [onlineQuery, setOnlineQuery] = useState('');
+  const [onlineQuery, setOnlineQuery] = useState(() => toOnlineQuery(initialSearch));
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [channelToDelete, setChannelToDelete] = useState<Channel | null>(null);
   const [playlistDeleteConfirmOpen, setPlaylistDeleteConfirmOpen] = useState(false);
@@ -215,11 +226,8 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
   // reads the channel, so it is not searched online as well.
   useEffect(() => {
     if (isAddingChannel) return undefined;
-    const typed = typeFilter === 'channels' ? newSubscriptionUrl.trim() : '';
-    // A half-typed @handle is searched as a name: looking it up would store
-    // whichever channel the partial handle names. Enter looks it up exactly.
-    const next = /^@[^/.]*$/.test(typed) ? typed.slice(1) : typed;
-    if (next.length < ONLINE_SEARCH_MIN_CHARS) {
+    const next = toOnlineQuery(typeFilter === 'channels' ? newSubscriptionUrl.trim() : '');
+    if (!next) {
       setOnlineQuery('');
       return undefined;
     }
@@ -382,6 +390,11 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
       }
     });
   }, [location.state, location.pathname, navigate, lookupChannel, showChannelLookupResult]);
+
+  useEffect(() => {
+    if (channelSearch === (searchParams.get(SEARCH_PARAM) ?? '')) return;
+    setSearchParams(channelSearch ? { [SEARCH_PARAM]: channelSearch } : {}, { replace: true });
+  }, [channelSearch, searchParams, setSearchParams]);
 
   const handleTypeFilterChange = (next: SubscriptionsFilterValue) => {
     setTypeFilter(next);
