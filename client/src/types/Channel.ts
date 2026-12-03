@@ -43,6 +43,7 @@ export interface Channel {
   // Tributary: live recording
   record_live?: boolean;
   live_vod?: 'skip' | 'keep';
+  plex_seasons?: 'show' | 'hide';
   // Tributary: Twitch and Kick channels list their clips on a Clips tab
   include_clips?: boolean;
   creator_id?: number | null; // Tributary: creators

@@ -67,6 +67,8 @@ interface ChannelSettings {
   // Tributary: live recording (Rumble, Twitch, Kick)
   record_live: boolean;
   live_vod: 'skip' | 'keep';
+  // Tributary: Plex show seasons, or one list newest first
+  plex_seasons: 'show' | 'hide';
   // Tributary: a Clips tab on Twitch and Kick channels
   include_clips: boolean;
   // Tributary: creators (the name, empty for none)
@@ -91,6 +93,7 @@ const EMPTY_SETTINGS: ChannelSettings = {
   auto_removal_keep_recent_count: null,
   record_live: false,
   live_vod: 'skip',
+  plex_seasons: 'show',
   include_clips: false,
   creator: '',
 };
@@ -273,6 +276,7 @@ function ChannelSettingsDialog({
               : null,
           record_live: settingsData.record_live === true,
           live_vod: settingsData.live_vod === 'keep' ? 'keep' : 'skip',
+          plex_seasons: settingsData.plex_seasons === 'hide' ? 'hide' : 'show',
           include_clips: settingsData.include_clips === true,
           creator: typeof settingsData.creator === 'string' ? settingsData.creator : '',
         };
@@ -328,6 +332,7 @@ function ChannelSettingsDialog({
       auto_removal_keep_recent_count: settings.auto_removal_keep_recent_count,
       record_live: settings.record_live,
       live_vod: settings.live_vod,
+      plex_seasons: settings.plex_seasons,
       include_clips: settings.include_clips,
       creator: settings.creator.trim() || null,
     };
@@ -395,6 +400,7 @@ function ChannelSettingsDialog({
         record_live: result?.settings?.record_live ?? settings.record_live,
         live_vod: result?.settings?.live_vod === 'keep' ? 'keep' : result?.settings?.live_vod === 'skip' ? 'skip' : settings.live_vod,
         include_clips: result?.settings?.include_clips ?? settings.include_clips,
+        plex_seasons: result?.settings?.plex_seasons === 'hide' ? 'hide' : result?.settings?.plex_seasons === 'show' ? 'show' : settings.plex_seasons,
         creator: result?.settings?.creator ?? settings.creator.trim(),
       };
 
@@ -659,6 +665,30 @@ function ChannelSettingsDialog({
                 </Typography>
               )}
             </div>
+
+            {/* Tributary: only the Plex TV show naming has year seasons */}
+            {config.fileNamingMode === 'plexShow' && (
+              <div className="mt-2">
+                <FormControl fullWidth>
+                  <InputLabel id="plex-seasons-label">Seasons in Plex</InputLabel>
+                  <Select
+                    labelId="plex-seasons-label"
+                    value={settings.plex_seasons}
+                    onChange={(e: SelectChangeEvent<string>) => setSettings({
+                      ...settings,
+                      plex_seasons: e.target.value === 'hide' ? 'hide' : 'show'
+                    })}
+                    label="Seasons in Plex"
+                  >
+                    <MenuItem value="show">Show a season for each year (default)</MenuItem>
+                    <MenuItem value="hide">Hide seasons, newest first</MenuItem>
+                  </Select>
+                </FormControl>
+                <Typography variant="caption" color="text.secondary" className="mt-1 block">
+                  Hiding lists every video of this show in one list in Plex, with the latest at the top. Plex gets it once it has the show&apos;s first video.
+                </Typography>
+              </div>
+            )}
 
             <AudioFormatSelect
               className="mt-2"

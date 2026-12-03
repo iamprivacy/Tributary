@@ -98,6 +98,7 @@ async function runCompletionSideEffects({
     for (const channelId of m3uChannelIds) {
       m3uGenerator.generateChannelM3UInBackground(channelId, 'download-completion');
     }
+    require('../plexShow/seasonDisplay').afterDownload(m3uChannelIds); // Tributary: never rejects
   }
 
   // Use where each video actually landed on disk, not the job-level

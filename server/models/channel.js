@@ -173,6 +173,12 @@ Channel.init(
       allowNull: false,
       defaultValue: 'skip',
     },
+    // Tributary: Plex shows the year seasons ('show') or one list, newest first ('hide')
+    plex_seasons: {
+      type: DataTypes.STRING(8),
+      allowNull: false,
+      defaultValue: 'show',
+    },
     // Tributary: list the channel's clips on a Clips tab (Twitch, Kick)
     include_clips: {
       type: DataTypes.BOOLEAN,

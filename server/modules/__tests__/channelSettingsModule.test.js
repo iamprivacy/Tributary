@@ -65,6 +65,8 @@ jest.mock('../creators/creatorsModule', () => ({
   dropEmpty: jest.fn().mockResolvedValue(undefined),
 }));
 
+jest.mock('../plexShow/seasonDisplay', () => ({ apply: jest.fn() }));
+
 describe('ChannelSettingsModule', () => {
   let channelSettingsModule;
   let fs;
@@ -1260,6 +1262,34 @@ describe('ChannelSettingsModule', () => {
         channelSettingsModule.updateChannelSettings('UC123456', { live_vod: 'both' })
       ).rejects.toThrow('Invalid live_vod: must be \'skip\' or \'keep\'');
       expect(channel.update).not.toHaveBeenCalled();
+    });
+  });
+
+  // Tributary: Plex show seasons
+  describe('updateChannelSettings plex_seasons', () => {
+    test('stores a change and hands only that to Plex', async () => {
+      const seasonDisplay = require('../plexShow/seasonDisplay');
+      const channel = {
+        ...mockChannel,
+        plex_seasons: 'show',
+        update: jest.fn().mockImplementation(function (data) {
+          Object.assign(this, data);
+          return Promise.resolve(this);
+        })
+      };
+      Channel.findOne.mockResolvedValue(channel);
+
+      const result = await channelSettingsModule.updateChannelSettings('UC123456', { plex_seasons: 'hide' });
+      expect(result.settings.plex_seasons).toBe('hide');
+      expect(seasonDisplay.apply).toHaveBeenCalledWith(['UC123456']);
+
+      seasonDisplay.apply.mockClear();
+      await channelSettingsModule.updateChannelSettings('UC123456', { plex_seasons: 'hide' });
+      expect(seasonDisplay.apply).not.toHaveBeenCalled();
+
+      await expect(
+        channelSettingsModule.updateChannelSettings('UC123456', { plex_seasons: 'flat' })
+      ).rejects.toThrow('Invalid plex_seasons');
     });
   });
 

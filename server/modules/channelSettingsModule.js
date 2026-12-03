@@ -26,6 +26,7 @@ const {
 
 const platforms = require('./platforms'); // Tributary
 const creatorsModule = require('./creators/creatorsModule'); // Tributary: creators
+const seasonDisplay = require('./plexShow/seasonDisplay'); // Tributary
 
 // Tributary: another platform's tabs follow include_clips (platformTabs), never the stored CSV
 function detectedTabsCsv(channel) {
@@ -608,6 +609,7 @@ class ChannelSettingsModule {
       // Tributary: live recording (Rumble, Twitch, Kick)
       record_live: Boolean(channel.record_live),
       live_vod: channel.live_vod === 'keep' ? 'keep' : 'skip',
+      plex_seasons: channel.plex_seasons === 'hide' ? 'hide' : 'show',
       include_clips: Boolean(channel.include_clips), // Tributary: Twitch and Kick
       creator: await creatorsModule.nameOf(channel.creator_id), // Tributary: creators
       detected_tabs: detectedTabs,
@@ -794,6 +796,9 @@ class ChannelSettingsModule {
     if (settings.live_vod !== undefined && !['skip', 'keep'].includes(settings.live_vod)) {
       throw new Error('Invalid live_vod: must be \'skip\' or \'keep\'');
     }
+    if (settings.plex_seasons !== undefined && !['show', 'hide'].includes(settings.plex_seasons)) {
+      throw new Error('Invalid plex_seasons: must be \'show\' or \'hide\'');
+    }
     // Tributary: stored on any platform; platformTabs ignores it outside Twitch and Kick
     if (settings.include_clips !== undefined && typeof settings.include_clips !== 'boolean') {
       throw new Error('Invalid include_clips: must be a boolean');
@@ -853,6 +858,7 @@ class ChannelSettingsModule {
     // Store old subfolder for potential move
     const oldSubFolder = channel.sub_folder;
     const oldM3uEnabled = Boolean(channel.m3u_enabled);
+    const oldPlexSeasons = channel.plex_seasons; // Tributary
     const oldM3uSortOrder = channel.m3u_sort_order;
     const oldAudioFormat = channel.audio_format;
     const newSubFolder = settings.sub_folder !== undefined ?
@@ -920,6 +926,9 @@ class ChannelSettingsModule {
     if (settings.live_vod !== undefined) {
       updateData.live_vod = settings.live_vod;
     }
+    if (settings.plex_seasons !== undefined) {
+      updateData.plex_seasons = settings.plex_seasons;
+    }
     if (settings.include_clips !== undefined) {
       updateData.include_clips = settings.include_clips;
     }
@@ -960,6 +969,10 @@ class ChannelSettingsModule {
         logger.error({ err: updateError.message }, 'Error updating channel settings in database');
         throw updateError;
       }
+    }
+    // Tributary: Plex only hears of a real change, in the background
+    if (updatedChannel.plex_seasons !== oldPlexSeasons) {
+      seasonDisplay.apply([updatedChannel.channel_id]);
     }
     // Tributary: a creator left by its last channel goes away
     if (settings.creator !== undefined) {
@@ -1033,6 +1046,7 @@ class ChannelSettingsModule {
         // Tributary: live recording
         record_live: Boolean(updatedChannel.record_live),
         live_vod: updatedChannel.live_vod === 'keep' ? 'keep' : 'skip',
+        plex_seasons: updatedChannel.plex_seasons === 'hide' ? 'hide' : 'show',
         include_clips: Boolean(updatedChannel.include_clips),
         creator_id: updatedChannel.creator_id ?? null, // Tributary: creators
         creator: await creatorsModule.nameOf(updatedChannel.creator_id),
