@@ -57,7 +57,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
           python3 -m venv /tmp/helper-venv
-          /tmp/helper-venv/bin/pip install -r helper/requirements.txt pytest==9.1.1
+          /tmp/helper-venv/bin/pip install -r helper/requirements.txt pytest==9.1.1 pyyaml==6.0.3
           /tmp/helper-venv/bin/python -m pytest helper/tests
 
       - name: Build the web client
