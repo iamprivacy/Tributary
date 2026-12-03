@@ -12,13 +12,16 @@ Like Tributary? You can support it on [Buy Me a Coffee](https://buymeacoffee.com
 ## Features
 
 - **Six platforms in one place**: YouTube, Rumble, Twitch and Kick channels. Odysee and BitChute channels, and single links from other sites yt-dlp supports, work through yt-dlp alone and are not tested the way the first four are
-- **Plex TV show layout**: each channel is a show, each year a season and each video an episode with a stable number, so episodes sort in upload order. Posters, banners, thumbnails and embedded metadata. Youtarr's own naming stays available as a setting
+- **Search every site at once**: the channel search bar looks on all platforms, exact matches first, with Subscribe on each result
+- **Plex TV show layout**: each channel is a show, each year a season and each video an episode with a stable number, so episodes sort in upload order. Posters, banners, thumbnails and embedded metadata. Youtarr's own naming stays available as a setting. A channel can hide its year seasons in Plex and list its videos newest first, and a channel whose folder name another platform's channel already uses gets its platform in the name, such as `xQc (Kick)`
 - **Playlists as smart collections**: a followed playlist becomes a Plex smart collection, newest first, instead of a fixed list
 - **Live recording**: records Rumble, Twitch and Kick streams as they happen, with Twitch's ads left out, as episodes of the channel's show. Watch a stream while it records and cut a clip from it
 - **Clips**: Twitch and Kick clips per channel, and an editor that clips any download or recording, saved as the show's extras. Mark several clips while you watch, change them in a queue, then cut them all at once (or as you add them); the timeline shows each clip as queued, being made, done or failed
 - **Convert downloads to save space**: make downloaded videos a lower resolution or audio only (MP3). Tributary downloads the smaller size again when the site has it and re-encodes on your server when it doesn't; a conversion that would come out bigger keeps the original
 - **Deleted videos download again**: a video whose file is gone loses its "downloaded" mark before the next download, so channel downloads pick it up again. Videos removed by automatic cleanup and ignored videos stay skipped, and a setting brings back Youtarr's keep-forever behaviour
 - **Survives restarts**: queued downloads and conversions carry on after an update or a reboot, and a download that was cut off queues its unfinished videos first
+- **Cookies only when needed**: downloads run without cookies, and a video that asks for sign-in or fails a bot check is tried once more with them. Members-only videos are skipped unless a channel's **Download members-only videos** switch is on
+- **Download queue**: the Downloads page lists each channel's queued videos under a card for the one downloading now, with a progress bar that shows what is going on
 - **Creators**: link one person's channels across platforms
 - **Platform health**: in Settings, each platform's last working check and download, with a test button
 - **Sign-in with Pocket ID** or another OpenID Connect provider, next to or instead of a name and password
@@ -41,6 +44,9 @@ Most are in the web interface under **Settings**.
 - Live and clips: **Record live streams** and **Include clips** are switches on each channel's settings. Settings > Core has **Watch and clip streams while they record**, which keeps a second copy of the stream to scrub in, at about as much disk again as the recording; turn it off to save the space.
 - Hardware encoding: **Hardware encoding for exact cuts** in Settings > Core (see below).
 - Converting: **Default size when converting a video** in Settings > Core (720p unless changed) is picked first in the Convert dialog. See [Converting Downloaded Videos](docs/USAGE_GUIDE.md#converting-downloaded-videos).
+- Faster streams: **Parallel Connections** in Download Performance (default 4) fetches pieces of HLS and DASH streams, as on Rumble, Twitch and Kick, at once.
+- Cookies: **Only use cookies when a video needs them** in Cookie Configuration (on by default); turn it off to send cookies with every download. Each channel has **Download members-only videos** (off by default) and **Seasons in Plex** in its settings.
+- Shrinking: **Shrink downloads that come only in a larger size** in Settings > Core (off by default) re-encodes Kick clips, Odysee and BitChute downloads to the chosen resolution.
 - Download history: **Keep download history after files are gone** in Settings > Core (off by default) keeps Youtarr's behaviour, where a deleted video is never downloaded again. Settings > Maintenance > **Forget download history** clears the marks left on videos whose files are gone.
 
 ## Environment variables
