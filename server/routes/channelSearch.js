@@ -35,8 +35,8 @@ function createChannelSearchRoutes({ verifyToken, channelSearchModule }) {
    * @swagger
    * /api/channels/search:
    *   post:
-   *     summary: Search YouTube for channels by free text
-   *     description: Search YouTube for channels via the YouTube Data API (when a key is configured) with a yt-dlp fallback. Results keep YouTube's relevance order and are ephemeral; nothing is persisted. Each result includes a `subscribed` flag reflecting whether an enabled Channel row with that channel_id exists locally. `videoCount` is only populated on the YouTube API path; the yt-dlp fallback returns null for it.
+   *     summary: Search YouTube, Rumble, Twitch, Kick, Odysee and BitChute for channels by free text
+   *     description: Search YouTube for channels via the YouTube Data API (when a key is configured) with a yt-dlp fallback, and the other sites through the platform helper (up to 10 each), all at once. YouTube's results come first in its relevance order, then each other site's. Nothing is persisted. A site that could not be searched is named in `errors`; the search fails only when every site fails. Each result includes a `subscribed` flag reflecting whether an enabled Channel row with that channel_id exists locally. `videoCount` is only populated on the YouTube API path; the yt-dlp fallback returns null for it.
    *     tags: [Channels]
    *     requestBody:
    *       required: true
@@ -57,7 +57,7 @@ function createChannelSearchRoutes({ verifyToken, channelSearchModule }) {
    *                 type: integer
    *                 enum: [10, 25, 50, 100]
    *                 default: 25
-   *                 description: Number of results to fetch from YouTube.
+   *                 description: Number of results to fetch from YouTube (other sites give at most 10).
    *     responses:
    *       200:
    *         description: Search results
@@ -80,6 +80,12 @@ function createChannelSearchRoutes({ verifyToken, channelSearchModule }) {
    *                       videoCount: { type: integer, nullable: true }
    *                       description: { type: string, nullable: true }
    *                       subscribed: { type: boolean }
+   *                       platform: { type: string, enum: [youtube, rumble, twitch, kick, odysee, bitchute] }
+   *                 errors:
+   *                   type: object
+   *                   description: Sites that could not be searched, with why.
+   *                   additionalProperties: { type: string }
+   *                   example: { kick: "Could not reach Kick" }
    *       400:
    *         description: Invalid query or count
    *       429:
@@ -105,13 +111,13 @@ function createChannelSearchRoutes({ verifyToken, channelSearchModule }) {
     });
 
     try {
-      const results = await channelSearchModule.searchChannels(
+      const { results, errors } = await channelSearchModule.searchAllSites(
         validation.query,
         validation.count,
         { signal: controller.signal }
       );
       if (res.headersSent) return;
-      res.json({ results });
+      res.json({ results, errors });
     } catch (err) {
       if (res.headersSent) return;
       if (err instanceof channelSearchModule.SearchCanceledError) {

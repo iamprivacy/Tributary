@@ -8,7 +8,7 @@ import { renderWithProviders } from '../../../../test-utils';
 const baseProps = {
   url: '',
   onUrlChange: jest.fn(),
-  onAddChannel: jest.fn(),
+  onSearchNow: jest.fn(),
   onAddPlaylist: jest.fn(),
   onImport: jest.fn(),
   isAddingChannel: false,
@@ -20,24 +20,15 @@ describe('SubscriptionAddBar', () => {
   });
 
   describe('channels mode', () => {
-    test('shows the channel input, Channel button, and Import button', () => {
+    const placeholder = 'Channel name, link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle';
+
+    test('shows the channel input and Import button, with no Channel button', () => {
       renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url="x" />);
 
-      expect(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^channel$/i })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(placeholder)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /import/i })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^channel$/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^playlist$/i })).not.toBeInTheDocument();
-    });
-
-    test('calls onAddChannel when the Channel button is clicked', async () => {
-      const user = userEvent.setup();
-      const onAddChannel = jest.fn();
-      renderWithProviders(
-        <SubscriptionAddBar {...baseProps} mode="channels" url="https://youtube.com/@x" onAddChannel={onAddChannel} />
-      );
-
-      await user.click(screen.getByRole('button', { name: /^channel$/i }));
-      expect(onAddChannel).toHaveBeenCalledTimes(1);
     });
 
     test('calls onImport when the Import button is clicked', async () => {
@@ -47,16 +38,6 @@ describe('SubscriptionAddBar', () => {
 
       await user.click(screen.getByRole('button', { name: /import/i }));
       expect(onImport).toHaveBeenCalledTimes(1);
-    });
-
-    test('disables the Channel button when the input is empty', () => {
-      renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url="" />);
-      expect(screen.getByRole('button', { name: /^channel$/i })).toBeDisabled();
-    });
-
-    test('shows a loading label and disables the button while looking up', () => {
-      renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url="x" isAddingChannel />);
-      expect(screen.getByRole('button', { name: /looking up/i })).toBeDisabled();
     });
 
     test('explains the lookup while it runs', () => {
@@ -71,6 +52,13 @@ describe('SubscriptionAddBar', () => {
         <SubscriptionAddBar {...baseProps} mode="channels" url="https://rumble.com/c/x" isAddingChannel />
       );
       expect(screen.getByRole('status')).toHaveTextContent('Looking up channel on Rumble...');
+    });
+
+    test('names the site of a result being subscribed to, not the typed text', () => {
+      renderWithProviders(
+        <SubscriptionAddBar {...baseProps} mode="channels" url="tim" lookupUrl="https://kick.com/tim" isAddingChannel />
+      );
+      expect(screen.getByRole('status')).toHaveTextContent('Looking up channel on Kick...');
     });
 
     test('shows no lookup status when idle', () => {
@@ -88,47 +76,22 @@ describe('SubscriptionAddBar', () => {
       expect(screen.getByLabelText('Search or add a channel')).toHaveAttribute('spellcheck', 'false');
     });
 
-    test('submits an @handle on Enter', async () => {
+    test.each(['linus tech', '@x', 'https://youtube.com/@x'])('searches online at once on Enter for %s', async (url) => {
       const user = userEvent.setup();
-      const onAddChannel = jest.fn();
-      renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url="@x" onAddChannel={onAddChannel} />);
+      const onSearchNow = jest.fn();
+      renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url={url} onSearchNow={onSearchNow} />);
 
       await user.type(screen.getByLabelText('Search or add a channel'), '{Enter}');
-      expect(onAddChannel).toHaveBeenCalledTimes(1);
+      expect(onSearchNow).toHaveBeenCalledTimes(1);
     });
 
-    test('submits a channel URL on Enter', async () => {
+    test('does nothing on Enter when the input is empty', async () => {
       const user = userEvent.setup();
-      const onAddChannel = jest.fn();
-      renderWithProviders(
-        <SubscriptionAddBar {...baseProps} mode="channels" url="https://youtube.com/@x" onAddChannel={onAddChannel} />
-      );
+      const onSearchNow = jest.fn();
+      renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url="" onSearchNow={onSearchNow} />);
 
       await user.type(screen.getByLabelText('Search or add a channel'), '{Enter}');
-      expect(onAddChannel).toHaveBeenCalledTimes(1);
-    });
-
-    test('does not submit a bare word on Enter, since it may be a search', async () => {
-      const user = userEvent.setup();
-      const onAddChannel = jest.fn();
-      renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url="linus" onAddChannel={onAddChannel} />);
-
-      await user.type(screen.getByLabelText('Search or add a channel'), '{Enter}');
-      expect(onAddChannel).not.toHaveBeenCalled();
-    });
-
-    test('adds a bare word as a handle when the Channel button is clicked', async () => {
-      const user = userEvent.setup();
-      const onAddChannel = jest.fn();
-      renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url="linus" onAddChannel={onAddChannel} />);
-
-      await user.click(screen.getByRole('button', { name: /^channel$/i }));
-      expect(onAddChannel).toHaveBeenCalledTimes(1);
-    });
-
-    test('disables the Channel button for text that cannot be a channel', () => {
-      renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" url="linus tech" />);
-      expect(screen.getByRole('button', { name: /^channel$/i })).toBeDisabled();
+      expect(onSearchNow).not.toHaveBeenCalled();
     });
   });
 
@@ -207,7 +170,7 @@ describe('SubscriptionAddBar', () => {
     const onUrlChange = jest.fn();
     renderWithProviders(<SubscriptionAddBar {...baseProps} mode="channels" onUrlChange={onUrlChange} />);
 
-    await user.type(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle'), 'a');
+    await user.type(screen.getByLabelText('Search or add a channel'), 'a');
     expect(onUrlChange).toHaveBeenCalled();
   });
 });

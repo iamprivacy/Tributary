@@ -8,6 +8,8 @@ export interface ChannelSearchResult {
   videoCount: number | null;
   description: string | null;
   subscribed: boolean;
+  // The site the channel is on; YouTube when absent
+  platform?: string;
 }
 
 export type { PageSize } from '../../types/youtubeSearch';

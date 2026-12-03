@@ -111,6 +111,17 @@ jest.mock('../Subscriptions/components/AddChannelSettingsDialog', () => ({
   }
 }));
 
+// The online search is its own component; here it only shows what it was asked
+jest.mock('../Subscriptions/components/OnlineChannelResults', () => ({
+  __esModule: true,
+  default: ({ query, onSubscribe, onError }: any) => (query ? (
+    <div data-testid="online-results" data-query={query}>
+      <button type="button" onClick={() => onSubscribe({ url: query })}>Subscribe online result</button>
+      <button type="button" onClick={() => onError('Could not open it')}>Fail online result</button>
+    </div>
+  ) : null),
+}));
+
 jest.mock('../Subscriptions/components/PendingSaveBanner', () => ({
   __esModule: true,
   default: function MockPendingSaveBanner({ show }: any) {
@@ -286,10 +297,10 @@ describe('Subscriptions Component', () => {
       expect(helpButton).toBeInTheDocument();
     });
 
-    test('displays add channel input and button', () => {
+    test('displays the channel search input and Import button', () => {
       renderSubscriptions();
-      expect(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^channel$/i })).toBeInTheDocument();
+      expect(screen.getByLabelText('Search or add a channel')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^channel$/i })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /import/i })).toBeInTheDocument();
     });
 
@@ -500,57 +511,63 @@ describe('Subscriptions Component', () => {
   });
 
   describe('Adding Channels', () => {
-    test('adds channel when Channel button clicked', async () => {
-      const user = userEvent.setup();
-      mockLookupChannel.mockResolvedValue({ success: true });
+    const searchInput = () => screen.getByLabelText('Search or add a channel');
 
+    // Enter searches online at once; the result's Subscribe looks the channel up
+    const subscribeOnline = async (user: ReturnType<typeof userEvent.setup>, url: string) => {
+      await user.type(searchInput(), `${url}{Enter}`);
+      await user.click(await screen.findByRole('button', { name: 'Subscribe online result' }));
+    };
+
+    test('Enter searches every site at once', async () => {
+      const user = userEvent.setup();
       renderSubscriptions();
 
-      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
-      await user.type(input, 'https://www.youtube.com/@newchannel');
-      await user.click(screen.getByRole('button', { name: /^channel$/i }));
+      await user.type(searchInput(), 'linus tech{Enter}');
 
-      await waitFor(() => {
-        expect(mockLookupChannel).toHaveBeenCalledWith('https://www.youtube.com/@newchannel');
-      });
+      expect(screen.getByTestId('online-results')).toHaveAttribute('data-query', 'linus tech');
     });
 
-    test('adds channel when Enter key pressed in input', async () => {
+    test('searches every site once typing pauses', async () => {
       const user = userEvent.setup();
-      mockLookupChannel.mockResolvedValue({ success: true });
-
       renderSubscriptions();
 
-      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
-      await user.type(input, 'https://www.youtube.com/@newchannel');
+      await user.type(searchInput(), 'linus');
+      expect(screen.queryByTestId('online-results')).not.toBeInTheDocument();
+
+      expect(await screen.findByTestId('online-results', {}, { timeout: 2000 })).toHaveAttribute('data-query', 'linus');
+    });
+
+    test('a paused @handle is searched as a name; Enter looks it up exactly', async () => {
+      const user = userEvent.setup();
+      renderSubscriptions();
+
+      await user.type(searchInput(), '@linus');
+      expect(await screen.findByTestId('online-results', {}, { timeout: 2000 })).toHaveAttribute('data-query', 'linus');
+
       await user.keyboard('{Enter}');
-
-      await waitFor(() => {
-        expect(mockLookupChannel).toHaveBeenCalledWith('https://www.youtube.com/@newchannel');
-      });
+      expect(screen.getByTestId('online-results')).toHaveAttribute('data-query', '@linus');
     });
 
-    test('does not add channel when input is empty', () => {
+    test('does not search online for fewer than 3 characters', async () => {
+      const user = userEvent.setup();
       renderSubscriptions();
 
-      const addButton = screen.getByRole('button', { name: /^channel$/i });
-      // Button should be disabled when input is empty
-      expect(addButton).toBeDisabled();
-      expect(mockLookupChannel).not.toHaveBeenCalled();
+      await user.type(searchInput(), 'li');
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+
+      expect(screen.queryByTestId('online-results')).not.toBeInTheDocument();
     });
 
-    test('clears input after successful channel add', async () => {
+    test('Subscribe on a result looks the channel up', async () => {
       const user = userEvent.setup();
       mockLookupChannel.mockResolvedValue({ success: true });
 
       renderSubscriptions();
-
-      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle') as HTMLInputElement;
-      await user.type(input, 'https://www.youtube.com/@newchannel');
-      await user.click(screen.getByRole('button', { name: /^channel$/i }));
+      await subscribeOnline(user, 'https://www.youtube.com/@newchannel');
 
       await waitFor(() => {
-        expect(input.value).toBe('');
+        expect(mockLookupChannel).toHaveBeenCalledWith('https://www.youtube.com/@newchannel');
       });
     });
 
@@ -562,33 +579,31 @@ describe('Subscriptions Component', () => {
       });
 
       renderSubscriptions();
-
-      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
-      await user.type(input, 'https://www.youtube.com/@invalid');
-      await user.click(screen.getByRole('button', { name: /^channel$/i }));
+      await subscribeOnline(user, 'https://www.youtube.com/@invalid');
 
       await waitFor(() => {
         expect(screen.getByText('Channel not found')).toBeInTheDocument();
       });
     });
 
-    test('disables add button when channel is being added', () => {
+    test('shows a result that could not be opened in a dialog', async () => {
+      const user = userEvent.setup();
+      renderSubscriptions();
+
+      await user.type(searchInput(), 'linus{Enter}');
+      await user.click(screen.getByRole('button', { name: 'Fail online result' }));
+
+      expect(await screen.findByText('Could not open it')).toBeInTheDocument();
+    });
+
+    test('explains a lookup while it runs', () => {
       useChannelMutations.mockReturnValue({
-        pendingAdditions: [],
-        deletedChannels: [],
+        ...useChannelMutations(),
         isAddingChannel: true,
-        isSaving: false,
-        lookupChannel: mockLookupChannel,
-      addPendingChannel: mockAddPendingChannel,
-      updatePendingChannel: mockUpdatePendingChannel,
-        queueChannelForDeletion: mockQueueChannelForDeletion,
-        undoChanges: mockUndoChanges,
-        saveChanges: mockSaveChanges,
-        hasPendingChanges: false,
       });
 
       renderSubscriptions();
-      expect(screen.getByRole('button', { name: /looking up/i })).toBeDisabled();
+      expect(screen.getByRole('status')).toHaveTextContent(/looking up channel/i);
     });
 
     test('shows success message when channel add returns message', async () => {
@@ -599,10 +614,7 @@ describe('Subscriptions Component', () => {
       });
 
       renderSubscriptions();
-
-      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
-      await user.type(input, 'https://www.youtube.com/@existing');
-      await user.click(screen.getByRole('button', { name: /^channel$/i }));
+      await subscribeOnline(user, 'https://www.youtube.com/@existing');
 
       await waitFor(() => {
         expect(screen.getByText('Channel already exists')).toBeInTheDocument();
@@ -624,10 +636,7 @@ describe('Subscriptions Component', () => {
       sub_folder: null,
     };
 
-    const lookUp = async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.type(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle'), lookedUpChannel.url);
-      await user.click(screen.getByRole('button', { name: /^channel$/i }));
-    };
+    const lookUp = (user: ReturnType<typeof userEvent.setup>) => subscribeOnline(user, lookedUpChannel.url);
 
     test('opens the settings dialog for a looked-up channel', async () => {
       const user = userEvent.setup();
@@ -722,7 +731,7 @@ describe('Subscriptions Component', () => {
     test('defaults to the channels tab when no location state is present', () => {
       renderSubscriptions();
 
-      expect(screen.getByRole('button', { name: /^channel$/i })).toBeInTheDocument();
+      expect(screen.getByLabelText('Search or add a channel')).toBeInTheDocument();
       expect(screen.queryByPlaceholderText('Paste a playlist URL')).not.toBeInTheDocument();
     });
 
@@ -755,7 +764,7 @@ describe('Subscriptions Component', () => {
       const user = userEvent.setup();
       renderSubscriptions();
 
-      await user.type(screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle'), 'leftover');
+      await user.type(screen.getByLabelText('Search or add a channel'), 'leftover');
       await user.click(screen.getByText('Playlists (0)'));
 
       expect((screen.getByPlaceholderText('Paste a playlist URL') as HTMLInputElement).value).toBe('');
@@ -1328,25 +1337,14 @@ describe('Subscriptions Component', () => {
     });
 
     describe('with no matching channel', () => {
-      test('offers to find a typed name on YouTube', async () => {
+      test('points to the channels found online for a typed name', async () => {
         const user = userEvent.setup();
         renderSubscriptions();
 
         await user.type(searchInput(), 'linus tech');
 
         expect(await screen.findByText('No channels match "linus tech".')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Find on YouTube' }));
-        expect(mockNavigate).toHaveBeenCalledWith('/subscriptions/find?q=linus%20tech');
-      });
-
-      test('points to the Channel button for a typed @handle', async () => {
-        const user = userEvent.setup();
-        renderSubscriptions();
-
-        await user.type(searchInput(), '@newchannel');
-
-        expect(await screen.findByText('No channels match "@newchannel".')).toBeInTheDocument();
-        expect(screen.getByText('Use the Channel button above to add it.')).toBeInTheDocument();
+        expect(screen.getByText('Channels found online are below.')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Find on YouTube' })).not.toBeInTheDocument();
       });
 
@@ -1696,9 +1694,8 @@ describe('Subscriptions Component', () => {
 
       renderSubscriptions();
 
-      const input = screen.getByPlaceholderText('Paste a channel link (YouTube, Rumble, Twitch, Kick, Odysee and BitChute) or @handle');
-      await user.type(input, '@test');
-      await user.click(screen.getByRole('button', { name: /^channel$/i }));
+      await user.type(screen.getByLabelText('Search or add a channel'), '@test{Enter}');
+      await user.click(await screen.findByRole('button', { name: 'Subscribe online result' }));
 
       await waitFor(() => {
         expect(screen.getByText('Test error')).toBeInTheDocument();

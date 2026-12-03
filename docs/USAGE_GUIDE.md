@@ -61,18 +61,19 @@ Subscribe to YouTube channels to automatically download new videos as they're pu
    - Click "Channels & Playlists" in the navigation menu
 
 2. **Add a channel**
-   - Paste the channel URL or @handle into the **Search or add a channel** field, then click the **Channel** button (or press Enter)
+   - Type a channel's name, link or @handle into the **Search or add a channel** field
      - Examples:
+       - `MrBeast`
        - `@MrBeast`
-       - `https://youtube.com/@MrBeast`
-       - `https://www.youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA`
-   - The same field searches the channels you already have: type part of a name and the list below narrows as you type. Enter adds only a URL or an @handle; a plain word such as `MrBeast` is treated as a search until you click **Channel**.
-   - When a name matches none of your channels, click **Find on YouTube** to search YouTube for it.
-   - Tributary looks the channel up on YouTube (this can take a few seconds), then opens the **Add channel** dialog with the usual defaults filled in:
+       - `https://youtube.com/@MrBeast` or a Rumble, Twitch, Kick, Odysee or BitChute channel link
+       - `UCX6OQ3DkcsbYNE6H8uQQuVA` (the end of a `youtube.com/channel/` link)
+   - The list of channels you already have narrows as you type. About a second after you stop typing (or at once when you press Enter), **Found online** below it shows matching channels on YouTube, Rumble, Twitch, Kick, Odysee and BitChute, each marked with its site's logo. A link or @handle shows just that channel.
+   - Click a result to open its channel page and look through its videos before you subscribe. **Open in** opens it on its own site.
+   - Click **Subscribe** (**Follow** on Twitch and Kick) on a result, or on the channel page of a channel you are only looking at. Tributary looks the channel up (this can take a few seconds), then opens the **Add channel** dialog with the usual defaults filled in:
      - **Auto Downloads**: a toggle for each tab the channel has (**New Videos**, **New Shorts**, **New Live/Streams**)
      - **Video Quality**, **Download Type** (Video Only, Video + MP3, or MP3 Only), and **Subfolder**
    - Click **Continue** to keep the defaults or your changes. The channel joins the list as a pending addition; use its edit (pencil) button to change these settings before saving.
-   - A channel you subscribed to before comes back with its saved settings filled in.
+   - A channel Tributary already knows comes back with its saved settings filled in.
    - Click **Save Changes** to subscribe. Filters, ratings, and auto-removal are set later from the channel page.
 
 3. **Queue downloads when you're ready**

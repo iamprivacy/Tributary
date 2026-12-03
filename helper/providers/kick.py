@@ -109,6 +109,11 @@ class KickProvider(Provider):
             'description': user.get('bio') or None,
         }
 
+    def search_channels(self, query, limit):
+        answer = _get(f'search?searched_word={quote(query)}') or {}
+        channels = answer.get('channels') if isinstance(answer, dict) else None
+        return [_found_channel(c) for c in channels or [] if isinstance(c, dict) and c.get('slug')][:limit]
+
     def list_videos(self, channel, limit, known):
         """
         The channel's past broadcasts, newest first. A stream still going
@@ -257,6 +262,20 @@ def _videos(slug, error=ListError) -> Optional[list]:
     """Every past broadcast the channel still has, newest first."""
     entries = _get(f'v2/channels/{slug}/videos', error)
     return entries if isinstance(entries, list) else None
+
+
+def _found_channel(channel: dict) -> dict:
+    """A channel from a search, in the form channel_from_url gives."""
+    user = channel.get('user') or {}
+    return {
+        'name': user.get('username') or channel['slug'],
+        'url': f'https://kick.com/{channel["slug"]}',
+        'platform': 'kick',
+        'channel_id': str(channel['id']) if channel.get('id') else channel['slug'],
+        'handle': channel['slug'],
+        'thumbnail': user.get('profilePic') or user.get('profile_pic'),
+        'followers': channel.get('followers_count'),
+    }
 
 
 def _channel_fields(channel: dict) -> dict:

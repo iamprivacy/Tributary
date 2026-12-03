@@ -171,6 +171,11 @@ describe('channelHelpers Utility', () => {
       expect(isExplicitChannelReference('youtube.com/@testuser')).toBe(true);
     });
 
+    test('accepts a bare YouTube channel id, the end of a /channel/ link', () => {
+      expect(isExplicitChannelReference('UCX6OQ3DkcsbYNE6H8uQQuVA')).toBe(true);
+      expect(normalizeChannelUrl('UCX6OQ3DkcsbYNE6H8uQQuVA')).toBe('https://www.youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA');
+    });
+
     test('rejects a bare word, which could be a search', () => {
       expect(isExplicitChannelReference('testuser')).toBe(false);
     });

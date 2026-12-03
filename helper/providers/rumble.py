@@ -646,6 +646,40 @@ class RumbleExtractor:
         return next(g for g in match.groups() if g is not None)
 
 
+# The channel search page: one <article> per channel, its avatar set in a
+# style block by the class user-image--img--id-N
+SEARCH_URL = "https://rumble.com/search/channel"
+SEARCH_LINK_RE = re.compile(r'href="/(c|user)/([^"?/]+)')
+SEARCH_NAME_RE = re.compile(r'<span class="block truncate">([^<]+)</span>')
+SEARCH_IMAGE_ID_RE = re.compile(r"user-image--img--id-(\w+)")
+SEARCH_FOLLOWERS_RE = re.compile(r"([\d,]+)(?:&nbsp;|\s)*Followers")
+SEARCH_AVATAR_RE = re.compile(r"\.user-image--img--id-(\w+)\s*\{\s*background-image:\s*url\(([^)]+)\)")
+
+
+def parse_channel_search(html: str) -> list[dict]:
+    """The channels on a Rumble channel search page, in its order."""
+    avatars = dict(SEARCH_AVATAR_RE.findall(html))
+    found = []
+    for chunk in re.split(r"<article\b", html)[1:]:
+        chunk = chunk.split("</article>", 1)[0]
+        link = SEARCH_LINK_RE.search(chunk)
+        if not link:
+            continue
+        kind, slug = link.groups()
+        name = SEARCH_NAME_RE.search(chunk)
+        image = SEARCH_IMAGE_ID_RE.search(chunk)
+        followers = SEARCH_FOLLOWERS_RE.search(chunk)
+        found.append({
+            "name": html_unescape(name.group(1)).strip() if name else slug,
+            "url": f"https://rumble.com/{kind}/{slug}",
+            "platform": "rumble",
+            "channel_id": slug,
+            "thumbnail": avatars.get(image.group(1)) if image else None,
+            "followers": int(followers.group(1).replace(",", "")) if followers else None,
+        })
+    return found
+
+
 class RumbleProvider(Provider):
     name = "rumble"
     label = "Rumble"
@@ -655,6 +689,12 @@ class RumbleProvider(Provider):
 
     def __init__(self):
         self.extractor = RumbleExtractor()
+
+    def search_channels(self, query, limit):
+        html = self.extractor._fetch_html(f"{SEARCH_URL}?{urlencode({'q': query})}")
+        if html is None:
+            raise ListError("Could not reach Rumble")
+        return parse_channel_search(html)[:limit]
 
     def channel_from_url(self, url):
         """

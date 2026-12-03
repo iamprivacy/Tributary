@@ -18,7 +18,10 @@ function buildApp({ verifyToken, searchChannels }) {
     ALLOWED_COUNTS: [10, 25, 50, 100],
     SearchTimeoutError,
     SearchCanceledError,
-    searchChannels: searchChannels || jest.fn(),
+    // The route answers with every site's results; these tests drive it through one mock.
+    searchAllSites: searchChannels
+      ? (...args) => searchChannels(...args).then((results) => ({ results, errors: {} }))
+      : jest.fn(),
   };
   const app = express();
   app.use(express.json());
@@ -74,7 +77,7 @@ describe('POST /api/channels/search behavior', () => {
     const app = buildApp({ verifyToken, searchChannels });
     const res = await request(app).post('/api/channels/search').send({ query: 'minecraft' });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ results: [{ channelId: 'UCa', name: 'A' }] });
+    expect(res.body).toEqual({ results: [{ channelId: 'UCa', name: 'A' }], errors: {} });
     expect(searchChannels).toHaveBeenCalledWith('minecraft', 25, expect.objectContaining({
       signal: expect.anything(),
     }));

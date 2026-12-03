@@ -7,17 +7,19 @@ interface ResultsGridProps {
   results: ChannelSearchResult[];
   loading: boolean;
   error: string | null;
-  hasSearched: boolean;
   lastQuery: string;
   pageSize: PageSize;
   onResultClick: (result: ChannelSearchResult) => void;
+  onSubscribe: (result: ChannelSearchResult) => void;
+  // The result whose page is being opened
+  openingChannelId?: string | null;
   onRetry: () => void;
 }
 
 const GRID_CLASSES = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3';
 
 export default function ResultsGrid({
-  results, loading, error, hasSearched, lastQuery, pageSize, onResultClick, onRetry,
+  results, loading, error, lastQuery, pageSize, onResultClick, onSubscribe, openingChannelId, onRetry,
 }: ResultsGridProps) {
   if (loading) {
     return (
@@ -44,14 +46,6 @@ export default function ResultsGrid({
     );
   }
 
-  if (!hasSearched) {
-    return (
-      <Typography variant="body2" className="text-muted-foreground">
-        Enter a search and click Search to find channels on YouTube.
-      </Typography>
-    );
-  }
-
   if (results.length === 0) {
     return (
       <Typography variant="body2" className="text-muted-foreground">
@@ -63,7 +57,13 @@ export default function ResultsGrid({
   return (
     <Box className={GRID_CLASSES}>
       {results.map((r) => (
-        <ChannelCard key={r.channelId} result={r} onClick={() => onResultClick(r)} />
+        <ChannelCard
+          key={r.channelId}
+          result={r}
+          onClick={() => onResultClick(r)}
+          onSubscribe={() => onSubscribe(r)}
+          opening={openingChannelId === r.channelId}
+        />
       ))}
     </Box>
   );

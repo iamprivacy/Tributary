@@ -2,21 +2,23 @@ import React, { useRef } from 'react';
 import { siteLabelForUrl, supportedSitesText } from '../../../platforms'; // Tributary
 import { Button, CircularProgress, Grid, TextField, Typography } from '../../ui';
 import { Add as AddIcon, Clear as ClearIcon, Upload as UploadIcon } from '../../../lib/icons';
-import { isExplicitChannelReference, normalizeChannelUrl } from '../../../utils/channelHelpers';
 import { SubscriptionsFilterValue } from './SubscriptionsFilter';
 
 interface SubscriptionAddBarProps {
   mode: SubscriptionsFilterValue;
   url: string;
   onUrlChange: (value: string) => void;
-  onAddChannel: () => void;
+  // Searches online now instead of after the typing pause
+  onSearchNow: () => void;
   onAddPlaylist: () => void;
   onImport: () => void;
   isAddingChannel: boolean;
+  // The link being looked up, when it is not the typed text (a result's Subscribe)
+  lookupUrl?: string | null;
 }
 
 const MODE_COPY: Record<SubscriptionsFilterValue, { label: string; placeholder: string }> = {
-  channels: { label: 'Search or add a channel', placeholder: `Paste a channel link (${supportedSitesText()}) or @handle` }, // Tributary: other platforms' links
+  channels: { label: 'Search or add a channel', placeholder: `Channel name, link (${supportedSitesText()}) or @handle` }, // Tributary: every site is searched
   playlists: { label: 'Add a new playlist', placeholder: 'Paste a playlist URL' },
 };
 
@@ -24,15 +26,15 @@ const SubscriptionAddBar: React.FC<SubscriptionAddBarProps> = ({
   mode,
   url,
   onUrlChange,
-  onAddChannel,
+  onSearchNow,
   onAddPlaylist,
   onImport,
   isAddingChannel,
+  lookupUrl,
 }) => {
   const isChannels = mode === 'channels';
   const isEmpty = !url.trim();
   const isLookingUp = isChannels && isAddingChannel;
-  const canAddChannel = !isAddingChannel && normalizeChannelUrl(url) !== null;
   const { label, placeholder } = MODE_COPY[mode];
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -47,9 +49,7 @@ const SubscriptionAddBar: React.FC<SubscriptionAddBarProps> = ({
       onAddPlaylist();
       return;
     }
-    // The channel input also searches the list, so Enter adds only what is
-    // plainly a channel; a bare word needs the Channel button.
-    if (canAddChannel && isExplicitChannelReference(url)) onAddChannel();
+    onSearchNow();
   };
 
   return (
@@ -88,29 +88,16 @@ const SubscriptionAddBar: React.FC<SubscriptionAddBarProps> = ({
       <Grid item xs={12} md={4}>
         <Grid container spacing={1.5}>
           {isChannels ? (
-            <>
-              <Grid item xs={6}>
-                <Button
-                  fullWidth
-                  variant="contained"
-                  startIcon={isAddingChannel ? <CircularProgress size={16} color="inherit" /> : <AddIcon />}
-                  onClick={onAddChannel}
-                  disabled={!canAddChannel}
-                >
-                  {isAddingChannel ? 'Looking up...' : 'Channel'}
-                </Button>
-              </Grid>
-              <Grid item xs={6}>
-                <Button
-                  fullWidth
-                  variant="outlined"
-                  startIcon={<UploadIcon />}
-                  onClick={onImport}
-                >
-                  Import
-                </Button>
-              </Grid>
-            </>
+            <Grid item xs={12}>
+              <Button
+                fullWidth
+                variant="outlined"
+                startIcon={<UploadIcon />}
+                onClick={onImport}
+              >
+                Import
+              </Button>
+            </Grid>
           ) : (
             <Grid item xs={12}>
               <Button
@@ -131,7 +118,7 @@ const SubscriptionAddBar: React.FC<SubscriptionAddBarProps> = ({
           <div role="status" className="flex items-center gap-2">
             <CircularProgress size={14} />
             <Typography variant="body2" color="text.secondary">
-              Looking up channel on {siteLabelForUrl(url)}... this can take a few seconds.
+              Looking up channel on {siteLabelForUrl(lookupUrl || url)}... this can take a few seconds.
             </Typography>
           </div>
         </Grid>

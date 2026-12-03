@@ -55,9 +55,11 @@ jest.mock('../../hooks/useConfig');
 
 // Mock react-router-dom
 const mockParams = { channel_id: 'UC123456' };
+const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
   useParams: () => mockParams,
+  useNavigate: () => mockNavigate,
 }));
 
 jest.mock('axios', () => ({
@@ -108,6 +110,29 @@ describe('ChannelPage Component', () => {
     });
     dialogPropsStore.current = null;
     channelVideosPropsStore.current = null;
+  });
+
+  describe('A channel not subscribed to', () => {
+    const lookedAt = { ...mockChannel, enabled: false, platform: 'kick', url: 'https://kick.com/tech' };
+
+    test('offers Follow, which hands the channel to the add flow, and hides its settings', async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue(lookedAt) });
+      render(<BrowserRouter><ChannelPage token={mockToken} /></BrowserRouter>);
+
+      const follow = await screen.findByRole('button', { name: 'Follow' });
+      expect(screen.queryByText('Channel Settings')).not.toBeInTheDocument();
+
+      follow.click();
+      expect(mockNavigate).toHaveBeenCalledWith('/subscriptions', { state: { addChannelUrl: 'https://kick.com/tech' } });
+    });
+
+    test('a subscribed channel shows its settings and no Subscribe button', async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannel, enabled: true }) });
+      render(<BrowserRouter><ChannelPage token={mockToken} /></BrowserRouter>);
+
+      expect(await screen.findByText('Channel Settings')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Subscribe' })).not.toBeInTheDocument();
+    });
   });
 
   describe('Auto-download toggles', () => {

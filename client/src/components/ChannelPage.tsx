@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Card, CardContent, Grid, Typography, Box, Tooltip, Chip, Popover, Dialog, DialogTitle, DialogContent, Button } from './ui';
 import { Settings as SettingsIcon, Clock as AccessTimeIcon, Filter as FilterAltIcon } from 'lucide-react';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -13,6 +13,7 @@ import SubscriptionsBackButton from './shared/SubscriptionsBackButton';
 import OpenInYouTubeLink from './shared/OpenInYouTubeLink';
 import { youtubeChannelUrl } from '../utils/youtubeUrls';
 import { PlatformIcon } from './shared/PlatformBadge'; // Tributary
+import { followWords } from '../platforms'; // Tributary
 import CreatorChannels from './ChannelPage/CreatorChannels'; // Tributary
 import SubFolderChip from './Subscriptions/components/chips/SubFolderChip';
 import QualityChip from './Subscriptions/components/chips/QualityChip';
@@ -37,6 +38,9 @@ function ChannelPage({ token }: ChannelPageProps) {
   const [regexDialogOpen, setRegexDialogOpen] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const { channel_id } = useParams();
+  const navigate = useNavigate();
+  // Only looked at, from a search: it can be subscribed to, but has no settings yet
+  const notSubscribed = channel?.enabled === false;
   const { config, loading: configLoading } = useConfig(token);
   const globalPreferredResolution = config.preferredResolution || '1080';
 
@@ -462,6 +466,15 @@ function ChannelPage({ token }: ChannelPageProps) {
                   {channel && (
                     <Box className="flex items-center gap-3 shrink-0">
                       <PlatformIcon platform={channel.platform} size={28} />
+                      {notSubscribed && (
+                        <Button
+                          size="small"
+                          variant="contained"
+                          onClick={() => navigate('/subscriptions', { state: { addChannelUrl: channel.url } })}
+                        >
+                          {followWords(channel.platform).action}
+                        </Button>
+                      )}
                       {channel_id && (
                         <OpenInYouTubeLink
                           href={channel.platform && channel.platform !== 'youtube' ? channel.url : youtubeChannelUrl(channel_id)}
@@ -525,6 +538,7 @@ function ChannelPage({ token }: ChannelPageProps) {
         </CardContent>
       </Card>
 
+      {!notSubscribed && (
       <Card elevation={3} className="mb-4 flex flex-col justify-center">
         <CardContent
           style={{
@@ -675,6 +689,7 @@ function ChannelPage({ token }: ChannelPageProps) {
           )}
         </CardContent>
       </Card>
+      )}
 
       <ChannelVideos
         token={token}

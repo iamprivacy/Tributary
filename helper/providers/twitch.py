@@ -37,6 +37,12 @@ NOT_CHANNELS = {
 }
 LOGIN = re.compile(r'\w{1,25}')
 
+SEARCH_QUERY = '''query($query: String!, $first: Int) {
+  searchUsers(userQuery: $query, first: $first) {
+    edges { node { id login displayName profileImageURL(width: 300) followers { totalCount } } }
+  }
+}'''
+
 USER_QUERY = '''query($login: String!) {
   user(login: $login) {
     id login displayName description
@@ -168,6 +174,14 @@ class TwitchProvider(Provider):
             'banner': user.get('bannerImageURL'),
             'description': user.get('description') or None,
         }
+
+    def search_channels(self, query, limit):
+        data = _gql(SEARCH_QUERY, {'query': query, 'first': limit})
+        if data is None:
+            raise ListError('Could not reach Twitch')
+        edges = (data.get('searchUsers') or {}).get('edges') or []
+        nodes = [(edge or {}).get('node') or {} for edge in edges]
+        return [_found_user(node) for node in nodes if node.get('login')][:limit]
 
     def list_videos(self, channel, limit, known):
         """
@@ -375,6 +389,19 @@ def _gql_once(query: str, variables: dict) -> Optional[Answer]:
     answer.errors = list(errors) if isinstance(errors, list) else [errors]
     return answer
 
+
+
+def _found_user(node: dict) -> dict:
+    """A channel from a search, in the form channel_from_url gives."""
+    return {
+        'name': node.get('displayName') or node['login'],
+        'url': f'https://www.twitch.tv/{node["login"]}',
+        'platform': 'twitch',
+        'channel_id': node.get('id') or node['login'],
+        'handle': node['login'],
+        'thumbnail': node.get('profileImageURL'),
+        'followers': (node.get('followers') or {}).get('totalCount'),
+    }
 
 
 def _video(node: dict) -> dict:

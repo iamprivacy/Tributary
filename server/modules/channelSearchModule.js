@@ -4,6 +4,15 @@ const logger = require('../logger');
 const { Channel } = require('../models');
 const youtubeApi = require('./youtubeApi');
 const { buildChannelUrl } = require('./constants/youtube');
+const platforms = require('./platforms');
+const { BOT_CHECK_CODE } = require('./ytdlpBotCheck');
+
+// The other sites answer within their own 20 s; the route allows 60 s in all.
+const SITE_SEARCH_TIMEOUT_MS = 45_000;
+// Results per other site: enough to find a channel without burying YouTube's.
+const SITE_SEARCH_LIMIT = 10;
+// The order sites follow YouTube in, as in the client's platform filters
+const SITE_ORDER = ['rumble', 'twitch', 'kick', 'odysee', 'bitchute'];
 
 const SEARCH_TIMEOUT_MS = 60_000;
 const ALLOWED_COUNTS = [10, 25, 50, 100];
@@ -15,7 +24,84 @@ class SearchTimeoutError extends Error {
   constructor() { super('Search timed out'); this.name = 'SearchTimeoutError'; }
 }
 
+// What the client shows for a site that could not be searched
+function siteErrorText(err) {
+  if (err instanceof SearchTimeoutError) return 'Search timed out';
+  if (err?.code === BOT_CHECK_CODE) return err.message;
+  return 'Search failed';
+}
+
 class ChannelSearchModule {
+  /**
+   * Channels for a name on YouTube and every other site at once. A site that
+   * fails is named in errors; only when every site fails does the search
+   * fail, with YouTube's error.
+   * @returns {Promise<{results: Array<Object>, errors: Object<string, string>}>}
+   */
+  async searchAllSites(query, count, { signal } = {}) {
+    const [youtube, sites] = await Promise.allSettled([
+      this.searchChannels(query, count, { signal }),
+      this._searchOtherSites(query, Math.min(count, SITE_SEARCH_LIMIT), signal),
+    ]);
+    if (signal?.aborted) throw new SearchCanceledError();
+    if (youtube.status === 'rejected' && youtube.reason instanceof SearchCanceledError) throw youtube.reason;
+    if (youtube.status === 'rejected' && sites.status === 'rejected') throw youtube.reason;
+
+    const errors = {};
+    let results = [];
+    if (youtube.status === 'fulfilled') {
+      results = youtube.value;
+    } else {
+      logger.warn({ err: youtube.reason, query }, 'YouTube channel search failed; other sites still answer');
+      errors.youtube = siteErrorText(youtube.reason);
+    }
+    if (sites.status === 'fulfilled') {
+      const others = sites.value.results;
+      await this._applySubscriptionStatus(others);
+      results = results.concat(others);
+      Object.assign(errors, sites.value.errors);
+    } else {
+      logger.warn({ err: sites.reason, query }, 'Other sites channel search failed');
+      for (const site of SITE_ORDER) errors[site] = 'Search failed';
+    }
+    return { results, errors };
+  }
+
+  // The helper's answer, as search results in SITE_ORDER
+  async _searchOtherSites(query, limit, signal) {
+    const answer = await platforms.runHelper(['search', query, String(limit)], {
+      timeoutMs: SITE_SEARCH_TIMEOUT_MS,
+      signal,
+    });
+    const found = answer.results && typeof answer.results === 'object' ? answer.results : {};
+    const results = [];
+    const seenIds = new Set();
+    for (const site of SITE_ORDER) {
+      for (const entry of Array.isArray(found[site]) ? found[site] : []) {
+        const channelId = platforms.channelIdFor(site, entry?.channel_id);
+        // Only links on the site itself: the card opens them and the add flow reads them
+        if (!channelId || seenIds.has(channelId) || platforms.platformForUrl(entry.url) !== site) continue;
+        seenIds.add(channelId);
+        results.push({
+          channelId,
+          name: entry.name || entry.handle || String(entry.channel_id),
+          handle: entry.handle || null,
+          url: entry.url,
+          thumbnailUrl: typeof entry.thumbnail === 'string' && /^https:\/\//i.test(entry.thumbnail) ? entry.thumbnail : null,
+          subscriberCount: typeof entry.followers === 'number' ? entry.followers : null,
+          videoCount: null,
+          description: null,
+          platform: site,
+        });
+      }
+    }
+    const errors = {};
+    for (const [site, text] of Object.entries(answer.errors || {})) {
+      if (SITE_ORDER.includes(site)) errors[site] = String(text).slice(0, 200);
+    }
+    return { results, errors };
+  }
+
   async searchChannels(query, count, { signal } = {}) {
     if (!ALLOWED_COUNTS.includes(count)) {
       throw new Error(`count must be one of ${ALLOWED_COUNTS.join(', ')}`);
@@ -59,6 +145,7 @@ class ChannelSearchModule {
     const withUrls = results.map((r) => ({
       ...r,
       url: buildChannelUrl(r.channelId),
+      platform: 'youtube',
     }));
     await this._applySubscriptionStatus(withUrls);
     logger.info({ query, count, resultCount: withUrls.length, source }, 'channel search complete');

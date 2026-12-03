@@ -29,7 +29,6 @@ import {
   TableChart as TableChartIcon,
   ViewList as ViewListIcon,
   Save as SaveIcon,
-  Search as SearchIcon,
   MoreVert as MoreVertIcon,
 } from '../lib/icons';
 import { Undo2 as UndoIcon, FolderOpen as FolderSpecialIcon } from 'lucide-react';
@@ -48,7 +47,6 @@ import ChannelCard from './Subscriptions/components/ChannelCard';
 import ChannelListRow, { CHANNEL_LIST_DESKTOP_TEMPLATE } from './Subscriptions/components/ChannelListRow';
 import {
   channelMatchesFilter,
-  isExplicitChannelReference,
   DEFAULT_SUBFOLDER_KEY,
   normalizeSubFolderKey,
   formatSubFolderLabel,
@@ -70,6 +68,8 @@ import AddPlaylistDialog from './Subscriptions/components/AddPlaylistDialog';
 import AddChannelSettingsDialog from './Subscriptions/components/AddChannelSettingsDialog';
 import { NewChannelSettings, PendingChannel } from './Subscriptions/newChannelSettings';
 import PlaylistListBlock from './Subscriptions/components/PlaylistListBlock';
+import OnlineChannelResults from './Subscriptions/components/OnlineChannelResults';
+import { ChannelSearchResult } from './FindChannels/types';
 import LoadMoreFailed from './shared/LoadMoreFailed';
 import DownloadPercentInfo from './Subscriptions/components/DownloadPercentInfo';
 import { useActiveImport } from '../hooks/useActiveImport';
@@ -82,6 +82,9 @@ type SortOrder = 'asc' | 'desc';
 
 const AUTO_DOWNLOADS_COLUMN_LABEL = 'Auto downloads';
 const CHANNEL_SEARCH_DEBOUNCE_MS = 300;
+// Every site is searched once typing pauses this long, from this many characters
+const ONLINE_SEARCH_DELAY_MS = 1000;
+const ONLINE_SEARCH_MIN_CHARS = 3;
 const CHANNEL_LIST_MESSAGE_TYPES = ['channelsUpdated'];
 const CHANNEL_REFRESH_DEBOUNCE_MS = 1000;
 
@@ -119,6 +122,8 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
   const [page, setPage] = useState(1);
   // The add bar's text, applied to the channel list once typing pauses.
   const [channelSearch, setChannelSearch] = useState('');
+  // The same text, searched on every site (OnlineChannelResults)
+  const [onlineQuery, setOnlineQuery] = useState('');
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [channelToDelete, setChannelToDelete] = useState<Channel | null>(null);
   const [playlistDeleteConfirmOpen, setPlaylistDeleteConfirmOpen] = useState(false);
@@ -194,7 +199,7 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
   const deletedSet = useMemo(() => new Set(deletedChannels), [deletedChannels]);
 
   // Held while a lookup runs, so a URL being added (typed, or handed over from
-  // Find Channels) does not empty the list behind the lookup.
+  // a channel page) does not empty the list behind the lookup.
   useEffect(() => {
     if (isAddingChannel) return;
     const next = typeFilter === 'channels' ? newSubscriptionUrl.trim() : '';
@@ -203,6 +208,22 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
       return;
     }
     const timer = setTimeout(() => setChannelSearch(next), CHANNEL_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [newSubscriptionUrl, typeFilter, isAddingChannel]);
+
+  // A lookup in flight (Subscribe, or a hand-over from a channel page) already
+  // reads the channel, so it is not searched online as well.
+  useEffect(() => {
+    if (isAddingChannel) return undefined;
+    const typed = typeFilter === 'channels' ? newSubscriptionUrl.trim() : '';
+    // A half-typed @handle is searched as a name: looking it up would store
+    // whichever channel the partial handle names. Enter looks it up exactly.
+    const next = /^@[^/.]*$/.test(typed) ? typed.slice(1) : typed;
+    if (next.length < ONLINE_SEARCH_MIN_CHARS) {
+      setOnlineQuery('');
+      return undefined;
+    }
+    const timer = setTimeout(() => setOnlineQuery(next), ONLINE_SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [newSubscriptionUrl, typeFilter, isAddingChannel]);
 
@@ -312,13 +333,25 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
     return true;
   }, []);
 
-  const handleAddChannel = async () => {
-    if (!newSubscriptionUrl.trim()) return;
-    const result = await lookupChannel(newSubscriptionUrl);
-    if (showChannelLookupResult(result)) {
-      setNewSubscriptionUrl('');
-    }
+  const handleSearchNow = () => {
+    const next = newSubscriptionUrl.trim();
+    if (next) setOnlineQuery(next);
   };
+
+  const [subscribingUrl, setSubscribingUrl] = useState<string | null>(null);
+  const handleSubscribeResult = useCallback(async (result: ChannelSearchResult) => {
+    setSubscribingUrl(result.url);
+    try {
+      showChannelLookupResult(await lookupChannel(result.url));
+    } finally {
+      setSubscribingUrl(null);
+    }
+  }, [lookupChannel, showChannelLookupResult]);
+
+  const showMessage = useCallback((message: string) => {
+    setDialogMessage(message);
+    setDialogOpen(true);
+  }, []);
 
   const handleChannelSettingsConfirm = (settings: NewChannelSettings) => {
     if (!channelSettingsDialog) return;
@@ -331,7 +364,7 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
     setChannelSettingsDialog(null);
   };
 
-  // Auto-add handoff from Find on YouTube / AddChannelDialog: consume the
+  // Auto-add handoff from a channel page or AddChannelDialog: consume the
   // navigation state once, prefill the add bar, and kick off the existing add flow.
   const autoAddConsumedRef = useRef(false);
   useEffect(() => {
@@ -408,10 +441,6 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
 
   const handleRegexClose = () => {
     setRegexPopoverAnchor(null);
-  };
-
-  const handleFindOnYouTube = () => {
-    navigate(`/subscriptions/find?q=${encodeURIComponent(channelSearch)}`);
   };
 
   const handleViewChange = (_: React.MouseEvent<HTMLElement>, next: ViewMode | null) => {
@@ -497,10 +526,11 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
             mode={typeFilter}
             url={newSubscriptionUrl}
             onUrlChange={setNewSubscriptionUrl}
-            onAddChannel={handleAddChannel}
+            onSearchNow={handleSearchNow}
             onAddPlaylist={() => setAddPlaylistOpen(true)}
             onImport={handleOpenSubscriptions}
             isAddingChannel={isAddingChannel}
+            lookupUrl={subscribingUrl}
           />
 
           <SubscriptionsFilter
@@ -695,14 +725,10 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
                 <Typography color="text.secondary" style={{ overflowWrap: 'anywhere' }}>
                   {`No channels match "${channelSearch}".`}
                 </Typography>
-                {isExplicitChannelReference(channelSearch) ? (
+                {channelSearch.length >= ONLINE_SEARCH_MIN_CHARS && (
                   <Typography variant="body2" color="text.secondary">
-                    Use the Channel button above to add it.
+                    Channels found online are below.
                   </Typography>
-                ) : (
-                  <Button variant="outlined" startIcon={<SearchIcon size={16} />} onClick={handleFindOnYouTube}>
-                    Find on YouTube
-                  </Button>
                 )}
               </div>
             ) : displayChannels.length === 0 ? (
@@ -820,6 +846,15 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
               </>
             )}
           </div>
+
+          {typeFilter === 'channels' && (
+            <OnlineChannelResults
+              token={token}
+              query={onlineQuery}
+              onSubscribe={handleSubscribeResult}
+              onError={showMessage}
+            />
+          )}
         </div>
       </div>
 

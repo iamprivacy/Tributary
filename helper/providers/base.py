@@ -28,6 +28,7 @@ class ChannelInfo(TypedDict, total=False):
     handle: Optional[str]  # the login or slug the channel's link uses, when that differs from channel_id
     thumbnail: Optional[str]  # avatar
     banner: Optional[str]
+    followers: Optional[int]  # from a channel search, when the site gives it
     # Set when the URL was a video rather than the channel itself
     video_title: Optional[str]
     video_id: Optional[str]
@@ -164,6 +165,13 @@ class Provider:
     def channel_from_url(self, url: str) -> Optional[ChannelInfo]:
         """Channel info read from a channel URL without yt-dlp, or None."""
         return None
+
+    def search_channels(self, query: str, limit: int) -> list[ChannelInfo]:
+        """
+        Channels the site finds for a name, best match first, at most
+        `limit`. Raises ListError when the site can't be searched.
+        """
+        return []
 
     def list_videos(self, channel, limit: int, known: set[str]) -> list[VideoInfo]:
         """

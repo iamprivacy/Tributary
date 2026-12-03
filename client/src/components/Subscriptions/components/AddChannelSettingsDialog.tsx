@@ -82,7 +82,7 @@ const AddChannelSettingsDialog: React.FC<AddChannelSettingsDialogProps> = ({
           {channel.restored && (
             <Alert severity="info">
               <Typography variant="body2">
-                Previously subscribed. Its saved settings are filled in below.
+                Saved settings for this channel are filled in below.
               </Typography>
             </Alert>
           )}

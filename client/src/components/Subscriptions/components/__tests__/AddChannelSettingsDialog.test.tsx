@@ -102,10 +102,10 @@ describe('AddChannelSettingsDialog', () => {
     expect(screen.getByText(/couldn't detect this channel's tabs/)).toBeInTheDocument();
   });
 
-  test('notes that a previously subscribed channel keeps its saved settings', () => {
+  test('notes that a known channel keeps its saved settings', () => {
     renderDialog({ channel: { ...channel, restored: true } });
 
-    expect(screen.getByText(/Previously subscribed/)).toBeInTheDocument();
+    expect(screen.getByText('Saved settings for this channel are filled in below.')).toBeInTheDocument();
   });
 
   test('warns when automatic downloads are turned off globally', () => {

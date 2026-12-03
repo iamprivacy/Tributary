@@ -18,6 +18,11 @@ jest.mock('../youtubeApi', () => ({
   YoutubeApiErrorCode: { QUOTA_EXCEEDED: 'QUOTA_EXCEEDED', CANCELED: 'CANCELED' },
 }));
 
+jest.mock('../platforms', () => {
+  const actual = jest.requireActual('../platforms');
+  return { runHelper: jest.fn(), channelIdFor: actual.channelIdFor, platformForUrl: actual.platformForUrl };
+});
+
 describe('channelSearchModule', () => {
   let channelSearchModule;
   let ytDlpRunner;
@@ -68,6 +73,7 @@ describe('channelSearchModule', () => {
       videoCount: null,
       description: 'A channel about alpha things',
       subscribed: false,
+      platform: 'youtube',
     }]);
   });
 
@@ -191,6 +197,84 @@ describe('channelSearchModule', () => {
         channelSearchModule.searchChannels('alpha', 10, {})
       ).rejects.toBeInstanceOf(channelSearchModule.SearchCanceledError);
       expect(ytDlpRunner.run).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('searchAllSites', () => {
+    let platforms;
+    beforeEach(() => {
+      platforms = require('../platforms');
+    });
+
+    const twitchEntry = {
+      name: 'Timcast', url: 'https://www.twitch.tv/timcast', platform: 'twitch', channel_id: '27758469',
+      handle: 'timcast', thumbnail: 'https://img/t.jpg', followers: 154,
+    };
+
+    test('YouTube first, then the other sites in order, each marked with its site', async () => {
+      ytDlpRunner.run.mockResolvedValueOnce(ndjsonEntry() + '\n');
+      platforms.runHelper.mockResolvedValueOnce({
+        results: {
+          kick: [{ name: 'K', url: 'https://kick.com/k', channel_id: '9', handle: 'k', thumbnail: null }],
+          twitch: [twitchEntry],
+          rumble: [{ name: 'Elsewhere', url: 'https://evil.example/c/x', channel_id: 'x' }],
+        },
+        errors: { odysee: 'Could not reach Odysee' },
+      });
+      Channel.findAll.mockResolvedValueOnce([]).mockResolvedValueOnce([{ channel_id: 'twitch-27758469' }]);
+
+      const { results, errors } = await channelSearchModule.searchAllSites('tim', 25, {});
+
+      expect(platforms.runHelper).toHaveBeenCalledWith(['search', 'tim', '10'], expect.objectContaining({ timeoutMs: 45000 }));
+      expect(results.map((r) => [r.platform, r.channelId])).toEqual([
+        ['youtube', 'UCaaaaaaaaaaaaaaaaaaaaaa'],
+        ['twitch', 'twitch-27758469'],
+        ['kick', 'kick-9'],
+      ]);
+      expect(results[1]).toEqual(expect.objectContaining({
+        name: 'Timcast', handle: 'timcast', url: 'https://www.twitch.tv/timcast',
+        thumbnailUrl: 'https://img/t.jpg', subscriberCount: 154, subscribed: true,
+      }));
+      expect(results[2].subscribed).toBe(false);
+      expect(errors).toEqual({ odysee: 'Could not reach Odysee' });
+    });
+
+    test('a failed YouTube search still answers with the other sites', async () => {
+      ytDlpRunner.run.mockRejectedValueOnce(Object.assign(new Error('t'), { code: 'YTDLP_TIMEOUT' }));
+      platforms.runHelper.mockResolvedValueOnce({ results: { twitch: [twitchEntry] }, errors: {} });
+
+      const { results, errors } = await channelSearchModule.searchAllSites('tim', 10, {});
+
+      expect(results.map((r) => r.platform)).toEqual(['twitch']);
+      expect(errors).toEqual({ youtube: 'Search timed out' });
+    });
+
+    test('a failed helper still answers with YouTube and names every other site', async () => {
+      ytDlpRunner.run.mockResolvedValueOnce(ndjsonEntry() + '\n');
+      platforms.runHelper.mockRejectedValueOnce(new Error('no python'));
+
+      const { results, errors } = await channelSearchModule.searchAllSites('tim', 10, {});
+
+      expect(results).toHaveLength(1);
+      expect(Object.keys(errors)).toEqual(['rumble', 'twitch', 'kick', 'odysee', 'bitchute']);
+    });
+
+    test('fails with YouTube\'s error when every site fails', async () => {
+      ytDlpRunner.run.mockRejectedValueOnce(Object.assign(new Error('t'), { code: 'YTDLP_TIMEOUT' }));
+      platforms.runHelper.mockRejectedValueOnce(new Error('no python'));
+
+      await expect(channelSearchModule.searchAllSites('tim', 10, {}))
+        .rejects.toBeInstanceOf(channelSearchModule.SearchTimeoutError);
+    });
+
+    test('a cancelled search is a SearchCanceledError', async () => {
+      const controller = new AbortController();
+      controller.abort();
+      ytDlpRunner.run.mockRejectedValueOnce(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      platforms.runHelper.mockRejectedValueOnce(Object.assign(new Error('cancelled'), { code: 'ABORTED' }));
+
+      await expect(channelSearchModule.searchAllSites('tim', 10, { signal: controller.signal }))
+        .rejects.toBeInstanceOf(channelSearchModule.SearchCanceledError);
     });
   });
 });

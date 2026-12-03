@@ -27,6 +27,7 @@ import os
 import platform as platform_info
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from types import SimpleNamespace
 
@@ -124,6 +125,27 @@ def video(url, _options):
     return info
 
 
+MAX_SEARCH_QUERY = 200
+
+
+def search(query, limit):
+    """Every other site's channels for a name, searched at once; a site that fails is named in errors."""
+    query = query.strip()
+    if not query or len(query) > MAX_SEARCH_QUERY:
+        raise CliError(f'query must be 1 to {MAX_SEARCH_QUERY} characters')
+    providers = [p for p in registry.PROVIDERS if p.name != 'youtube']
+    results, errors = {}, {}
+    with ThreadPoolExecutor(len(providers)) as pool:
+        futures = {p.name: pool.submit(p.search_channels, query, limit) for p in providers}
+        for name, future in futures.items():
+            try:
+                results[name] = future.result()
+            except Exception as e:
+                logging.getLogger(__name__).warning(f'{name} channel search failed: {e}')
+                errors[name] = str(e)
+    return {'results': results, 'errors': errors}
+
+
 def live_status(options):
     channels = options.get('channels')
     if not isinstance(channels, list) or not all(isinstance(c, dict) for c in channels):
@@ -182,13 +204,17 @@ def tools(options):
 def run(argv) -> dict:
     command, args = (argv[1], argv[2:]) if len(argv) > 1 else (None, [])
     handlers = {'platform': (platform, 1), 'channel': (channel, 1), 'video': (video, 1), 'list': (list_videos, 2),
-                'clips': (list_clips, 2),
+                'clips': (list_clips, 2), 'search': (search, 2),
                 'live-status': (live_status, 0), 'tools': (tools, 0)}
     if command not in handlers or len(args) != handlers[command][1]:
-        raise CliError('usage: cli.py platform|channel|video <url> | list|clips <url> <limit> | live-status')
+        raise CliError('usage: cli.py platform|channel|video <url> | list|clips <url> <limit> | search <query> <limit> | live-status')
     handler = handlers[command][0]
     if command == 'platform':
         return handler(args[0])
+    if command == 'search':
+        if not args[1].isdigit() or not 1 <= int(args[1]) <= 50:
+            raise CliError('limit must be a number from 1 to 50')
+        return handler(args[0], int(args[1]))
     options = read_input()
     ytdlp.COOKIE_FILE = options.get('cookies') or None
     if command in ('live-status', 'tools'):

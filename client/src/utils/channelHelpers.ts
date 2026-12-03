@@ -1,6 +1,9 @@
 import { cleanSharedUrl } from './cleanSharedUrl'; // Tributary: strips share tags
 import { OTHER_SITE, platformOfUrl } from '../platforms'; // Tributary: other platforms' links
 
+// A YouTube channel id on its own, as the end of a /channel/ link
+const YOUTUBE_CHANNEL_ID = /^UC[\w-]{22}$/;
+
 export const normalizeChannelUrl = (input: string): string | null => {
   try {
     // Tributary: share tags are dropped first
@@ -8,6 +11,10 @@ export const normalizeChannelUrl = (input: string): string | null => {
 
     if (!url) {
       return null;
+    }
+
+    if (YOUTUBE_CHANNEL_ID.test(url)) {
+      return `https://www.youtube.com/channel/${url}`;
     }
 
     if (!url.includes('.') && !url.includes('/')) {
@@ -46,11 +53,13 @@ export const normalizeChannelUrl = (input: string): string | null => {
   }
 };
 
-// True for input that names a channel outright (a URL or an @handle). A bare
-// word also normalizes to a handle, but it may just as well be a search.
+// True for input that names a channel outright (a URL, an @handle or a
+// YouTube channel id). A bare word also normalizes to a handle, but it may
+// just as well be a search.
 export const isExplicitChannelReference = (input: string): boolean => {
   const trimmed = input.trim();
-  const looksExplicit = trimmed.startsWith('@') || trimmed.includes('/') || trimmed.includes('.');
+  const looksExplicit = trimmed.startsWith('@') || trimmed.includes('/') || trimmed.includes('.')
+    || YOUTUBE_CHANNEL_ID.test(trimmed);
   return looksExplicit && normalizeChannelUrl(trimmed) !== null;
 };
 

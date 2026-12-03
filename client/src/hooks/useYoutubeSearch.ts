@@ -16,6 +16,8 @@ export interface YoutubeSearch<T> {
   results: T[];
   loading: boolean;
   error: string | null;
+  // Sites the server could not search, with why (channel search only)
+  errors: Record<string, string>;
   search: (query: string, count: PageSize) => Promise<void>;
   cancel: () => void;
 }
@@ -35,6 +37,7 @@ export function useYoutubeSearch<T>(
   const [results, setResults] = useState<T[]>(() => initialResults ?? []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -51,6 +54,7 @@ export function useYoutubeSearch<T>(
     controllerRef.current = controller;
     setLoading(true);
     setError(null);
+    setErrors({});
     setResults([]);
 
     try {
@@ -66,6 +70,7 @@ export function useYoutubeSearch<T>(
       if (controllerRef.current !== controller) return;
       const decoded: T[] = (res.data.results || []).map(source.decode);
       setResults(decoded);
+      setErrors(res.data.errors && typeof res.data.errors === 'object' ? res.data.errors : {});
       source.onResults?.(query, count, decoded);
     } catch (err: unknown) {
       if (axios.isCancel(err)) {
@@ -85,5 +90,5 @@ export function useYoutubeSearch<T>(
     controllerRef.current?.abort();
   }, []);
 
-  return { results, loading, error, search, cancel };
+  return { results, loading, error, errors, search, cancel };
 }

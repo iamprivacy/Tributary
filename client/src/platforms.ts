@@ -42,6 +42,14 @@ const KNOWN: Platform[] = [
 
 const BY_KEY = new Map(KNOWN.map((platform) => [platform.key, platform]));
 
+// What keeping up with a channel is called on its site
+const FOLLOW_SITES = new Set(['twitch', 'kick']);
+export function followWords(key: string | null | undefined): { action: string; done: string } {
+  return FOLLOW_SITES.has((key ?? '').toLowerCase())
+    ? { action: 'Follow', done: 'Following' }
+    : { action: 'Subscribe', done: 'Subscribed' };
+}
+
 // The order platforms appear in filters
 export const PLATFORM_ORDER = KNOWN.map((platform) => platform.key);
 

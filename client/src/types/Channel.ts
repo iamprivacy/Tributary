@@ -19,6 +19,8 @@ export interface Channel {
   url: string;
   // Tributary: the source platform; youtube when absent
   platform?: string;
+  // False for a channel only looked at, not subscribed to (or one removed)
+  enabled?: boolean;
   uploader: string;
   channel_id?: string;
   description?: string;

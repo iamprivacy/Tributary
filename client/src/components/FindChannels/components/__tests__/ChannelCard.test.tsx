@@ -15,9 +15,16 @@ const base: ChannelSearchResult = {
   subscribed: false,
 };
 
+const renderCard = (overrides: Partial<ChannelSearchResult> = {}, props: Partial<React.ComponentProps<typeof ChannelCard>> = {}) => {
+  const onClick = jest.fn();
+  const onSubscribe = jest.fn();
+  render(<ChannelCard result={{ ...base, ...overrides }} onClick={onClick} onSubscribe={onSubscribe} {...props} />);
+  return { onClick, onSubscribe };
+};
+
 describe('ChannelCard', () => {
   test('renders name, handle, and formatted counts', () => {
-    render(<ChannelCard result={base} onClick={jest.fn()} />);
+    renderCard();
 
     expect(screen.getByText('Alpha Channel')).toBeInTheDocument();
     expect(screen.getByText('@alpha')).toBeInTheDocument();
@@ -26,62 +33,75 @@ describe('ChannelCard', () => {
   });
 
   test('omits subscriber and video counts when null', () => {
-    render(
-      <ChannelCard
-        result={{ ...base, subscriberCount: null, videoCount: null, handle: null }}
-        onClick={jest.fn()}
-      />
-    );
+    renderCard({ subscriberCount: null, videoCount: null, handle: null });
 
     expect(screen.queryByText(/subscribers/)).not.toBeInTheDocument();
     expect(screen.queryByText(/videos/)).not.toBeInTheDocument();
     expect(screen.queryByText(/@/)).not.toBeInTheDocument();
   });
 
-  test('shows the Subscribed badge only when subscribed', () => {
-    const { rerender } = render(<ChannelCard result={base} onClick={jest.fn()} />);
-    expect(screen.queryByText('Subscribed')).not.toBeInTheDocument();
-
-    rerender(<ChannelCard result={{ ...base, subscribed: true }} onClick={jest.fn()} />);
-    expect(screen.getByText('Subscribed')).toBeInTheDocument();
+  test('marks the card with its site, YouTube when none is given', () => {
+    renderCard();
+    expect(screen.getByRole('img', { name: 'YouTube' })).toBeInTheDocument();
   });
 
-  test('invokes onClick when activated', () => {
-    const onClick = jest.fn();
-    render(<ChannelCard result={base} onClick={onClick} />);
+  test('clicking the card opens the channel', () => {
+    const { onClick, onSubscribe } = renderCard();
 
-    fireEvent.click(screen.getByRole('button', { name: /add alpha channel/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'View Alpha Channel on YouTube' }));
 
     expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onSubscribe).not.toHaveBeenCalled();
   });
 
-  test('labels a subscribed card as View instead of Add', () => {
-    render(<ChannelCard result={{ ...base, subscribed: true }} onClick={jest.fn()} />);
+  test('Subscribe subscribes without opening the channel', () => {
+    const { onClick, onSubscribe } = renderCard();
 
-    expect(screen.getByRole('button', { name: /view alpha channel/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Subscribe Alpha Channel' }));
+
+    expect(onSubscribe).toHaveBeenCalledTimes(1);
+    expect(onClick).not.toHaveBeenCalled();
   });
 
-  test('links to the channel on YouTube outside the card action', () => {
-    render(<ChannelCard result={base} onClick={jest.fn()} />);
+  test('a subscribed channel shows a disabled Subscribed button', () => {
+    renderCard({ subscribed: true });
+    expect(screen.getByRole('button', { name: 'Subscribed to Alpha Channel' })).toBeDisabled();
+  });
 
+  test('Twitch and Kick channels are followed, with followers', () => {
+    renderCard({ platform: 'kick', url: 'https://kick.com/alpha', subscriberCount: 77, videoCount: null });
+
+    expect(screen.getByRole('button', { name: 'Follow Alpha Channel' })).toBeEnabled();
+    expect(screen.getByText('77 followers')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Kick' })).toBeInTheDocument();
+  });
+
+  test('links to the channel on its own site outside the card action', () => {
+    const { onClick } = renderCard({ platform: 'rumble', url: 'https://rumble.com/c/alpha' });
+
+    const link = screen.getByRole('link', { name: 'Open in Rumble' });
+    expect(link).toHaveAttribute('href', 'https://rumble.com/c/alpha');
+    fireEvent.click(link);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  test('links YouTube channels to YouTube', () => {
+    renderCard();
     expect(screen.getByRole('link', { name: 'Open Alpha Channel in YouTube' })).toHaveAttribute(
       'href',
       'https://www.youtube.com/channel/UCa'
     );
   });
 
-  test('does not invoke onClick when the YouTube link is clicked', () => {
-    const onClick = jest.fn();
-    render(<ChannelCard result={base} onClick={onClick} />);
+  test('shows progress and blocks a second click while the channel opens', () => {
+    renderCard({}, { opening: true });
 
-    fireEvent.click(screen.getByRole('link', { name: 'Open Alpha Channel in YouTube' }));
-
-    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Opening Alpha Channel')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View Alpha Channel on YouTube' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   test('avatar image lazy-loads to avoid bursting the thumbnail CDN', () => {
-    render(<ChannelCard result={base} onClick={jest.fn()} />);
-
+    renderCard();
     expect(screen.getByAltText('Alpha Channel')).toHaveAttribute('loading', 'lazy');
   });
 });

@@ -98,7 +98,6 @@ export function AppShell({
   const channelsSubItems = useMemo(
     () => [
       { key: 'subscriptions-list', label: 'Channels & Playlists', to: '/subscriptions' },
-      { key: 'subscriptions-find', label: 'Find Channels on YouTube', to: '/subscriptions/find' },
       { key: 'subscriptions-imports', label: 'Import Channels', to: '/subscriptions/imports' },
     ],
     []
