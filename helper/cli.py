@@ -146,17 +146,21 @@ def search(query, limit):
     return {'results': results, 'errors': errors}
 
 
+LIVE_CHECK_WORKERS = 4
+
+
 def live_status(options):
     channels = options.get('channels')
     if not isinstance(channels, list) or not all(isinstance(c, dict) for c in channels):
         raise CliError('live-status needs {"channels": [{"id", "platform", "url", "channel_id"}]} on stdin')
     live, errors = {}, {}
-    for channel in channels:
+
+    def check(channel):
         key = str(channel.get('id'))
         provider = registry.provider_for_platform(channel.get('platform'))
         if not provider.records_live:
             live[key] = None
-            continue
+            return
         row = SimpleNamespace(url=channel.get('url'), channel_id=channel.get('channel_id'),
                               platform=provider.name, name=channel.get('name'))
         try:
@@ -166,6 +170,10 @@ def live_status(options):
         except Exception as e:
             logging.getLogger(__name__).exception(f'live check of channel {key} failed')
             errors[key] = f'{type(e).__name__}: {e}'
+
+    # A few at a time, so one slow site can't run the whole check past its time limit
+    with ThreadPoolExecutor(max_workers=LIVE_CHECK_WORKERS) as pool:
+        list(pool.map(check, channels))
     return {'live': live, 'errors': errors}
 
 

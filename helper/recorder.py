@@ -144,6 +144,19 @@ def join_parts(parts: list, target: str, work: str, audio_only: bool = False,
     """
     ext = 'm4a' if audio_only else 'mp4'
     streams = ['-vn'] if audio_only else []
+    tags = []
+    for key, value in (metadata or {}).items():
+        if value:
+            tags += ['-metadata', f'{key}={value}']
+    joined = os.path.join(work, f'joined.{ext}')
+    if len(parts) == 1:
+        # One part goes straight to the episode: no piece in between, so the save needs half the free space
+        error = _ffmpeg(['-i', parts[0], *streams, '-c', 'copy', *tags, '-movflags', '+faststart', joined])
+        if error or not os.path.exists(joined) or os.path.getsize(joined) == 0:
+            return f'ffmpeg could not read the recorded part ({os.path.basename(parts[0])}): {error}; it is kept'
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        os.replace(joined, target)
+        return None
     pieces = []
     unreadable = []
     for part in parts:
@@ -161,20 +174,12 @@ def join_parts(parts: list, target: str, work: str, audio_only: bool = False,
         return (f'ffmpeg could not read {len(unreadable)} of {len(parts)} recorded parts '
                 f'({", ".join(unreadable)}); every part is kept')
 
-    if len(pieces) == 1:
-        source = ['-i', pieces[0]]
-    else:
-        listing = os.path.join(work, 'parts.txt')
-        with open(listing, 'w') as f:
-            for piece in pieces:
-                quoted = os.path.abspath(piece).replace("'", "'\\''")
-                f.write(f"file '{quoted}'\n")
-        source = ['-f', 'concat', '-safe', '0', '-i', listing]
-    tags = []
-    for key, value in (metadata or {}).items():
-        if value:
-            tags += ['-metadata', f'{key}={value}']
-    joined = os.path.join(work, f'joined.{ext}')
+    listing = os.path.join(work, 'parts.txt')
+    with open(listing, 'w') as f:
+        for piece in pieces:
+            quoted = os.path.abspath(piece).replace("'", "'\\''")
+            f.write(f"file '{quoted}'\n")
+    source = ['-f', 'concat', '-safe', '0', '-i', listing]
     error = _ffmpeg([*source, '-map', '0', '-c', 'copy', *tags, '-movflags', '+faststart', joined])
     if error:
         return error

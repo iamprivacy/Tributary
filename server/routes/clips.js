@@ -186,6 +186,11 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
       }
       // recorder.py never ends the playlist; it ends once the stream is no longer recording
       if (video.live_state !== 'recording') text += `${text.endsWith('\n') ? '' : '\n'}#EXT-X-ENDLIST\n`;
+      // Safari's own player (iOS before 17.1) asks for segments without the page's token
+      if (typeof req.query.token === 'string') {
+        const token = `token=${encodeURIComponent(req.query.token)}`;
+        text = text.replace(/^(?!#)(\S+)$/gm, (line) => `${line}${line.includes('?') ? '&' : '?'}${token}`);
+      }
       res.set({ 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-cache' });
       // An eight hour stream lists thousands of segments, reloaded every few seconds
       if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {

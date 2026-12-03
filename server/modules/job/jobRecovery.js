@@ -265,8 +265,9 @@ class JobRecovery {
     if (isArrBridgeJob(type) || type === EXTERNAL_REQUEST_JOB_LABEL || data.externalRequest === true) return null;
     let jobType = type;
     if (isSpecificUrlDownloadJob(type)) {
-      const done = new Set(videos.map((video) => video.youtubeId));
-      data.urls = (data.urls || []).filter((url) => !done.has(videoIdOf(url)));
+      // Non-YouTube links have no id the parser can read: match those by their page link
+      const done = new Set(videos.flatMap((video) => [video.youtubeId, video.video_url]).filter(Boolean));
+      data.urls = (data.urls || []).filter((url) => !done.has(url) && !done.has(videoIdOf(url)));
       if (data.urls.length === 0) return null;
     } else if (type.includes(CHANNEL_DOWNLOAD_LABEL)) {
       // A channel sweep runs whole again; it skips what it already has

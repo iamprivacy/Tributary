@@ -410,7 +410,11 @@ class LiveRecorder {
     if (this.stopAsked.has(videoId)) return this.save(videoId);
     const stillLive = info && String(info.stream_id) === row.stream_id
       && channel.enabled && channel.record_live;
-    if (!stillLive) return this.save(videoId);
+    if (!stillLive) {
+      // "Not live" can be a page that loaded without its live item (Rumble): the next check resumes or saves it
+      const askAgain = !info && channel && channel.enabled && channel.record_live;
+      return askAgain ? this.forget(videoId) : this.save(videoId);
+    }
 
     const quick = Date.now() - entry.partStarted < QUICK_PART_MS;
     const restarts = quick ? entry.quickRestarts + 1 : 0;

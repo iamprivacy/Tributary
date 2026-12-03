@@ -114,7 +114,7 @@ def _copy_args(title: str) -> list:
             '-map_metadata', '-1', '-metadata', f'title={title}', '-movflags', '+faststart']
 
 
-def _encode_args(audio: bool, title: str, height: Optional[int] = None) -> list:
+def _encode_args(audio: bool, title: Optional[str], height: Optional[int] = None) -> list:
     """An encode on the CPU."""
     scale = ['-vf', f'scale=-2:{height}'] if height else []
     video = ['-vn'] if audio else ['-map', '0:v?', *scale, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
@@ -122,9 +122,10 @@ def _encode_args(audio: bool, title: str, height: Optional[int] = None) -> list:
     return [*video, *_audio_args(title)]
 
 
-def _audio_args(title: str) -> list:
-    return ['-map', '0:a?', '-c:a', 'aac', '-b:a', '160k',
-            '-map_metadata', '-1', '-metadata', f'title={title}', '-movflags', '+faststart']
+def _audio_args(title: Optional[str]) -> list:
+    # No title keeps the source's tags (a shrink replaces the file, and nothing writes them back)
+    tags = ['-map_metadata', '0'] if title is None else ['-map_metadata', '-1', '-metadata', f'title={title}']
+    return ['-map', '0:a?', '-c:a', 'aac', '-b:a', '160k', *tags, '-movflags', '+faststart']
 
 
 def _ffmpeg(args: list, timeout: int):
@@ -154,7 +155,7 @@ def _ffmpeg(args: list, timeout: int):
                        or f'ffmpeg exited with {process.returncode}')
 
 
-def _encode(source: str, seek: float, seconds: Optional[float], title: str, audio: bool, out: str,
+def _encode(source: str, seek: float, seconds: Optional[float], title: Optional[str], audio: bool, out: str,
             hardware: bool, info: dict, height: Optional[int] = None):
     """
     Re-encode seconds of source from seek (all of it when seconds is None), scaled down to
@@ -274,7 +275,7 @@ def shrink(source: str, height: int, hardware: bool = False) -> dict:
     out = source + '.shrink.mp4'
     info = {'hardwareFallback': None}
     try:
-        _encode(source, 0, None, os.path.splitext(os.path.basename(source))[0], False, out, hardware, info, height)
+        _encode(source, 0, None, None, False, out, hardware, info, height)
         if not probe_seconds(out):
             raise CutError('The smaller copy came out empty')
         if _state['stopped']:

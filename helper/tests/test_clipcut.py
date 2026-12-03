@@ -353,6 +353,21 @@ def test_a_taller_video_is_re_encoded_to_the_height_and_a_smaller_one_is_left_al
     assert os.path.getsize(path) == before
 
 
+
+@needs_ffmpeg
+def test_a_shrink_keeps_the_videos_tags(tmp_path, monkeypatch, capsys):
+    path = str(tmp_path / 'v.mp4')
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=128x128:r=25:d=1',
+                    '-c:v', 'libx264', '-crf', '5', '-pix_fmt', 'yuv420p', '-metadata', 'title=Real title',
+                    '-metadata', 'artist=A channel', '-metadata', 'date=2024', '-metadata', 'comment=Notes',
+                    path], check=True, capture_output=True)
+    code, answer = shrink_main(monkeypatch, capsys, path, '32')
+    assert code == 0 and answer['changed'] is True
+    tags = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format_tags', '-of', 'json', path],
+                                     check=True, capture_output=True, text=True).stdout)['format']['tags']
+    assert {k: tags.get(k) for k in ('title', 'artist', 'date', 'comment')} == {
+        'title': 'Real title', 'artist': 'A channel', 'date': '2024', 'comment': 'Notes'}
+
 def test_the_shrink_scales_before_the_chip_gets_the_picture_and_on_the_cpu_too(tmp_path, monkeypatch, capsys):
     device = tmp_path / 'renderD128'
     device.write_text('')

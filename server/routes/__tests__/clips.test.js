@@ -154,7 +154,9 @@ describe('clip routes', () => {
     expect(recording.headers['content-type']).toMatch(/^application\/vnd\.apple\.mpegurl/);
     expect(recording.headers['cache-control']).toBe('no-cache');
     expect(recording.headers['content-encoding']).toBeUndefined();
-    expect(text(recording)).toContain('p001_00000.ts');
+    // Segment links carry the token too, for Safari's own player
+    expect(text(recording)).toContain('\np001_00000.ts?token=good\n');
+    expect(text(recording)).toContain('\n#EXTINF:2.000,\n');
     expect(text(recording)).not.toContain('#EXT-X-ENDLIST');
 
     videos[1].live_state = 'saving';

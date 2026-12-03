@@ -97,8 +97,9 @@ def test_join_of_one_part_remuxes_it_into_the_target(tmp_path, monkeypatch, caps
     code, out = call(monkeypatch, capsys, 'join', str(work), str(target))
     assert code == 0 and out == {'parts': 1, 'size': 3, 'duration': 42}
     assert target.read_bytes() == b'mp4'
-    assert calls[1][:2] == ['-i', str(work / 'part001.mp4')]
-    assert '-metadata' not in calls[1] and calls[1][-3:-1] == ['-movflags', '+faststart']
+    # Straight from the part: no MP4 piece in between
+    assert len(calls) == 1 and calls[0][:2] == ['-i', str(work / 'part001')]
+    assert '-metadata' not in calls[0] and calls[0][-3:-1] == ['-movflags', '+faststart']
     assert (work / 'part001').exists()  # the work folder is the caller's to remove
 
 

@@ -219,6 +219,18 @@ def test_live_status_puts_an_unexpected_failure_in_errors(monkeypatch, capsys):
     assert code == 0 and out == {'live': {}, 'errors': {'7': "KeyError: 'stream'"}}
 
 
+
+def test_live_status_checks_channels_side_by_side(monkeypatch, capsys):
+    # Each check waits for the others to start: one at a time it would time out
+    import threading
+    started = threading.Barrier(3, timeout=5)
+    twitch = registry.provider_for_platform('twitch')
+    monkeypatch.setattr(twitch, 'live_status', lambda channel: (started.wait(), None)[1])
+    channels = [{'id': i, 'platform': 'twitch', 'url': f'https://www.twitch.tv/c{i}', 'channel_id': str(i)}
+                for i in range(3)]
+    code, out = call(monkeypatch, capsys, 'live-status', stdin=json.dumps({'channels': channels}))
+    assert code == 0 and out == {'live': {'0': None, '1': None, '2': None}, 'errors': {}}
+
 @pytest.mark.parametrize('stdin', ['', '{"cookies": null}', '{"channels": "x"}', '[1, 2]', '{"channels": [1]}'])
 def test_live_status_needs_a_channel_list(monkeypatch, capsys, stdin):
     code, out = call(monkeypatch, capsys, 'live-status', stdin=stdin)

@@ -43,11 +43,26 @@ jobs:
         with:
           node-version: 22
 
-      - name: Build the web client
-        working-directory: client
+      # Watchtower pulls new images on its own, so nothing is published untested
+      - name: Run the server tests
         run: |
           # the engines field needs npm 11, the same one the Dockerfile installs
           npm install -g npm@11.15.0 --ignore-scripts
+          npm ci --ignore-scripts
+          # bcrypt is the one native module; build only it
+          npm rebuild bcrypt
+          npx jest --config jest.config.js
+
+      - name: Run the helper tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          python3 -m venv /tmp/helper-venv
+          /tmp/helper-venv/bin/pip install -r helper/requirements.txt pytest==9.1.1
+          /tmp/helper-venv/bin/python -m pytest helper/tests
+
+      - name: Build the web client
+        working-directory: client
+        run: |
           npm ci --ignore-scripts
           npx vite build
 

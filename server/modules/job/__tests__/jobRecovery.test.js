@@ -231,13 +231,17 @@ describe('jobRecovery', () => {
       jobRegistry = require('../jobRegistry');
       jobRecovery = require('../jobRecovery');
       const jobPersistence = require('../jobPersistence');
-      jest.spyOn(jobPersistence, 'loadJobVideos').mockResolvedValue([{ youtubeId: 'aaaaaaaaaaa' }]);
+      jest.spyOn(jobPersistence, 'loadJobVideos').mockResolvedValue([
+        { youtubeId: 'aaaaaaaaaaa' },
+        // A finished Kick video: matched by its link, its id not being one the YouTube parser reads
+        { youtubeId: 'kick_k0', video_url: 'https://kick.com/x/videos/k0' },
+      ]);
 
       jobRegistry.replaceAll({
         'job-0': { status: 'Pending', id: 'job-0', jobType: 'Manually Added Urls', data: { urls: [url('ccccccccccc')] } },
         'job-1': {
           status: 'In Progress', id: 'job-1', jobType: 'Manually Added Urls',
-          data: { urls: [url('aaaaaaaaaaa'), url('bbbbbbbbbbb'), 'https://kick.com/x/videos/k1'], overrideSettings: { resolution: '480' }, runId: 'run-1' },
+          data: { urls: [url('aaaaaaaaaaa'), 'https://kick.com/x/videos/k0', url('bbbbbbbbbbb'), 'https://kick.com/x/videos/k1'], overrideSettings: { resolution: '480' }, runId: 'run-1' },
         },
       });
 

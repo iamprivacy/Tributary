@@ -225,6 +225,33 @@ describe('liveRecorder', () => {
     expect(parts).toHaveLength(3);
   });
 
+  test('a part that ends with the channel looking not live waits for the next check, which resumes or saves it', async () => {
+    live[1] = kickLive();
+    await recorder.check();
+    ranLong(1);
+    // A page that loads without its live item reads as not live
+    live[1] = null;
+    parts[0].finish(exitLine());
+    await settle();
+    expect(recorderProcess.join).not.toHaveBeenCalled();
+    expect(recorder.active.has(1)).toBe(false);
+    expect(rows[0].live_state).toBe('recording');
+
+    // Live again: the next check carries on with the same row
+    live[1] = kickLive();
+    await recorder.check();
+    expect(parts).toHaveLength(2);
+
+    // Really over: the next check saves it
+    ranLong(1);
+    live[1] = null;
+    parts[1].finish(exitLine());
+    await settle();
+    await recorder.check();
+    await settle();
+    expect(rows[0].live_state).toBe('completed');
+  });
+
   test('three quick exits in a row give up until the next check', async () => {
     live[1] = kickLive();
     await recorder.check();

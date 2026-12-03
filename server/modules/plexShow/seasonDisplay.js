@@ -54,7 +54,8 @@ async function apply(channelIds, { onlyHidden = false, waitsMs = [] } = {}) {
       if (onlyHidden && mode !== 'hide') continue;
       const video = await Video.findOne({
         where: { channel_id: channel.channel_id, removed: false, filePath: { [Op.ne]: null } },
-        order: [['id', 'DESC']],
+        // The oldest file: the newest is often the download Plex hasn't scanned yet
+        order: [['id', 'ASC']],
         attributes: ['filePath'],
       });
       if (!video) continue;

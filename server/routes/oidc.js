@@ -8,7 +8,7 @@ const realOidcModule = require('../modules/oidc/oidcModule');
 const COOKIE = 'tributary_oidc';
 const COOKIE_ATTRS = 'HttpOnly; SameSite=Lax; Path=/auth/oidc';
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
-const HEX64 = /^[0-9a-f]{64}$/;
+const { HEX64 } = realOidcModule;
 // The only failure texts the sign-in page may show; anything else stays in the log
 const USER_FACING = new Set([realOidcModule.UNKNOWN_REQUEST, realOidcModule.NOT_ALLOWED]);
 
@@ -25,11 +25,10 @@ function readCookie(req, name) {
  * Youtarr's auth routes so its POST /auth/login gate runs first and can turn
  * the username and password off (LOCAL_LOGIN=false) while the provider is on.
  */
-function createOidcRoutes({ configModule, getClientAddress, oidcModule = realOidcModule }) {
+function createOidcRoutes({ getClientAddress, oidcModule = realOidcModule }) {
   if (typeof getClientAddress !== 'function') {
     throw new Error('getClientAddress dependency is required');
   }
-  void configModule; // passed like the other auth factories; nothing here reads the config yet
 
   const router = express.Router();
   const platformAuth = () => process.env.AUTH_ENABLED === 'false';
