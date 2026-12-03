@@ -122,14 +122,23 @@ const VideoTile: React.FC<{ video: QueueVideo; percent: number | null; showChann
 
 const channelKey = (video: QueueVideo) => video.channelId || video.channelName || '';
 
-function groupByChannel(videos: QueueVideo[]) {
-  const groups = new Map<string, QueueVideo[]>();
+// Runs of the same channel, in order: a channel whose videos are split by
+// another channel's gets a heading each time, so the order is never broken.
+function channelRuns(videos: QueueVideo[]) {
+  const runs: QueueVideo[][] = [];
   for (const video of videos) {
-    const key = channelKey(video);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(video);
+    const last = runs[runs.length - 1];
+    if (last && channelKey(last[0]) === channelKey(video)) last.push(video);
+    else runs.push([video]);
   }
-  return [...groups.values()];
+  return runs;
+}
+
+const isAhead = (video: QueueVideo) => video.state === 'queued' || video.state === 'downloading';
+
+// The one downloading first, then the rest in the order they will download.
+function inLine(videos: QueueVideo[]) {
+  return [...videos.filter((video) => video.state === 'downloading'), ...videos.filter((video) => video.state === 'queued')];
 }
 
 export type QueueView = 'list' | 'grid';
@@ -178,13 +187,12 @@ const VideoBox: React.FC<{ videos: QueueVideo[]; view: QueueView; positions: Map
 const ChannelRow: React.FC<{ videos: QueueVideo[]; view: QueueView; positions: Map<QueueVideo, number>; percent: number | null }> = ({ videos, view, positions, percent }) => {
   const first = videos[0];
   const name = first.channelName || (first.channelId ? first.channelId : 'Channel not known yet');
-  const done = videos.filter((video) => video.state === 'done').length;
   return (
     <section className="dq-channel" aria-label={name}>
       <div className="dq-channel-head">
         <ChannelAvatar channelId={first.channelId} name={first.channelName || ''} />
         <span className="dq-channel-name">{name}</span>
-        <span className="dq-muted">{done} of {videos.length}</span>
+        <span className="dq-muted">{videos.length} to go</span>
       </div>
       <VideoBox videos={videos} view={view} positions={positions} percent={percent} />
     </section>
@@ -204,9 +212,10 @@ const ChannelCheck: React.FC<{ channels: QueueChannel[] }> = ({ channels }) => (
 
 const QueueJobSection: React.FC<{ job: QueueJob; view: QueueView; percent: number | null }> = ({ job, view, percent }) => {
   // Place in line: only videos still to come get a number.
+  const ahead = inLine(job.videos);
+  const finished = job.videos.filter((video) => !isAhead(video));
   const positions = new Map<QueueVideo, number>();
-  job.videos.filter((video) => video.state === 'queued' || video.state === 'downloading')
-    .forEach((video, index) => positions.set(video, index + 1));
+  ahead.forEach((video, index) => positions.set(video, index + 1));
   const done = job.videos.filter((video) => video.state === 'done').length;
   const notShown = job.total - job.videos.length;
   const isCheck = job.channels.length > 0;
@@ -226,12 +235,18 @@ const QueueJobSection: React.FC<{ job: QueueJob; view: QueueView; percent: numbe
         // The channels are shown above, so found videos share one row.
         <section className="dq-channel" aria-label="New videos found so far">
           <div className="dq-found">New videos found so far</div>
-          <VideoBox videos={job.videos} view={view} positions={positions} percent={percent} showChannel />
+          <VideoBox videos={[...ahead, ...finished]} view={view} positions={positions} percent={percent} showChannel />
         </section>
       )}
-      {!isCheck && groupByChannel(job.videos).map((videos) => (
-        <ChannelRow key={channelKey(videos[0]) || 'unknown'} videos={videos} view={view} positions={positions} percent={percent} />
+      {!isCheck && channelRuns(ahead).map((videos) => (
+        <ChannelRow key={`${channelKey(videos[0])}-${positions.get(videos[0])}`} videos={videos} view={view} positions={positions} percent={percent} />
       ))}
+      {!isCheck && finished.length > 0 && (
+        <section className="dq-channel" aria-label="Finished">
+          <div className="dq-found">Finished <span className="dq-muted">{finished.length}</span></div>
+          <VideoBox videos={finished} view={view} positions={positions} percent={percent} showChannel />
+        </section>
+      )}
       {notShown > 0 && <div className="dq-muted dq-not-shown">+{notShown} more videos in this job</div>}
     </section>
   );

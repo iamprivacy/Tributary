@@ -1961,32 +1961,36 @@ describe('DownloadProgress', () => {
     test('shows each video by channel with its state', async () => {
       serveQueue([queueJob({
         status: 'In Progress',
-        total: 3,
+        total: 4,
         videos: [
           queueVideo({ id: 'v1', title: 'First', state: 'done' }),
-          queueVideo({ id: 'v2', title: 'Second', state: 'downloading' }),
           queueVideo({ id: 'v3', title: 'Third', channelId: 'UC2', channelName: 'Channel Two' }),
+          queueVideo({ id: 'v2', title: 'Second', state: 'downloading' }),
+          queueVideo({ id: 'v4', title: 'Fourth' }),
         ],
       })]);
       renderQueue([{ ...pendingJob('job-1', 'Manually Added Urls'), status: 'In Progress' }] as Job[]);
 
       expect(await screen.findByText('Third')).toBeInTheDocument();
       const queue = screen.getByTestId('download-queue');
-      expect(queue).toHaveTextContent('1 job · downloading 1 · 1 waiting · 1 done');
-      expect(screen.getByRole('region', { name: 'Channel One' })).toHaveTextContent('1 of 2');
-      expect(screen.getByRole('region', { name: 'Channel Two' })).toHaveTextContent('Waiting');
+      expect(queue).toHaveTextContent('1 job · downloading 1 · 2 waiting · 1 done');
+      // The one downloading comes first, the rest in line, the finished last.
       const rows = screen.getAllByTestId('queue-video');
-      expect(rows.map((row) => row.className)).toEqual(['dq-row dq-done', 'dq-row dq-downloading', 'dq-row dq-queued']);
-      // Only videos still to come get a place in line.
-      expect(rows[0]).toHaveTextContent(/^First/);
-      expect(rows[1]).toHaveTextContent(/^1Second/);
-      expect(rows[2]).toHaveTextContent(/^2Third/);
+      expect(rows.map((row) => row.className)).toEqual(['dq-row dq-downloading', 'dq-row dq-queued', 'dq-row dq-queued', 'dq-row dq-done']);
+      expect(rows[0]).toHaveTextContent(/^1Second/);
+      expect(rows[1]).toHaveTextContent(/^2Third/);
+      expect(rows[2]).toHaveTextContent(/^3Fourth/);
+      expect(rows[3]).toHaveTextContent(/^First/);
+      // Channel One is split by Channel Two, so it gets a heading each time.
+      expect(screen.getAllByRole('region', { name: 'Channel One' })).toHaveLength(2);
+      expect(screen.getByRole('region', { name: 'Channel Two' })).toHaveTextContent('1 to go');
+      expect(screen.getByRole('region', { name: 'Finished' })).toHaveTextContent('First');
       expect(screen.getByText('Running')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Grid' }));
       expect(screen.getByRole('button', { name: 'Grid' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getAllByTestId('queue-video').map((tile) => tile.className)).toEqual([
-        'dq-tile dq-done', 'dq-tile dq-downloading', 'dq-tile dq-queued',
+        'dq-tile dq-downloading', 'dq-tile dq-queued', 'dq-tile dq-queued', 'dq-tile dq-done',
       ]);
     });
 
