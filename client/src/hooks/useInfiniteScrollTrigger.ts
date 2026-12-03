@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, RefCallback } from 'react';
 
-// The sentinel counts as in range from this far below the viewport.
-const OBSERVER_ROOT_MARGIN = '0px 0px 200px 0px';
+// The sentinel counts as in range from three screen heights below the
+// viewport, so the next page is in before the reader gets near the end.
+const OBSERVER_ROOT_MARGIN = '0px 0px 300% 0px';
 
 interface UseInfiniteScrollTriggerParams {
   enabled: boolean;

@@ -512,7 +512,7 @@ describe('ChannelVideos', () => {
     });
 
     test('setting a filter fetches the filtered list from the first page', async () => {
-      listVideos(mockVideos, { totalCount: 48 });
+      listVideos(mockVideos, { totalCount: 96 });
       renderChannelVideos();
       await userEvent.click(screen.getAllByRole('button', { name: 'go to page 2' })[0]);
 
@@ -841,7 +841,7 @@ describe('ChannelVideos', () => {
             );
           return observer;
         }) as unknown as typeof IntersectionObserver;
-        listVideos(mockVideos, { totalCount: 48 });
+        listVideos(mockVideos, { totalCount: 96 });
       });
 
       afterEach(() => {
@@ -870,7 +870,7 @@ describe('ChannelVideos', () => {
 
       test('going back to the first page of an infinite list shows the rows as that page loaded them', async () => {
         stubFetchStatus();
-        listVideos(mockVideos, { totalCount: 48, refreshSeq: 1 });
+        listVideos(mockVideos, { totalCount: 96, refreshSeq: 1 });
         await scrollToSecondPageWithFirstVideoIgnored();
         act(() => completeFetch({
           lastResult: { type: 'autoRefresh', newVideos: 2, failed: false, finishedAt: '2026-11-13T12:00:00.000Z' },
@@ -885,7 +885,7 @@ describe('ChannelVideos', () => {
       describe('after a load failed with rows on screen', () => {
         const renderWithFailedLoad = async () => {
           mockUseConfig.mockReturnValue({ config: { preferredResolution: '1080', channelVideosHotLoad: true } });
-          listVideos(mockVideos, { totalCount: 48, error: new Error('Network error') });
+          listVideos(mockVideos, { totalCount: 96, error: new Error('Network error') });
           // Stays a no-op unless the list starts watching its sentinel.
           sentinelScrolledIntoView = () => undefined;
           renderChannelVideos();
@@ -959,7 +959,7 @@ describe('ChannelVideos', () => {
     });
 
     test('changing the page size stores it and fetches the first page again', async () => {
-      listVideos(mockVideos, { totalCount: 48 });
+      listVideos(mockVideos, { totalCount: 96 });
       renderChannelVideos();
       await userEvent.click(screen.getByRole('button', { name: 'go to page 2' }));
       const pageBeforeChange = lastVideosQuery().page;

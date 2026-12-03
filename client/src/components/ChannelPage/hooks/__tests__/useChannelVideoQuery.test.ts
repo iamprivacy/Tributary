@@ -151,7 +151,7 @@ describe('useChannelVideoQuery', () => {
 
       const { result } = renderQuery({ useInfiniteScroll: true });
 
-      expect(result.current.effectivePageSize).toBe(16);
+      expect(result.current.effectivePageSize).toBe(48);
     });
   });
 
