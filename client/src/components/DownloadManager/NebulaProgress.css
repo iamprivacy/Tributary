@@ -183,15 +183,21 @@
 }
 @keyframes nebula-in-r { to { background-position: 166px 0, 262px 0, 118px 0; } }
 @keyframes nebula-in-l { to { background-position: -166px 0, -262px 0, -118px 0; } }
-.nebula-finishing .nebula-dark { animation: nebula-devour 8s ease-in-out forwards; }
+/* Finishing has no percentage, so it moves quickly at first and then crawls: it never parks on its end
+   state. When the download is done the hole squeezes to its end state, holds, then bursts. */
+.nebula-finishing .nebula-dark { animation: nebula-devour 40s cubic-bezier(.2, .8, .3, 1) forwards; }
+.nebula-squeeze .nebula-dark { animation: nebula-devour 40s cubic-bezier(.2, .8, .3, 1) forwards, nebula-squeeze-dark 1.2s ease-in forwards; }
+@keyframes nebula-squeeze-dark { to { background-size: 65% 100%, 65% 100%; } }
 @keyframes nebula-devour { to { background-size: 65% 100%, 65% 100%; } }
 /* Everything new fades in rather than popping. */
 .nebula-finishing .nebula-infall-out, .nebula-finishing .nebula-infall-in { animation: nebula-appear 1.6s ease-out; }
-.nebula-finishing .nebula-cloud { animation: nebula-cloud 9s ease-in-out infinite alternate, nebula-dim 6s ease-in forwards; }
+.nebula-finishing .nebula-cloud { animation: nebula-cloud 9s ease-in-out infinite alternate, nebula-dim 40s cubic-bezier(.2, .8, .3, 1) forwards; }
 @keyframes nebula-dim { to { filter: brightness(.4) saturate(.7); } }
 .nebula-part2.nebula-finishing .nebula-cloud { animation-name: nebula-cloud, nebula-dim-part2; }
 @keyframes nebula-dim-part2 { to { filter: hue-rotate(-45deg) brightness(.4) saturate(.7); } }
-.nebula-finishing .nebula-front { animation: nebula-grow 6s ease-out forwards, nebula-ring 1.6s ease-in-out infinite; }
+.nebula-finishing .nebula-front { animation: nebula-grow 40s cubic-bezier(.2, .8, .3, 1) forwards, nebula-ring 1.6s ease-in-out infinite; }
+.nebula-squeeze .nebula-front { animation: nebula-grow 40s cubic-bezier(.2, .8, .3, 1) forwards, nebula-ring 1.6s ease-in-out infinite, nebula-squeeze-hole 1.2s ease-in forwards; }
+@keyframes nebula-squeeze-hole { to { transform: scale(1.35); } }
 @keyframes nebula-grow { from { transform: scale(0); } to { transform: scale(1.35); } }
 @keyframes nebula-ring { 50% { filter: brightness(1.4); } }
 /* A thin accretion disk glows across the hole. */
@@ -213,9 +219,9 @@
 @keyframes nebula-reveal { to { -webkit-mask-size: 140% 700%; mask-size: 140% 700%; } }
 .nebula-done .nebula-streaks { opacity: 0; }
 .nebula-done .nebula-fill .nebula-motes { opacity: .55; }
-.nebula-done .nebula-front { scale: 0; animation: nebula-grow 6s ease-out forwards, nebula-collapse .28s cubic-bezier(.6, 0, 1, 1); }
+.nebula-done .nebula-front { scale: 0; animation: nebula-grow 40s cubic-bezier(.2, .8, .3, 1) forwards, nebula-squeeze-hole 1.2s ease-in forwards, nebula-collapse .28s cubic-bezier(.6, 0, 1, 1); }
 @keyframes nebula-collapse { from { scale: 1; } }
-.nebula-done .nebula-dark { opacity: 0; animation: nebula-devour 8s ease-in-out forwards, nebula-undark .55s ease-out .2s both; }
+.nebula-done .nebula-dark { opacity: 0; animation: nebula-devour 40s cubic-bezier(.2, .8, .3, 1) forwards, nebula-squeeze-dark 1.2s ease-in forwards, nebula-undark .55s ease-out .2s both; }
 @keyframes nebula-undark { from { opacity: 1; } }
 .nebula-flash { background: radial-gradient(closest-side, #fff, rgb(255 240 220 / .6) 40%, transparent) 50% 50% / 0 0 no-repeat; }
 .nebula-done .nebula-flash { animation: nebula-flash .9s cubic-bezier(.1, .8, .3, 1) .25s; }

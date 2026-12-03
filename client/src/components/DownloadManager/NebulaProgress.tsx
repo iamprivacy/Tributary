@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import './NebulaProgress.css';
 
 export type NebulaProgressVariant = 'busy' | 'filling' | 'finishing' | 'done';
@@ -19,7 +19,23 @@ interface NebulaProgressProps extends Omit<React.HTMLAttributes<HTMLDivElement>,
 // The Download Manager's progress bar: drifting stars while busy, a nebula with
 // faint warp streaks while filling, a black hole pulling everything in while
 // finishing, and a blast that turns it green when done.
+/** How long the hole squeezes and holds before the done burst. */
+export const NEBULA_SQUEEZE_MS = 2500;
+
 const NebulaProgress: React.FC<NebulaProgressProps> = ({ variant, value = 0, secondPart = false, thin = false, className = '', style, children, ...rest }) => {
+  // Done straight after finishing: the hole squeezes to its end state and holds before the burst.
+  const [prev, setPrev] = useState(variant);
+  const [squeezing, setSqueezing] = useState(false);
+  if (variant !== prev) {
+    setPrev(variant);
+    setSqueezing(variant === 'done' && prev === 'finishing');
+  }
+  useEffect(() => {
+    if (!squeezing) return undefined;
+    const timer = setTimeout(() => setSqueezing(false), NEBULA_SQUEEZE_MS);
+    return () => clearTimeout(timer);
+  }, [squeezing]);
+  const shown = squeezing ? 'finishing' : variant;
   const full = variant === 'finishing' || variant === 'done';
   const percent = full ? 100 : Math.max(0, Math.min(100, value));
   const measured = variant === 'filling' || variant === 'done';
@@ -35,7 +51,7 @@ const NebulaProgress: React.FC<NebulaProgressProps> = ({ variant, value = 0, sec
       aria-valuemax={measured ? 100 : undefined}
       aria-valuenow={measured ? Math.round(percent) : undefined}
       data-variant={variant}
-      className={`nebula-bar nebula-${variant}${secondPart ? ' nebula-part2' : ''}${rewind ? ' nebula-rewind' : ''}${thin ? ' nebula-thin' : ''} ${className}`.trim()}
+      className={`nebula-bar nebula-${shown}${squeezing ? ' nebula-squeeze' : ''}${secondPart ? ' nebula-part2' : ''}${rewind ? ' nebula-rewind' : ''}${thin ? ' nebula-thin' : ''} ${className}`.trim()}
       style={{ ...style, '--p': `${percent}%` } as React.CSSProperties}
     >
       <div className="nebula-clip">

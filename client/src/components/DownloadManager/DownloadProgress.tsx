@@ -34,7 +34,7 @@ import {
 } from './types';
 import TerminateJobDialog from './TerminateJobDialog';
 import FailedVideoLineList from './FailedVideoLineList';
-import NebulaProgress, { NebulaProgressVariant } from './NebulaProgress';
+import NebulaProgress, { NEBULA_SQUEEZE_MS, NebulaProgressVariant } from './NebulaProgress';
 import DownloadQueue, { ChannelAvatar, QueueThumbnail, useDownloadQueue } from './DownloadQueue';
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -44,6 +44,8 @@ const PROGRESS_BYTE_DECIMALS = 1;
 const LOOKUP_STATES = ['initiating', 'listing', 'preparing'];
 const BUSY_STATES = ['merging', 'metadata', 'processing', 'extracting_audio', 'preparing', 'preparing_subtitles', 'processing_metadata'];
 // After the download: putting the file together.
+// The squeeze before the burst, then the burst and embers.
+const DONE_HOLD_MS = NEBULA_SQUEEZE_MS + 4000;
 const FINISHING_STATES = ['merging', 'metadata', 'processing', 'extracting_audio'];
 
 interface LookupCardProps {
@@ -217,12 +219,15 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
   const streamsRef = useRef({ key: '', video: false, any: false, part2: false });
   const state = currentProgress?.state || '';
   const videoKey = `${currentProgress?.jobId ?? ''}:${currentProgress?.youtubeId ?? ''}:${videoCount.current}`;
-  if (streamsRef.current.key !== videoKey) streamsRef.current = { key: videoKey, video: false, any: false, part2: false };
+  // The run's closing message carries no job or video: it still belongs to the video on screen.
+  const closing = state === 'complete' || state === 'warning';
+  if (streamsRef.current.key !== videoKey && !closing) streamsRef.current = { key: videoKey, video: false, any: false, part2: false };
   if (state === 'downloading_video') streamsRef.current.video = true;
   if (state === 'downloading_video' || state === 'downloading_audio') streamsRef.current.any = true;
 
   // Before the download, steps with nothing to measure show the bar busy; after it they show it finishing.
-  const barVariant: NebulaProgressVariant = state === 'complete'
+  // A finish with a warning (a failed extra, another video in the job) still finished the video on screen.
+  const barVariant: NebulaProgressVariant = state === 'complete' || (state === 'warning' && streamsRef.current.any)
     ? 'done'
     : FINISHING_STATES.includes(state) || (streamsRef.current.any && BUSY_STATES.includes(state))
       ? 'finishing'
@@ -333,7 +338,11 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
       // Handle enhanced structured progress with video counts
       if (payload.progress) {
         const progress = payload.progress;
-        setCurrentProgress(progress);
+        // The run's closing message names no job: keep the video on screen so its done burst plays out.
+        const runClose = !progress.jobId && (progress.state === 'complete' || progress.state === 'warning');
+        setCurrentProgress((prev) => (runClose && prev?.jobId
+          ? { ...prev, state: progress.state, videoCount: progress.videoCount ?? prev.videoCount }
+          : progress));
         setShowProgress(true);
 
         // Update video counts from the progress object (at payload level)
@@ -355,20 +364,13 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
         }
 
         // Handle completion or failure
-        if (progress.state === 'complete') {
-          // Clear progress after a delay to show final summary
+        if (progress.state === 'complete' || progress.state === 'warning') {
+          // Clear progress once the bar's done burst has played, then show the final summary
           setTimeout(() => {
             setShowProgress(false);
             setCurrentProgress(null);
             setVideoCount({ current: 0, total: 0, completed: 0, skipped: 0, skippedThisChannel: 0 });
-          }, 2000);
-        } else if (progress.state === 'warning') {
-          // Clear progress after a delay to show final summary with warnings
-          setTimeout(() => {
-            setShowProgress(false);
-            setCurrentProgress(null);
-            setVideoCount({ current: 0, total: 0, completed: 0, skipped: 0, skippedThisChannel: 0 });
-          }, 2000);
+          }, DONE_HOLD_MS);
         } else if (progress.state === 'terminated') {
           // Clear progress after a delay to show final state and allow summary to display
           setTimeout(() => {

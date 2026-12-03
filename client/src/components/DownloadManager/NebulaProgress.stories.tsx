@@ -22,8 +22,8 @@ const RUN: Step[] = [
   { variant: 'busy', ms: 2500, label: 'Looking up the video' },
   { variant: 'filling', from: 0, to: 100, ms: 4000, label: 'Downloading video' },
   { variant: 'filling', secondPart: true, from: 0, to: 100, ms: 2500, label: 'Downloading audio' },
-  { variant: 'finishing', secondPart: true, ms: 9000, label: 'Merging, adding metadata' },
-  { variant: 'done', secondPart: true, ms: 5000, label: 'Done' },
+  { variant: 'finishing', secondPart: true, ms: 6000, label: 'Merging, adding metadata' },
+  { variant: 'done', secondPart: true, ms: 7000, label: 'Done' },
 ];
 
 // One bar driven through every phase, the way the Download Manager drives it.

@@ -852,7 +852,7 @@ describe('DownloadProgress', () => {
     });
 
     await act(async () => {
-      jest.advanceTimersByTime(2000);
+      jest.advanceTimersByTime(6500);
     });
 
     await waitFor(() => {
@@ -1374,6 +1374,32 @@ describe('DownloadProgress', () => {
     expect(bar()).toHaveAttribute('data-variant', 'finishing');
     await send('complete', 100);
     expect(bar()).toHaveAttribute('data-variant', 'done');
+    // The hole squeezes and holds before the burst.
+    expect(bar()).toHaveClass('nebula-finishing', 'nebula-squeeze');
+    // The run's closing message names no job; the bar stays on this video.
+    await act(async () => {
+      processCallback({ progress: { jobId: null, state: 'complete', videoCount: { completed: 1, total: 1, skipped: 0 } } });
+    });
+    expect(bar()).toHaveAttribute('data-variant', 'done');
+    expect(bar()).toHaveClass('nebula-part2');
+  });
+
+  test('a video that finishes with a warning still gets the done burst', async () => {
+    renderWithContext(
+      <DownloadProgress
+        downloadProgressRef={mockDownloadProgressRef}
+        downloadInitiatedRef={mockDownloadInitiatedRef}
+        jobs={[]}
+        token="test-token"
+      />
+    );
+    const processCallback = getProcessCallback();
+    for (const state of ['downloading_video', 'merging', 'warning']) {
+      await act(async () => {
+        processCallback({ progress: { jobId: 'test-job', youtubeId: 'abcdefghijk', stalled: false, state } });
+      });
+    }
+    expect(screen.getByRole('progressbar')).toHaveAttribute('data-variant', 'done');
   });
 
   test('uses determinate progress bar for download states', async () => {
@@ -2462,7 +2488,7 @@ describe('DownloadProgress', () => {
         });
       });
       act(() => {
-        jest.advanceTimersByTime(2000);
+        jest.advanceTimersByTime(6500);
       });
 
       expect(screen.getByText('Last download')).toBeInTheDocument();
@@ -2989,9 +3015,9 @@ describe('DownloadProgress', () => {
       // Progress should still be visible before delay
       expect(screen.getByRole('progressbar')).toBeInTheDocument();
 
-      // Advance timer by 2 seconds
+      // Advance past the done burst
       await act(async () => {
-        jest.advanceTimersByTime(2000);
+        jest.advanceTimersByTime(6500);
       });
 
       // Progress should be hidden after delay
