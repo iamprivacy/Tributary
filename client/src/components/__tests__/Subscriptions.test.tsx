@@ -528,6 +528,18 @@ describe('Subscriptions Component', () => {
       expect(screen.getByTestId('online-results')).toHaveAttribute('data-query', 'linus tech');
     });
 
+    test('coming back through the sidebar shows the last search again', async () => {
+      const user = userEvent.setup();
+      const { unmount } = renderSubscriptions();
+      await user.type(searchInput(), 'linus');
+      await screen.findByTestId('online-results', {}, { timeout: 2000 });
+      unmount();
+
+      renderSubscriptions();
+      expect(searchInput()).toHaveValue('linus');
+      expect(screen.getByTestId('online-results')).toHaveAttribute('data-query', 'linus');
+    });
+
     test('searches every site once typing pauses', async () => {
       const user = userEvent.setup();
       renderSubscriptions();

@@ -35,6 +35,7 @@ import { Undo2 as UndoIcon, FolderOpen as FolderSpecialIcon } from 'lucide-react
 import { MOBILE_NAV_SAFE_GAP } from './layout/navLayoutConstants';
 import useMediaQuery from '../hooks/useMediaQuery';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useSessionState } from '../hooks/useSessionState';
 import WebSocketContext from '../contexts/WebSocketContext';
 import { useConfig } from '../hooks/useConfig';
 import { useDebouncedCallback } from '../hooks/useDebouncedCallback';
@@ -110,7 +111,9 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialSearch = searchParams.get(SEARCH_PARAM)?.trim() ?? '';
+  // The address wins (browser Back); otherwise the tab's last search (the sidebar link)
+  const [storedSearch, setStoredSearch] = useSessionState('channels.search', '');
+  const initialSearch = (searchParams.get(SEARCH_PARAM) ?? storedSearch).trim();
   const isMobile = useMediaQuery('(max-width: 767px)');
   const { config } = useConfig(token);
   const useInfiniteScroll = config.channelVideosHotLoad ?? false;
@@ -392,9 +395,10 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
   }, [location.state, location.pathname, navigate, lookupChannel, showChannelLookupResult]);
 
   useEffect(() => {
+    setStoredSearch(channelSearch);
     if (channelSearch === (searchParams.get(SEARCH_PARAM) ?? '')) return;
     setSearchParams(channelSearch ? { [SEARCH_PARAM]: channelSearch } : {}, { replace: true });
-  }, [channelSearch, searchParams, setSearchParams]);
+  }, [channelSearch, searchParams, setSearchParams, setStoredSearch]);
 
   const handleTypeFilterChange = (next: SubscriptionsFilterValue) => {
     setTypeFilter(next);

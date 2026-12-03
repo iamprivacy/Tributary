@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import axios from 'axios';
 import { Channel } from '../../../types/Channel';
 import { normalizeChannelUrl } from '../../../utils/channelHelpers';
+import { useSessionState } from '../../../hooks/useSessionState';
 import { NewChannelSettings, PendingChannel, toNewChannelSettingsPayload } from '../newChannelSettings';
 
 interface UseChannelMutationsOptions {
@@ -33,8 +34,9 @@ interface AddChannelInfoResponse {
 }
 
 export const useChannelMutations = ({ token, onRefresh }: UseChannelMutationsOptions) => {
-  const [pendingAdditions, setPendingAdditions] = useState<PendingChannel[]>([]);
-  const [deletedChannels, setDeletedChannels] = useState<string[]>([]);
+  // Unsaved adds and removals outlive a visit to a channel page until saved or discarded
+  const [pendingAdditions, setPendingAdditions] = useSessionState<PendingChannel[]>('channels.pendingAdditions', []);
+  const [deletedChannels, setDeletedChannels] = useSessionState<string[]>('channels.pendingRemovals', []);
   const [isAddingChannel, setIsAddingChannel] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 

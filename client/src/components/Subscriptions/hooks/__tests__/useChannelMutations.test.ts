@@ -52,6 +52,19 @@ describe('useChannelMutations', () => {
     });
   };
 
+  test('unsaved adds and removals are still there after leaving the page and coming back', () => {
+    const first = renderHook(() => useChannelMutations({ token, onRefresh: jest.fn() }));
+    act(() => {
+      first.result.current.addPendingChannel({ url: validUrl, uploader: 'Example' } as Channel);
+      first.result.current.queueChannelForDeletion({ url: 'https://www.youtube.com/@gone' } as Channel);
+    });
+    first.unmount();
+
+    const { result } = renderHook(() => useChannelMutations({ token, onRefresh: jest.fn() }));
+    expect(result.current.pendingAdditions.map((c) => c.url)).toEqual([validUrl]);
+    expect(result.current.deletedChannels).toEqual(['https://www.youtube.com/@gone']);
+  });
+
   test('requires authentication to look up a channel', async () => {
     const { result } = renderHook(() => useChannelMutations({ token: null, onRefresh: jest.fn() }));
 
