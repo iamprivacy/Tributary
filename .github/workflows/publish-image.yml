@@ -83,6 +83,7 @@ jobs:
       - name: Check and test the web client
         working-directory: client
         run: |
+          npm install -g npm@11.15.0 --ignore-scripts
           npm ci --ignore-scripts
           npx tsc --noEmit
           npx jest --config jest.config.cjs
@@ -112,6 +113,7 @@ jobs:
       - name: Build the web client
         working-directory: client
         run: |
+          npm install -g npm@11.15.0 --ignore-scripts
           npm ci --ignore-scripts
           npx vite build
 
