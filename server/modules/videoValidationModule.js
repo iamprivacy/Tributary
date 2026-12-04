@@ -6,6 +6,7 @@ const youtubeUrlParser = require('./youtubeUrlParser');
 const membersAccess = require('./membersAccess');
 const { BOT_CHECK_CODE } = require('./ytdlpBotCheck');
 const { buildWatchUrl } = require('./constants/youtube');
+const { liveRefusal } = require('./live/liveLink');
 
 // yt-dlp words it "Video unavailable" or "This video is unavailable".
 const VIDEO_UNAVAILABLE_PATTERN = /video (is )?unavailable/i;
@@ -231,6 +232,11 @@ class VideoValidationModule {
 
       logger.debug({ videoId }, 'Fetching metadata for video');
       const metadata = await this.fetchVideoMetadata(canonicalUrl, { timeoutMs: 60000 });
+
+      // Tributary: a download run skips a live stream, so it must not be queued.
+      // Not cached: the same link is a saved video once the stream ends.
+      const refusal = liveRefusal(metadata.live_status || (metadata.is_live ? 'is_live' : null));
+      if (refusal) return refusal;
 
       const isDuplicateVideo = await this.isDuplicate(videoId);
       const membersState = await membersAccess.recordFetchOutcome(videoId, { availability: metadata.availability || null });

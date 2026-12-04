@@ -30,6 +30,7 @@ import InitialSetup from './components/InitialSetup';
 import ChannelPage from './components/ChannelPage';
 import ClipsPage from './components/Clips/ClipsPage'; // Tributary
 import ClipEditor from './components/Clips/ClipEditor'; // Tributary
+import LivePage from './components/Live/LivePage'; // Tributary
 import PlaylistPage from './components/PlaylistPage';
 import ImportSubscriptionsPage from './components/SubscriptionImport';
 import RequestsPage from './components/ExternalRequests/RequestsPage';
@@ -590,6 +591,7 @@ function AppContent() {
                           {/* Tributary: clips */}
                           <Route path="/clips" element={<ClipsPage token={token} />} />
                           <Route path="/clip/:videoId" element={<ClipEditor token={token} />} />
+                          <Route path="/live" element={<LivePage token={token} />} />
                           <Route path="/playlist/:id" element={<PlaylistPage token={token} />} />
                           <Route path="/" element={<Navigate to="/subscriptions" replace />} />
                           <Route path="/*" element={<Navigate to="/subscriptions" replace />} />

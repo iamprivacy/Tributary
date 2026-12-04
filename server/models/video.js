@@ -166,6 +166,12 @@ Video.init(
       allowNull: true,
       defaultValue: null,
     },
+    // Tributary: recorded on request, so it goes on without the channel's switch
+    live_manual: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
   },
   {
     sequelize,

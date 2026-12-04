@@ -6,9 +6,8 @@ const logger = require('../../logger');
 const archiveModule = require('../archiveModule');
 const platforms = require('./index');
 const downloads = require('./downloads');
+const { liveRefusal } = require('../live/liveLink');
 
-const LIVE_STATUSES = new Set(['is_live', 'is_upcoming']);
-const LIVE_ERROR = 'This is a live stream, not a saved video. Live recording is a separate feature.';
 
 async function isDownloaded(videoId) {
   try {
@@ -41,9 +40,8 @@ async function validateVideo(url) {
   }
 
   // yt-dlp would record an open-ended stream.
-  if (LIVE_STATUSES.has(answer.live_status)) {
-    return { isValidUrl: false, error: LIVE_ERROR, errorCode: 'LIVE_STREAM' };
-  }
+  const refusal = liveRefusal(answer.live_status);
+  if (refusal) return refusal;
 
   const video = platforms.toChannelVideo(answer, null);
   const channel = await downloads.matchDownloadedChannel({

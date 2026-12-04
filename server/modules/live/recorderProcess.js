@@ -92,13 +92,17 @@ function record(work, url, quality, onProgress, { preview = false } = {}) {
 }
 
 /**
- * Join the parts into target. Resolves with recorder.py's answer:
- * {parts, size, duration} or {error}.
+ * Join the parts into target, or copy prefer (a capture from the stream's
+ * start) there when it is as long. Resolves with recorder.py's answer:
+ * {parts, size, duration, source?, offset?, shifts?, preferReadable?} or {error}.
  */
-async function join(work, target, { audioOnly = false, metadata = null } = {}) {
+async function join(work, target, { audioOnly = false, metadata = null, prefer = null, preferStart = null } = {}) {
   const args = ['join', work, target];
   if (audioOnly) args.push('--audio-only');
   if (metadata) args.push('--metadata', JSON.stringify(metadata));
+  if (prefer) args.push('--prefer', prefer);
+  // When the stream began (Unix seconds): the capture must reach where the recording ended
+  if (prefer && Number.isFinite(preferStart)) args.push('--prefer-start', String(preferStart));
   const { code, exit } = await start(args).done;
   if (code === 0 && exit && !exit.error) return exit;
   return { error: (exit && exit.error) || `recorder.py join exited with ${code}` };

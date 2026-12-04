@@ -46,4 +46,6 @@ export interface ValidationResponse {
   };
   error?: string;
   errorCode?: string;
+  // Tributary: with errorCode LIVE_STREAM, the stream is on air and can be recorded
+  isLive?: boolean;
 }

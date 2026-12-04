@@ -33,6 +33,7 @@ const ENRICH_CHUNK_SIZE = 25;
 // errorCode values of POST /api/checkYoutubeVideoURL this page treats specially.
 const BOT_CHECK_CODE = 'COOKIES_REQUIRED';
 const INVALID_URL_CODE = 'INVALID_URL';
+const LIVE_STREAM_CODE = 'LIVE_STREAM'; // Tributary
 
 interface EnrichedVideoMeta {
   title: string;
@@ -82,6 +83,23 @@ const ManualDownload: React.FC<ManualDownloadProps> = ({ onStartDownload, token,
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [isEnrichingBulk, setIsEnrichingBulk] = useState(false);
   const [validationWarning, setValidationWarning] = useState<string | null>(null);
+  // Tributary: the link of a stream that is on air, offered for recording instead
+  const [liveOffer, setLiveOffer] = useState<string | null>(null);
+  const [isStartingRecording, setIsStartingRecording] = useState(false);
+
+  const recordLive = useCallback(async () => {
+    if (!liveOffer) return;
+    setIsStartingRecording(true);
+    try {
+      await axios.post('/api/live/record', { url: liveOffer }, { headers: { 'x-access-token': token || '' } });
+      setLiveOffer(null);
+      setSuccessMessage('Recording started. Watch it under Live.');
+    } catch (err) {
+      setErrorMessage(serverErrorMessage(err, 'Could not start the recording.'));
+    } finally {
+      setIsStartingRecording(false);
+    }
+  }, [liveOffer, token]);
 
   const handleBulkImport = useCallback((videos: VideoInfo[]) => {
     setValidatedVideos(prev => [...prev, ...videos]);
@@ -114,6 +132,7 @@ const ManualDownload: React.FC<ManualDownloadProps> = ({ onStartDownload, token,
     setErrorMessage(null);
     setSuccessMessage(null);
     setValidationWarning(null);
+    setLiveOffer(null);
 
     try {
       const response = await axios.post<ValidationResponse>(
@@ -132,7 +151,10 @@ const ManualDownload: React.FC<ManualDownloadProps> = ({ onStartDownload, token,
         // so the server's reason is shown; a bot check gets the warning that
         // stays on screen, since it takes more than a glance to read.
         const serverReason = data.errorCode && data.errorCode !== INVALID_URL_CODE ? data.error : undefined;
-        if (serverReason && data.errorCode === BOT_CHECK_CODE) {
+        if (data.errorCode === LIVE_STREAM_CODE && data.isLive) {
+          // Tributary: a stream on air is recorded, not downloaded
+          setLiveOffer(url);
+        } else if (serverReason && data.errorCode === BOT_CHECK_CODE) {
           setValidationWarning(serverReason);
         } else {
           // Tributary: the YouTube wording stays for YouTube links only
@@ -279,6 +301,21 @@ const ManualDownload: React.FC<ManualDownloadProps> = ({ onStartDownload, token,
             >
               <AlertTitle>Could not add this video</AlertTitle>
               {validationWarning}
+            </Alert>
+          )}
+          {liveOffer && (
+            <Alert
+              severity="info"
+              onClose={() => setLiveOffer(null)}
+              data-testid="live-offer"
+              action={
+                <Button size="small" variant="contained" color="primary" disabled={isStartingRecording} onClick={() => void recordLive()}>
+                  {isStartingRecording ? 'Starting...' : 'Record it live'}
+                </Button>
+              }
+            >
+              <AlertTitle>This stream is live</AlertTitle>
+              A live stream is recorded, not downloaded. Recording starts at once, alongside any downloads.
             </Alert>
           )}
           <Box className="flex justify-center">

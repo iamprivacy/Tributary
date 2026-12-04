@@ -175,4 +175,23 @@ describe('NavSidebarMobileBottomNav - basic behavior', () => {
 
     expect(screen.queryByTestId('mobile-subnav')).not.toBeInTheDocument();
   });
+
+  it('shows an item count as a badge while it is above zero', () => {
+    const live = (badge: number): NavItem => ({ key: 'live', label: 'Live', icon: <span>LiveIcon</span>, to: '/live', badge });
+    const bar = (item: NavItem) => (
+      <NavSidebarMobileBottomNav
+        navItems={[item]}
+        location={makeLocation('/live')}
+        navigate={jest.fn()}
+        activeItem={item}
+        activeItemWithSubItems={null}
+      />
+    );
+    const { rerender } = render(bar(live(3)));
+    expect(screen.getByText('3')).toBeInTheDocument();
+
+    rerender(bar(live(0)));
+    expect(screen.queryByText('3')).not.toBeInTheDocument();
+    expect(screen.queryByText('0')).not.toBeInTheDocument();
+  });
 });

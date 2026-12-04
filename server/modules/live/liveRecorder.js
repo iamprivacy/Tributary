@@ -1,5 +1,7 @@
 // Live recording (YouTube, Rumble, Twitch, Kick). Every liveCheckMinutes the helper is
-// asked which followed channels with "record live" on are live; each new stream
+// asked which followed channels with "record live" on are live (and, in a pass
+// of its own that records nothing, which of the other followed channels are,
+// for the Live page); each new stream
 // becomes a videos row (origin 'live') at once and helper/recorder.py records
 // it in numbered parts under <downloads>/.recordings/<row id>/. A part that
 // ends while the stream is still live is followed by the next one; after a
@@ -10,7 +12,7 @@
 const fs = require('fs');
 const https = require('https');
 const path = require('path');
-const { Channel, Video } = require('../../models');
+const { Channel, Clip, Video } = require('../../models');
 const configModule = require('../configModule');
 const storageGuard = require('../storageGuard');
 const archiveModule = require('../archiveModule');
@@ -23,8 +25,9 @@ const { sanitizeNameLikeYtDlp } = require('../filesystem/sanitizer');
 const plexEpisodes = require('../plexShow/episodeNumbers');
 const episodeLookup = require('../plexShow/episodeLookup');
 const { isPlexShowMode } = require('../plexShow/layout');
-const { runHelper } = require('../platforms');
+const { runHelper, platformForUrl, GENERIC } = require('../platforms');
 const recorderProcess = require('./recorderProcess');
+const fromStart = require('./fromStart');
 const logger = require('../../logger');
 
 const LIVE_PLATFORMS = ['youtube', 'rumble', 'twitch', 'kick'];
@@ -46,6 +49,21 @@ const UNFINISHED_STATES = ['recording', 'saving'];
 // How long a save waits for clips still cutting from the preview, and how often it looks
 const CLIP_WAIT_MS = 60 * 1000;
 const CLIP_POLL_MS = 1000;
+// Capture from the start: "late" recordings began this far into the stream
+const LATE_START_MS = 5 * 60 * 1000;
+const FROM_START_MODES = ['off', 'manual', 'late', 'all'];
+const YOUTUBE_WATCH = /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/;
+const STREAM_PAGE_TIMEOUT_MS = 20 * 1000;
+// The Live page asks for a fresh check when it opens: at most this often
+const REFRESH_MS = 30 * 1000;
+// A stream page now and then comes without its start: asked again at this many checks
+const START_TRIES = 5;
+// A capture still catching up when its stream ends is given this long to finish;
+// one asked to stop this long to merge what it has
+const CAPTURE_FINISH_MS = 60 * 60 * 1000;
+const CAPTURE_MERGE_MS = 5 * 60 * 1000;
+// Where clips go: Plex lists the show's Other folder as its extras
+const EXTRAS_FOLDER = 'Other';
 
 function clamp(value, min, max, fallback) {
   const n = Number(value);
@@ -61,6 +79,17 @@ function parseUtc(value) {
 }
 
 const yyyymmdd = (date) => date.toISOString().slice(0, 10).replace(/-/g, '');
+
+// A refusal the route answers with as it is worded
+function refuse(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+// Whether a recording should go on: one asked for by hand always does, the
+// rest follow the channel's "record live" switch
+function wanted(row, channel) {
+  return Boolean(row.live_manual || (channel && channel.enabled && channel.record_live));
+}
 
 function channelSummary(channel) {
   return channel ? { id: channel.channel_id, name: channel.uploader, platform: channel.platform } : null;
@@ -110,16 +139,32 @@ class LiveRecorder {
     this.waiting = new Set();
     // Recordings whose streamlink keeps exiting at once, already logged
     this.startFailed = new Set();
-    // {channel_id: {channel, info}} from the last check
+    // Channel ids a recording is being started for, so a request and the
+    // check cannot both begin the same stream
+    this.starting = new Set();
+    // {channel_id: {channel, info}} from the last check: channels with "record
+    // live" on, and the other followed channels
     this.live = new Map();
+    this.liveOthers = new Map();
     this.lastCheck = null;
+    this.checkStartedAt = null;
     this.checking = false;
+    this.checkingOthers = false;
+    // The live channel ids last broadcast
+    this.liveAnnounced = '';
     this.stopping = false;
     this.timer = null;
     this.intervalMinutes = null;
     this.shutdownPromise = null;
     this.clipWaitMs = CLIP_WAIT_MS;
     this.clipPollMs = CLIP_POLL_MS;
+    // {videoId: {state: 'capturing'|'done'|'failed', child, done, stopping}}: the
+    // stream captured from its start, beside the recording's parts
+    this.captures = new Map();
+    // {videoId: tries} for recordings whose stream start could not be read yet
+    this.startUnknown = new Map();
+    this.captureFinishMs = CAPTURE_FINISH_MS;
+    this.captureMergeMs = CAPTURE_MERGE_MS;
   }
 
   workDir(videoId) {
@@ -144,6 +189,8 @@ class LiveRecorder {
     return {
       checkMinutes: clamp(config.liveCheckMinutes, 1, 60, 2),
       maxRecordings: clamp(config.liveMaxRecordings, 1, 10, 3),
+      fromStart: FROM_START_MODES.includes(config.liveFromStart) ? config.liveFromStart : 'manual',
+      fromStartHours: clamp(config.liveFromStartHours, 1, 120, 12),
     };
   }
 
@@ -169,25 +216,84 @@ class LiveRecorder {
     MessageEmitter.emitMessage('broadcast', null, 'live', 'recordingsUpdated', {});
   }
 
-  async liveStatus(channels) {
+  async liveStatus(channels, { cookies = configModule.getCookiesPath() || null } = {}) {
     return runHelper(['live-status'], {
-      input: { channels: channels.map(helperChannel), cookies: configModule.getCookiesPath() || null },
+      input: { channels: channels.map(helperChannel), cookies },
       timeoutMs: LIVE_STATUS_TIMEOUT_MS,
     });
   }
 
   // ==================== Checking for live streams ====================
 
+  // Two passes side by side, each skipped while its last run is still going:
+  // a long look at every followed channel never delays the recordings
   async check() {
-    if (this.stopping || this.checking) return;
-    this.checking = true;
+    this.checkStartedAt = Date.now();
+    await Promise.all([
+      this.pass('checking', () => this._check()),
+      this.pass('checkingOthers', () => this._checkOthers()),
+    ]);
+  }
+
+  /** A check for the Live page opening, unless one began in the last REFRESH_MS. */
+  checkSoon() {
+    if (this.checkStartedAt && Date.now() - this.checkStartedAt < REFRESH_MS) return null;
+    return this.check();
+  }
+
+  async pass(flag, run) {
+    if (this.stopping || this[flag]) return;
+    this[flag] = true;
     try {
-      await this._check();
+      await run();
     } catch (err) {
       logger.error({ err }, 'Live check failed');
     } finally {
-      this.checking = false;
+      this[flag] = false;
     }
+    // The Live page and its count follow who is live; said once per change,
+    // whichever pass saw it
+    const now = this.liveChannelIds();
+    if (now !== this.liveAnnounced) {
+      this.liveAnnounced = now;
+      this.emitUpdated();
+    }
+  }
+
+  liveChannelIds() {
+    return [...new Set([...this.live.keys(), ...this.liveOthers.keys()])].sort().join('\n');
+  }
+
+  // Followed channels that are not recorded: asked only so the Live page can
+  // show them. Nothing here starts, resumes or saves a recording.
+  // shortcut: asked at the same rhythm as the recorded channels; slow this pass down when a site starts refusing the requests
+  async _checkOthers() {
+    const channels = await Channel.findAll({ where: { enabled: true, record_live: false, platform: LIVE_PLATFORMS } });
+    if (channels.length === 0) {
+      this.liveOthers = new Map();
+      return;
+    }
+    let answer;
+    try {
+      // Without cookies: looking needs no account
+      answer = await this.liveStatus(channels, { cookies: null });
+    } catch (err) {
+      logger.warn({ err }, 'Could not check which other followed channels are live');
+      return;
+    }
+    const next = new Map();
+    for (const channel of channels) {
+      const key = String(channel.id);
+      if (answer.errors && answer.errors[key]) {
+        // Not known this time: shown as it was
+        const previous = this.liveOthers.get(channel.channel_id);
+        if (previous) next.set(channel.channel_id, previous);
+        continue;
+      }
+      const info = answer.live && answer.live[key];
+      if (info && info.stream_id) next.set(channel.channel_id, { channel, info });
+    }
+    this.liveOthers = next;
   }
 
   async _check() {
@@ -195,6 +301,8 @@ class LiveRecorder {
     const rows = await Video.findAll({ where: { origin: 'live', live_state: UNFINISHED_STATES } });
     // A 'saving' row with nobody saving it was cut off mid-join: the join runs again
     const orphans = rows.filter((row) => !this.active.has(row.id));
+    await this.captureStorageCheck();
+    await this.retryUnknownStarts();
 
     const byChannelId = new Map(channels.map((channel) => [channel.channel_id, channel]));
     const orphanChannelIds = [...new Set(orphans.map((row) => row.channel_id))].filter((id) => !byChannelId.has(id));
@@ -242,10 +350,11 @@ class LiveRecorder {
       const channel = byChannelId.get(row.channel_id);
       const info = liveNow.get(row.channel_id);
       const resume = row.live_state === 'recording' && info && String(info.stream_id) === row.stream_id
-        && channel && channel.enabled && channel.record_live && LIVE_PLATFORMS.includes(channel.platform);
+        && channel && LIVE_PLATFORMS.includes(channel.platform) && wanted(row, channel);
       if (resume) {
         logger.info({ videoId: row.id, channel: channel.uploader }, 'Resuming a live recording');
         this.startPart(row.id, { channel, info });
+        this.reachBackSoon(row, channel, info);
       } else {
         this.saveSoon(row.id, channel);
       }
@@ -269,12 +378,133 @@ class LiveRecorder {
         continue;
       }
       if (this.stopping) return;
+      // A request is starting this channel's stream right now
+      if (this.starting.has(channel.channel_id)) continue;
+      this.starting.add(channel.channel_id);
       try {
         await this.begin(channel, info);
         this.waiting.delete(streamId);
       } catch (err) {
         logger.error({ err, channel: channel.uploader, streamId }, 'Could not start a live recording');
+      } finally {
+        this.starting.delete(channel.channel_id);
       }
+    }
+  }
+
+  // ==================== Recording on request ====================
+
+  /**
+   * The channel a pasted link belongs to, as a row: a followed channel's own,
+   * or one made unfollowed the way a single video's channel is. A YouTube
+   * stream's own link also gives the stream itself: a channel with several
+   * streams shows one of them, or none, on its live page.
+   * @param {string} url - a stream's or a channel's link
+   * @returns {Promise<{channel: Object|null, pasted: Object|null}>}
+   */
+  async channelForLink(url) {
+    // Loaded here: these reach most of the app, which the recorder's own start does not need
+    const channelModule = require('../channelModule');
+    const platform = platformForUrl(url);
+    if (platform === GENERIC) throw refuse(400, 'Live recording works on YouTube, Rumble, Twitch and Kick.');
+    let channelLink = url;
+    let pasted = null;
+    if (platform) {
+      const answer = await runHelper(['platform', url]);
+      channelLink = answer.url;
+      if (answer.kind !== 'channel') channelLink = (await runHelper(['video', answer.url])).channel_url;
+    } else {
+      const { normalizeUrlToVideoId } = require('../youtubeUrlParser');
+      let video = null;
+      try {
+        video = normalizeUrlToVideoId(url);
+      } catch {
+        // Not a video link: read as the channel's, without the /live page it may end in
+        channelLink = url.trim().replace(/\/live\/?(\?.*)?$/i, '');
+      }
+      if (video) {
+        let metadata;
+        try {
+          metadata = await require('../videoValidationModule').fetchVideoMetadata(video.canonicalUrl);
+        } catch (err) {
+          // A coded failure (a bot check) is already worded for the user
+          if (err.code) throw err;
+          throw refuse(502, 'YouTube did not return this stream. It may have ended; the server log has the reason.');
+        }
+        if (metadata.live_status !== 'is_live' && metadata.is_live !== true) throw refuse(409, 'This link is not a stream that is on air.');
+        channelLink = metadata.channel_id;
+        const startedAt = Number(metadata.release_timestamp || metadata.timestamp);
+        pasted = {
+          stream_id: video.id,
+          title: metadata.title || null,
+          started_at: Number.isFinite(startedAt) && startedAt > 0 ? new Date(startedAt * 1000).toISOString() : null,
+          thumbnail_url: metadata.thumbnail || null,
+          url: video.canonicalUrl,
+          vod_id: video.id,
+          vod_url: video.canonicalUrl,
+        };
+      }
+    }
+    if (!channelLink) throw refuse(400, 'Could not tell which channel this link belongs to.');
+    const found = await channelModule.getChannelInfo(channelLink, false, false, {}, { skipTabDetection: true });
+    return { channel: await Channel.findOne({ where: { channel_id: found.id } }), pasted };
+  }
+
+  /**
+   * Record a stream now, whatever else is downloading or recording: asked for
+   * by link or by a followed channel's id. The recording slots do not hold it
+   * back; the storage guard does.
+   * @param {{url?: string, channelId?: string}} request
+   * @returns {Promise<Object>} the recording's videos row
+   * @throws an error with a status for a refusal worded for the user
+   */
+  async recordNow({ url, channelId }) {
+    const { channel, pasted } = channelId
+      ? { channel: await Channel.findOne({ where: { channel_id: channelId } }), pasted: null }
+      : await this.channelForLink(url);
+    if (!channel) throw refuse(404, 'Channel not found.');
+    if (!LIVE_PLATFORMS.includes(channel.platform)) {
+      throw refuse(400, 'Live recording works on YouTube, Rumble, Twitch and Kick.');
+    }
+    if (this.starting.has(channel.channel_id)) throw refuse(409, `A recording of ${channel.uploader} is already starting.`);
+    this.starting.add(channel.channel_id);
+    try {
+      // shortcut: when a part of a pasted stream ends, the channel's live page decides whether it goes on; a stream that page does not show is saved there. Upgrade by asking about the stream by its own id.
+      let info = pasted;
+      if (!info) {
+        const answer = await this.liveStatus([channel]);
+        const error = answer.errors && answer.errors[String(channel.id)];
+        if (error) throw refuse(502, `Could not check whether ${channel.uploader} is live: ${error}`);
+        info = answer.live && answer.live[String(channel.id)];
+      }
+      if (!info || !info.stream_id) throw refuse(409, `${channel.uploader} is not live right now.`);
+
+      const streamId = String(info.stream_id);
+      const stream = { channel_id: channel.channel_id, stream_id: streamId };
+      const known = await Video.findOne({ where: { ...stream, live_state: UNFINISHED_STATES } });
+      if (known) {
+        if (!known.live_manual) await known.update({ live_manual: true });
+        // Left without a recorder (a restart): picked up here instead of at the next check
+        if (!this.active.has(known.id) && known.live_state === 'recording') {
+          this.startPart(known.id, { channel, info });
+          this.reachBackSoon(known, channel, info);
+        }
+        return known;
+      }
+      // Stopped or ended earlier and still on air: recorded again, as an episode of its own
+      const again = Boolean(await Video.findOne({ where: stream, attributes: ['id'] }));
+      try {
+        await storageGuard.assertDownloadsAllowed();
+      } catch (err) {
+        if (storageGuard.isPausedError(err)) throw refuse(409, 'Downloads are paused for storage. Free up space to record.');
+        throw err;
+      }
+      const row = await this.begin(channel, info, { manual: true, again });
+      // Shown as live at once, in the pass that asks about this channel
+      (channel.enabled && channel.record_live ? this.live : this.liveOthers).set(channel.channel_id, { channel, info });
+      return row;
+    } finally {
+      this.starting.delete(channel.channel_id);
     }
   }
 
@@ -308,11 +538,12 @@ class LiveRecorder {
     return buildChannelPath(configModule.directoryPath, subfolder, name);
   }
 
-  async begin(channel, info) {
+  async begin(channel, info, { manual = false, again = false } = {}) {
     const streamId = String(info.stream_id);
-    const started = parseUtc(info.started_at) || new Date();
     const keep = channel.live_vod === 'keep';
-    const youtubeId = (!keep && info.vod_id) || `live-${streamId}`;
+    // A second recording of one stream starts now and cannot share the first one's id
+    const started = (!again && parseUtc(info.started_at)) || new Date();
+    const youtubeId = again ? `live-${streamId}-${Date.now().toString(36)}` : ((!keep && info.vod_id) || `live-${streamId}`);
     const title = (info.title || `${channel.uploader} live`).slice(0, 255);
     const plexEpisode = await episodeLookup.assignForVideo({
       id: youtubeId,
@@ -330,6 +561,7 @@ class LiveRecorder {
       stream_id: streamId,
       vod_id: info.vod_id || null,
       live_state: 'recording',
+      live_manual: manual,
       removed: false,
       media_type: 'video',
       plex_episode: plexEpisode,
@@ -340,7 +572,139 @@ class LiveRecorder {
     // The live preview changes as the stream goes on: keep the first
     await downloadThumbnail(info.thumbnail_url, path.join(work, THUMBNAIL));
     this.startPart(row.id, { channel, info });
+    this.reachBackSoon(row, channel, info);
     return row;
+  }
+
+  // ==================== Capturing from the start ====================
+
+  reachBackSoon(row, channel, info) {
+    this.reachBack(row, channel, info).catch((err) => logger.error({ err, videoId: row.id }, 'Could not start capturing a stream from its start'));
+  }
+
+  // When the stream started: the live check's answer, else (a YouTube channel's
+  // live page often leaves it out) the stream's own watch page, read as a
+  // browser would: yt-dlp's metadata request meets bot checks far more often
+  async streamStart(channel, info) {
+    const known = parseUtc(info.started_at);
+    if (known || channel.platform !== 'youtube' || !YOUTUBE_WATCH.test(info.url || '')) return known;
+    try {
+      const response = await fetch(info.url, {
+        headers: { 'Accept-Language': 'en-US,en;q=0.9', Cookie: 'SOCS=CAI' },
+        signal: AbortSignal.timeout(STREAM_PAGE_TIMEOUT_MS),
+      });
+      const match = response.ok ? /"startTimestamp":"([^"]+)"/.exec(await response.text()) : null;
+      return match ? parseUtc(match[1]) : null;
+    } catch (err) {
+      logger.warn({ err, channel: channel.uploader }, 'Could not read when a live stream started');
+      return null;
+    }
+  }
+
+  /**
+   * Download the stream from its start beside the recording, as the settings
+   * allow: which recordings (liveFromStart), and how far back (liveFromStartHours).
+   * The recording goes on whatever the capture does.
+   */
+  async reachBack(row, channel, info) {
+    if (this.captures.has(row.id) || this.stopping || !fromStart.PLATFORMS.includes(channel.platform)) return;
+    const { fromStart: mode, fromStartHours } = this.settings();
+    if (mode === 'off' || (mode === 'manual' && !row.live_manual)) return;
+    const started = await this.streamStart(channel, info);
+    const behind = started ? Date.now() - started.getTime() : null;
+    // Before the late test: an unknown start cannot tell whether the recording began late
+    if (behind === null) this.startUnknown.set(row.id, (this.startUnknown.get(row.id) || 0) + 1);
+    else this.startUnknown.delete(row.id);
+    if (mode === 'late' && !row.live_manual && behind !== null && behind <= LATE_START_MS) return;
+    if (behind === null || behind > fromStartHours * 3600 * 1000) {
+      logger.info({ videoId: row.id, channel: channel.uploader, startedAt: started },
+        `Recording from now only: the stream's start is unknown or more than ${fromStartHours} hours ago`);
+      return;
+    }
+    try {
+      await storageGuard.assertDownloadsAllowed();
+    } catch {
+      return;
+    }
+    // The recording may have ended or been stopped while the start was looked up
+    if (this.captures.has(row.id) || this.stopping || this.stopAsked.has(row.id) || !this.active.has(row.id)) return;
+    const work = this.workDir(row.id);
+    // Anything left there is an earlier capture cut off by a restart: it starts over
+    fromStart.clear(work);
+    const { child, done } = fromStart.start(work, info.url, this.quality(channel), started);
+    const capture = { state: 'capturing', child, done, stopping: false };
+    this.captures.set(row.id, capture);
+    logger.info({ videoId: row.id, channel: channel.uploader, minutesBack: Math.round(behind / 60000) }, 'Capturing a live stream from its start');
+    this.emitUpdated();
+    done.then(({ code, tail }) => {
+      if (this.captures.get(row.id) !== capture) return;
+      capture.child = null;
+      if (code === 0 || capture.stopping) {
+        capture.state = capture.state === 'failed' ? 'failed' : 'done';
+        return;
+      }
+      capture.state = 'failed';
+      logger.warn({ videoId: row.id, channel: channel.uploader, code, tail: tail.slice(-5) },
+        'Capturing a stream from its start failed; the live recording goes on');
+      this.emitUpdated();
+    });
+  }
+
+  // Recordings whose stream start was not readable ask again, a few times
+  async retryUnknownStarts() {
+    for (const [videoId, tries] of this.startUnknown) {
+      const entry = this.active.get(videoId);
+      if (tries >= START_TRIES || !entry || entry.state !== 'recording' || this.captures.has(videoId)) {
+        this.startUnknown.delete(videoId);
+        continue;
+      }
+      const row = await Video.findByPk(videoId);
+      const channel = row && await Channel.findOne({ where: { channel_id: row.channel_id } });
+      if (channel) this.reachBackSoon(row, channel, { url: row.video_url, started_at: null });
+    }
+  }
+
+  // Captures stop when downloads are paused for storage; what they hold is dropped
+  async captureStorageCheck() {
+    const running = [...this.captures.entries()].filter(([, capture]) => capture.child);
+    if (running.length === 0) return;
+    try {
+      await storageGuard.assertDownloadsAllowed();
+    } catch {
+      for (const [videoId, capture] of running) {
+        logger.warn({ videoId }, 'Downloads are paused for storage: stopping a capture from the start');
+        capture.state = 'failed';
+        capture.stopping = true;
+        fromStart.stop(capture.child, 'SIGKILL');
+        capture.done.then(() => fromStart.clear(this.workDir(videoId)));
+      }
+      this.emitUpdated();
+    }
+  }
+
+  // Before a save: a capture of an ended stream is given time to finish; one
+  // stopped by hand, or still going past that, is asked to merge what it has
+  async endCapture(videoId, interrupt) {
+    const capture = this.captures.get(videoId);
+    if (!capture || !capture.child) return;
+    const finished = (ms) => new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(false), ms);
+      if (timer.unref) timer.unref();
+      capture.done.then(() => {
+        clearTimeout(timer);
+        resolve(true);
+      });
+    });
+    if (!interrupt && await finished(this.captureFinishMs)) return;
+    // Once only: a second interrupt makes yt-dlp drop the merge and leave its pieces
+    if (!capture.stopping) {
+      capture.stopping = true;
+      fromStart.stop(capture.child);
+    }
+    if (await finished(this.captureMergeMs)) return;
+    logger.warn({ videoId }, 'A capture from the start did not stop in time; saving the recording without it');
+    fromStart.stop(capture.child, 'SIGKILL');
+    await finished(5000);
   }
 
   // ==================== Running parts ====================
@@ -408,11 +772,10 @@ class LiveRecorder {
     if (this.stopping) return;
     // A stop asked for during the live check ends the recording here
     if (this.stopAsked.has(videoId)) return this.save(videoId);
-    const stillLive = info && String(info.stream_id) === row.stream_id
-      && channel.enabled && channel.record_live;
+    const stillLive = info && String(info.stream_id) === row.stream_id && wanted(row, channel);
     if (!stillLive) {
       // "Not live" can be a page that loaded without its live item (Rumble): the next check resumes or saves it
-      const askAgain = !info && channel && channel.enabled && channel.record_live;
+      const askAgain = !info && channel && wanted(row, channel);
       return askAgain ? this.forget(videoId) : this.save(videoId);
     }
 
@@ -454,6 +817,9 @@ class LiveRecorder {
     this.startFailed.delete(videoId);
     const work = this.workDir(videoId);
     try {
+      // Marked before the capture is waited for: a restart meanwhile saves the row instead of resuming it
+      await Video.update({ live_state: 'saving' }, { where: { id: videoId, live_state: 'recording' } });
+      await this.endCapture(videoId, this.stopAsked.has(videoId) || this.stopping);
       await this.saveRow(videoId, entry, work);
     } catch (err) {
       logger.error({ err, videoId, folder: work }, 'Saving a live recording failed; its parts are kept');
@@ -463,6 +829,7 @@ class LiveRecorder {
         logger.warn({ err: updateErr, videoId }, 'Could not mark a live recording failed');
       }
     } finally {
+      this.captures.delete(videoId);
       this.forget(videoId);
     }
   }
@@ -486,8 +853,12 @@ class LiveRecorder {
       ? `${row.originalDate.slice(0, 4)}-${row.originalDate.slice(4, 6)}-${row.originalDate.slice(6, 8)}`
       : null;
     await this.waitForLiveCuts(videoId);
+    const capture = fromStart.captureFile(work);
+    // Without the stream's start a capture cannot show it reaches the recording's end: it is only kept aside
+    const streamStart = capture ? fromStart.streamStart(work) : null;
     const result = await recorderProcess.join(work, target, {
       metadata: { title: row.youTubeVideoName, show: (channel && channel.uploader) || row.youTubeChannelName, date },
+      ...(streamStart ? { prefer: capture, preferStart: streamStart } : {}),
     });
     if (result.error) {
       await row.update({ live_state: 'failed' });
@@ -495,6 +866,22 @@ class LiveRecorder {
       entry.state = 'failed';
       this.emitProgress(videoId, entry);
       return;
+    }
+    if (result.source === 'from-start') {
+      await this.shiftClips(videoId, result.shifts || []);
+      logger.info({ videoId, seconds: result.offset }, 'Saved a recording from the start of its stream');
+    }
+    if (capture && (!streamStart || (result.source === 'parts' && result.preferReadable))) {
+      // It did not cover the whole recording but may hold what came before it
+      const kept = path.join(showFolder, EXTRAS_FOLDER,
+        `${stem} (from the start, incomplete)${path.extname(capture.replace(/\.part$/, ''))}`);
+      try {
+        await fs.promises.mkdir(path.dirname(kept), { recursive: true });
+        await fs.promises.rename(capture, kept);
+        logger.info({ videoId, file: kept }, 'Kept an incomplete capture from the start beside the episode');
+      } catch (err) {
+        logger.warn({ err, videoId }, 'Could not keep an incomplete capture from the start');
+      }
     }
     const changes = { filePath: target, fileSize: result.size, live_state: 'completed' };
     if (Number.isFinite(result.duration)) changes.duration = Math.round(result.duration);
@@ -528,6 +915,21 @@ class LiveRecorder {
     this.emitProgress(videoId, entry);
   }
 
+  /**
+   * Clips were marked on the preview, the parts end to end; the saved capture
+   * is the stream from its start. Each clip moves by how much later its part
+   * starts in the stream (gaps between parts included).
+   * shortcut: a part's start comes from its last write minus its length, so a mark can be a second or two off; use stream timestamps if marks must be exact
+   * @param {Array<[number, number]>} shifts - per part: [start on the preview, seconds later in the stream]
+   */
+  async shiftClips(videoId, shifts) {
+    if (shifts.length === 0) return;
+    for (const clip of await Clip.findAll({ where: { video_id: videoId } })) {
+      const [, by] = shifts.filter(([from]) => from <= clip.start_seconds).at(-1) || shifts[0];
+      if (by > 0) await clip.update({ start_seconds: clip.start_seconds + by, end_seconds: clip.end_seconds + by });
+    }
+  }
+
   // Clips marked on the preview are cut from it (the saved file's timeline can
   // run a little behind it); one still cutting after the bound is cut from the file
   async waitForLiveCuts(videoId) {
@@ -552,6 +954,12 @@ class LiveRecorder {
     this.stopAsked.add(videoId);
     // The exit path saves; between parts there is no child and startPart saves
     recorderProcess.stop(entry.child);
+    // Stopped at the same moment, so both end where the recording does
+    const capture = this.captures.get(videoId);
+    if (capture && capture.child && !capture.stopping) {
+      capture.stopping = true;
+      fromStart.stop(capture.child);
+    }
     return true;
   }
 
@@ -560,6 +968,11 @@ class LiveRecorder {
     if (this.shutdownPromise) return this.shutdownPromise;
     this.stopping = true;
     if (this.timer) clearInterval(this.timer);
+    // Not waited for: a capture cut off here starts over when its recording resumes
+    // One already stopping is merging: a second interrupt would make yt-dlp drop the merge
+    for (const capture of this.captures.values()) {
+      if (!capture.stopping) fromStart.stop(capture.child);
+    }
     const waits = [];
     for (const entry of this.active.values()) {
       if (entry.state === 'recording' && entry.child) {
@@ -593,16 +1006,19 @@ class LiveRecorder {
         bytes: entry.bytes || 0,
         plexEpisode: row.plex_episode,
         previewSeconds: await this.previewSeconds(row.id),
+        fromStart: (this.captures.get(row.id) || {}).state || null,
       };
     }));
     const recordingChannels = new Set(recordings.filter((r) => r.state === 'recording').map((r) => r.channel.id));
-    const live = [...this.live.values()].filter(({ channel }) => channel).map(({ channel, info }) => {
+    const everyone = new Map([...this.liveOthers, ...this.live]);
+    const live = [...everyone.values()].filter(({ channel }) => channel).map(({ channel, info }) => {
       const startedAt = parseUtc(info.started_at);
       return {
         channel: channelSummary(channel),
         title: info.title || null,
         startedAt: startedAt ? startedAt.toISOString() : null,
         url: info.url,
+        thumbnailUrl: info.thumbnail_url || null,
         recording: recordingChannels.has(channel.channel_id),
         waiting: this.waiting.has(String(info.stream_id)),
       };

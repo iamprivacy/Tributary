@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import type { Location, NavigateFunction } from 'react-router-dom';
-import { Paper } from '../ui';
+import { Badge, Paper } from '../ui';
 import { NavItem, isNavSubItemActive } from './navigation';
 import { MOBILE_NAV_PRIMARY_HEIGHT, NAV_SUB_FONT_SIZE } from './navLayoutConstants';
 import { useScrollEdges } from './useScrollEdges';
@@ -156,10 +156,12 @@ export const NavSidebarMobileBottomNav: React.FC<NavSidebarMobileBottomNavProps>
                     : 'transparent',
                 }}
               >
-                {React.cloneElement(item.icon as React.ReactElement, {
-                  size: isActive ? 24 : 20,
-                  style: { transition: 'all 0.2s' },
-                })}
+                <Badge badgeContent={item.badge ?? 0} color="error">
+                  {React.cloneElement(item.icon as React.ReactElement, {
+                    size: isActive ? 24 : 20,
+                    style: { transition: 'all 0.2s' },
+                  })}
+                </Badge>
                 <span
                   style={{
                     fontSize: 'var(--mobile-primary-nav-label-font-size)',

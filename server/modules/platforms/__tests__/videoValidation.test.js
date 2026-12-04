@@ -100,6 +100,8 @@ describe('platform videoValidation.validateVideo', () => {
       isValidUrl: false,
       error: 'This is a live stream, not a saved video. Live recording is a separate feature.',
       errorCode: 'LIVE_STREAM',
+      // Only a stream that is on air can be recorded now
+      ...(liveStatus === 'is_live' ? { isLive: true } : {}),
     });
   });
 

@@ -51,6 +51,9 @@ export const CONFIG_FIELDS = {
   // Tributary: live recording (minutes between live checks, recordings at once)
   liveCheckMinutes: { default: 2, trackChanges: true },
   liveMaxRecordings: { default: 3, trackChanges: true },
+  // Tributary: which recordings also download the stream from its start, and how far back
+  liveFromStart: { default: 'manual', trackChanges: true },
+  liveFromStartHours: { default: 12, trackChanges: true },
   // Tributary: clips (a seekable preview of recordings, exact cuts on the graphics chip)
   livePreview: { default: true, trackChanges: true },
   hardwareEncoding: { default: false, trackChanges: true },
@@ -286,6 +289,8 @@ export const DEFAULT_CONFIG: ConfigState = {
   fileNamingMode: CONFIG_FIELDS.fileNamingMode.default, // Tributary
   liveCheckMinutes: CONFIG_FIELDS.liveCheckMinutes.default, // Tributary
   liveMaxRecordings: CONFIG_FIELDS.liveMaxRecordings.default, // Tributary
+  liveFromStart: CONFIG_FIELDS.liveFromStart.default, // Tributary
+  liveFromStartHours: CONFIG_FIELDS.liveFromStartHours.default, // Tributary
   livePreview: CONFIG_FIELDS.livePreview.default, // Tributary
   hardwareEncoding: CONFIG_FIELDS.hardwareEncoding.default, // Tributary
   shrinkLargeDownloads: CONFIG_FIELDS.shrinkLargeDownloads.default, // Tributary

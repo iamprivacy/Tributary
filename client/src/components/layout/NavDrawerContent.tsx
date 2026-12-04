@@ -10,6 +10,7 @@ import {
   ListItemText,
   Tooltip,
   Typography,
+  Badge,
 } from '../ui';
 import { StorageFooterWidget } from './StorageFooterWidget';
 import { NavItem, isNavItemExpanded, isNavSubItemActive } from './navigation';
@@ -201,7 +202,7 @@ export const NavDrawerContent: React.FC<NavDrawerContentProps> = ({
                         marginRight: isNavCollapsed ? 0 : NAV_ICON_MARGIN * 8,
                       }}
                     >
-                      {item.icon}
+                      {item.badge ? <Badge badgeContent={item.badge} color="error">{item.icon}</Badge> : item.icon}
                     </ListItemIcon>
                   )}
                   <ListItemText

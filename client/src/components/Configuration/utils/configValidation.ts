@@ -83,6 +83,9 @@ export const validateConfig = (config: ConfigState): string | null => {
   if (!Number.isInteger(config.liveMaxRecordings) || config.liveMaxRecordings < 1 || config.liveMaxRecordings > 10) {
     return 'Cannot save: Recordings at the same time must be a whole number from 1 to 10';
   }
+  if (!Number.isInteger(config.liveFromStartHours) || config.liveFromStartHours < 1 || config.liveFromStartHours > 120) {
+    return 'Cannot save: How far back to reach must be a whole number from 1 to 120 hours';
+  }
 
   const arrBridgeError = getArrBridgeSettingsError(config);
   if (arrBridgeError) {

@@ -342,21 +342,67 @@ def record(work: str, url: str, quality: str, with_preview: bool = False) -> dic
     return end
 
 
-def join(work: str, target: str, audio_only: bool = False, metadata: Optional[dict] = None) -> dict:
-    """Join the non-empty parts into target; what was saved."""
+# A capture from the start may end a little before the recording does and still be the whole stream
+PREFER_SLACK_SECONDS = 30
+
+
+def part_shifts(parts: list, lengths: list, stream_start: float) -> list:
+    """
+    For each part, [where it starts on the preview (the parts end to end),
+    how far later it starts in the stream]. Gaps between parts (a restart)
+    make the later ones start later still. A part's last write is its end.
+    """
+    shifts = []
+    on_preview = 0
+    for part, length in zip(parts, lengths):
+        in_stream = os.path.getmtime(part) - length - stream_start
+        shifts.append([on_preview, max(0, round(in_stream - on_preview))])
+        on_preview += length
+    return shifts
+
+
+def join(work: str, target: str, audio_only: bool = False, metadata: Optional[dict] = None,
+         prefer: Optional[str] = None, prefer_start: Optional[float] = None) -> dict:
+    """
+    Join the non-empty parts into target; what was saved. With prefer (a
+    capture of the stream from its start), that file becomes target instead
+    when it is readable and reaches as far as the parts do: from prefer_start
+    (the stream's start, Unix time) to the last part's last write, or without
+    it, as long as the parts. Then offset is how much longer it is at the front.
+    """
     work = os.path.abspath(work)
     # A streamlink a killed server left writing here would be joined mid-write
     _end_stray(work)
     parts = [part for part in recorded_parts(work) if os.path.getsize(part) > 0]
+    choice = {}
+    if prefer:
+        lengths = [media_duration(part) or 0 for part in parts]
+        recorded = sum(lengths)
+        captured = media_duration(prefer) if os.path.isfile(prefer) else None
+        # A capture still catching up when it was stopped holds the start but not the end
+        needed = recorded
+        if prefer_start is not None and parts:
+            needed = max(recorded, max(os.path.getmtime(part) for part in parts) - prefer_start)
+        choice = {'source': 'parts', 'preferReadable': captured is not None}
+        if captured is not None and captured >= needed - PREFER_SLACK_SECONDS:
+            error = join_parts([prefer], target, work, audio_only=audio_only, metadata=metadata)
+            if not error:
+                saved = {'parts': len(parts), 'size': os.path.getsize(target), 'duration': media_duration(target),
+                         'source': 'from-start', 'offset': max(0, captured - recorded)}
+                if prefer_start is not None:
+                    saved['shifts'] = part_shifts(parts, lengths, prefer_start)
+                return saved
+            logger.warning(f'Could not save the capture from the start, saving the recording: {error}')
+            choice['preferReadable'] = False
     if not parts:
         raise RecorderError('Nothing was recorded')
     error = join_parts(parts, target, work, audio_only=audio_only, metadata=metadata)
     if error:
         raise RecorderError(error)
-    return {'parts': len(parts), 'size': os.path.getsize(target), 'duration': media_duration(target)}
+    return {'parts': len(parts), 'size': os.path.getsize(target), 'duration': media_duration(target), **choice}
 
 
-USAGE = 'usage: recorder.py record <work_dir> <url> <quality> [--preview] | join <work_dir> <target> [--audio-only] [--metadata <json>]'
+USAGE = 'usage: recorder.py record <work_dir> <url> <quality> [--preview] | join <work_dir> <target> [--audio-only] [--metadata <json>] [--prefer <file> [--prefer-start <unix time>]]'
 
 
 def run(argv) -> dict:
@@ -366,7 +412,7 @@ def run(argv) -> dict:
     if command != 'join' or len(args) < 2:
         raise RecorderError(USAGE)
     work, target, rest = args[0], args[1], args[2:]
-    audio_only, metadata = False, None
+    audio_only, metadata, prefer, prefer_start = False, None, None, None
     while rest:
         option = rest.pop(0)
         if option == '--audio-only':
@@ -378,9 +424,16 @@ def run(argv) -> dict:
                 raise RecorderError(f'--metadata is not JSON: {e}')
             if not isinstance(metadata, dict):
                 raise RecorderError('--metadata must be a JSON object')
+        elif option == '--prefer' and rest:
+            prefer = rest.pop(0)
+        elif option == '--prefer-start' and rest:
+            try:
+                prefer_start = float(rest.pop(0))
+            except ValueError:
+                raise RecorderError(USAGE)
         else:
             raise RecorderError(USAGE)
-    return join(work, target, audio_only, metadata)
+    return join(work, target, audio_only, metadata, prefer, prefer_start)
 
 
 def main(argv) -> int:

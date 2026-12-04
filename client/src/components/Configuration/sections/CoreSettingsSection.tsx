@@ -29,6 +29,13 @@ type BooleanConfigKey = { [K in keyof ConfigState]: ConfigState[K] extends boole
 
 const PHONE_QUERY = '(max-width: 767px)';
 const RESOLUTIONS = [['2160', '4K (2160p)'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']];
+// Tributary: which recordings also download their stream from its start
+const FROM_START = [
+  ['off', 'None'],
+  ['manual', 'Streams I record by hand'],
+  ['late', 'Also automatic recordings that began late'],
+  ['all', 'Every recording'],
+];
 const CODECS = [['default', 'Default (no preference)'], ['h264', 'H.264/AVC (best compatibility)'], ['h265', 'H.265/HEVC (balanced)']];
 // Tributary: the file naming modes; the description of the chosen mode shows under the label.
 const NAMING_MODES: Array<[string, string, string]> = [
@@ -158,6 +165,29 @@ export const CoreSettingsSection: React.FC<CoreSettingsSectionProps> = ({
                 inputProps={{ min: 1, max: 10, step: 1, ...describedBy('liveMaxRecordings') }}
                 onChange={(event) => onConfigChange({ liveMaxRecordings: Number(event.target.value) })} />
             )} />
+          <SettingRow controlId="liveFromStart" label="Record from the start of the stream" controlSize="select" stackControlOnPhone
+            description="Also downloads the stream from its beginning, beside the live recording, and saves that as the episode when it is complete. YouTube, and Twitch channels that keep past broadcasts."
+            control={(
+              <Select id="liveFromStart" size="small" inputProps={describedBy('liveFromStart')}
+                value={config.liveFromStart}
+                onChange={(event: SelectChangeEvent<string>) => onConfigChange({ liveFromStart: event.target.value })}>
+                {FROM_START.map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
+              </Select>
+            )}>
+            <SettingNote tone="info">
+              The live check runs every few minutes, so an automatic recording can miss the first minutes of a stream: "began late" means more than 5 minutes in.
+              While it runs the stream downloads twice, and both copies use space until the episode is saved. One that stops short is kept in the show's Other folder.
+            </SettingNote>
+          </SettingRow>
+          {config.liveFromStart !== 'off' && (
+            <SettingRow controlId="liveFromStartHours" label="Reach back at most (hours)" controlSize="select-compact"
+              description="A stream that started longer ago than this, such as an always-on channel, is recorded from now only. 1 to 120."
+              control={(
+                <TextField id="liveFromStartHours" type="number" size="small" value={config.liveFromStartHours}
+                  inputProps={{ min: 1, max: 120, step: 1, ...describedBy('liveFromStartHours') }}
+                  onChange={(event) => onConfigChange({ liveFromStartHours: Number(event.target.value) })} />
+              )} />
+          )}
           <SettingRow controlId="livePreview" label="Watch and clip streams while they record"
             description="Keeps a seekable copy of each recording while it runs, removed when the episode is saved."
             control={switchFor('livePreview')} />

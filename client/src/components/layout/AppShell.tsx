@@ -15,7 +15,8 @@ import { HEADER_HEIGHT_DESKTOP, HEADER_HEIGHT_MOBILE, NAV_SIDEBAR_COLLAPSED_WIDT
 import './layoutFallback.css';
 
 import { Tv as SubscriptionsIcon, Library as VideoLibraryIcon } from 'lucide-react';
-import { ClipboardList as RequestsIcon, Download as DownloadIcon, Settings as SettingsIcon } from '../../lib/icons';
+import { ClipboardList as RequestsIcon, Download as DownloadIcon, Radio as LiveIcon, Settings as SettingsIcon } from '../../lib/icons';
+import { liveChannelCount, useLiveStatus } from '../Live/useLiveStatus'; // Tributary
 
 interface AppShellProps {
   token: string | null;
@@ -86,6 +87,8 @@ export function AppShell({
     };
   }, [isMobile]);
 
+  const liveCount = liveChannelCount(useLiveStatus(token).status);
+
   const downloadsSubItems = useMemo(
     () => [
       { key: 'download-manual', label: 'Manual Download', to: '/downloads/manual' },
@@ -151,6 +154,14 @@ export function AppShell({
           to: '/downloads',
           subItems: downloadsSubItems,
         },
+        // Tributary: live streams, with how many channels are on air
+        {
+          key: 'live' as const,
+          label: 'Live',
+          icon: <LiveIcon />,
+          to: '/live',
+          badge: liveCount,
+        },
         {
           key: 'requests' as const,
           label: 'Requests',
@@ -167,7 +178,7 @@ export function AppShell({
           hideSubItemsOnMobile: true,
         },
       ].filter((item) => item.key !== 'requests' || showRequestsNavLink),
-    [channelsSubItems, videosSubItems, downloadsSubItems, settingsSubItems, showRequestsNavLink]
+    [channelsSubItems, videosSubItems, downloadsSubItems, settingsSubItems, showRequestsNavLink, liveCount]
   );
 
   const toggleDrawer = () => {

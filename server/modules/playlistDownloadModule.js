@@ -43,14 +43,19 @@ class PlaylistDownloadModule {
     const candidates = rows.filter((row) => row.youtube_id && !playlistModule.isUnavailableTitle(row.title));
     const existing = candidates.length && !allowRedownload ? await Video.findAll({
       where: { youtubeId: candidates.map((row) => row.youtube_id) },
-      attributes: ['youtubeId', 'filePath', 'audioFilePath'],
+      attributes: ['youtubeId', 'filePath', 'audioFilePath', 'removed'],
     }) : [];
-    const downloaded = new Set(existing.map((video) => video.youtubeId));
+    // Tributary: a video whose file is gone downloads again, by the channels' rule;
+    // its archive line goes just before the download. Loaded here: it reaches the config.
+    const removed = new Set(existing.filter((video) => video.removed).map((video) => video.youtubeId));
+    const goneVideoArchive = removed.size > 0 && require('./goneVideoArchive');
+    const gone = goneVideoArchive && !goneVideoArchive.historyKept() ? await goneVideoArchive.releasableIds(removed) : new Set();
+    const downloaded = new Set(existing.map((video) => video.youtubeId).filter((id) => !gone.has(id)));
     // Without a re-download, yt-dlp also skips what the archive lists without a
     // row (e.g. emptied from the trash with its archive entry kept); queued, such
     // a video would never download and would be picked again on every sweep.
     const archiveOnly = allowRedownload ? new Set() : await findArchiveOnlyIds(
-      candidates.map((row) => row.youtube_id).filter((id) => !downloaded.has(id))
+      candidates.map((row) => row.youtube_id).filter((id) => !downloaded.has(id) && !gone.has(id))
     );
     const eligible = candidates.filter((row) => !downloaded.has(row.youtube_id) &&
       !archiveOnly.has(row.youtube_id) && (!excludeActive || !videoActivity.isActive(row.youtube_id)));

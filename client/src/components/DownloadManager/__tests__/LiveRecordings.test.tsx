@@ -36,7 +36,8 @@ const ws = {
 
 const send = (message: any) =>
   act(() => {
-    subscribers.filter((s) => s.filter(message)).forEach((s) => s.callback(message));
+    // As the provider does: the filter sees the message, the callback gets its payload
+    subscribers.filter((s) => s.filter(message)).forEach((s) => s.callback(message.payload));
   });
 
 const renderPanel = () =>

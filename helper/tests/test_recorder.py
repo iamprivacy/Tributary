@@ -135,6 +135,92 @@ def test_an_unreadable_part_fails_the_join_and_keeps_every_part(tmp_path, monkey
     assert all((tmp_path / name).exists() for name in ('part001', 'part002', 'part003'))
 
 
+def capture_case(tmp_path, monkeypatch, lengths, fail=()):
+    """Two parts and a capture from the start, each as long as lengths says (None: unreadable)."""
+    calls = fake_ffmpeg(monkeypatch, fail=fail)
+    monkeypatch.setattr(recorder, 'media_duration', lambda path: lengths.get(os.path.basename(path), 7))
+    work = tmp_path / 'work'
+    (work / 'fromstart').mkdir(parents=True)
+    for name in ('part001', 'part002'):
+        (work / name).write_bytes(b'ts')
+    (work / 'fromstart' / 'capture.mkv').write_bytes(b'mkv')
+    return calls, work, tmp_path / 'ep.mp4'
+
+
+def test_a_capture_from_the_start_as_long_as_the_parts_becomes_the_episode(tmp_path, monkeypatch, capsys):
+    calls, work, target = capture_case(tmp_path, monkeypatch, {'part001': 600, 'part002': 300, 'capture.mkv': 4100})
+    prefer = str(work / 'fromstart' / 'capture.mkv')
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', prefer)
+    assert code == 0
+    assert out['source'] == 'from-start' and out['offset'] == 3200 and out['parts'] == 2
+    # Copied once, straight from the capture: the parts are never joined
+    assert len(calls) == 1 and calls[0][:2] == ['-i', prefer]
+    assert target.read_bytes() == b'mp4'
+
+
+def test_a_capture_that_ended_early_loses_to_the_parts_and_is_reported_readable(tmp_path, monkeypatch, capsys):
+    _, work, target = capture_case(tmp_path, monkeypatch, {'part001': 600, 'part002': 300, 'capture.mkv': 860})
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', str(work / 'fromstart' / 'capture.mkv'))
+    assert code == 0 and out['source'] == 'parts' and out['preferReadable'] is True and 'offset' not in out
+    # Within the slack it would have won
+    _, work, target = capture_case(tmp_path / 'b', monkeypatch, {'part001': 600, 'part002': 300, 'capture.mkv': 875})
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', str(work / 'fromstart' / 'capture.mkv'))
+    assert out['source'] == 'from-start' and out['offset'] == 0
+
+
+def test_a_capture_must_reach_where_the_recording_ended_from_the_stream_start(tmp_path, monkeypatch, capsys):
+    # The stream began 99 minutes before the last part was written; one minute was recorded
+    _, work, target = capture_case(tmp_path, monkeypatch, {'part001': 40, 'part002': 20, 'capture.mkv': 2220})
+    ended = os.path.getmtime(work / 'part002')
+    start = str(ended - 99 * 60)
+    prefer = str(work / 'fromstart' / 'capture.mkv')
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', prefer, '--prefer-start', start)
+    # 37 minutes is far longer than the minute recorded, but stops an hour short of its end
+    assert code == 0 and out['source'] == 'parts' and out['preferReadable'] is True
+    _, work, target = capture_case(tmp_path / 'b', monkeypatch, {'part001': 40, 'part002': 20, 'capture.mkv': 99 * 60 - 10})
+    start = str(os.path.getmtime(work / 'part002') - 99 * 60)
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', str(work / 'fromstart' / 'capture.mkv'),
+                     '--prefer-start', start)
+    assert out['source'] == 'from-start' and out['offset'] == 99 * 60 - 10 - 60
+
+
+def test_each_part_says_how_far_later_it_starts_in_the_stream_gaps_included(tmp_path, monkeypatch, capsys):
+    # 30 minutes of stream before part001 (20 minutes), then a 10-minute gap before part002 (5 minutes)
+    _, work, target = capture_case(tmp_path, monkeypatch, {'part001': 1200, 'part002': 300, 'capture.mkv': 3900})
+    start = 1_800_000_000
+    os.utime(work / 'part001', (start + 3000, start + 3000))
+    os.utime(work / 'part002', (start + 3900, start + 3900))
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', str(work / 'fromstart' / 'capture.mkv'),
+                     '--prefer-start', str(start))
+    assert code == 0 and out['source'] == 'from-start'
+    # A clip in part001 moves 30 minutes, one in part002 40: the gap is only behind part002
+    assert out['shifts'] == [[0, 1800], [1200, 2400]]
+
+
+def test_an_unreadable_or_missing_capture_leaves_the_join_as_it_was(tmp_path, monkeypatch, capsys):
+    _, work, target = capture_case(tmp_path, monkeypatch, {'part001': 600, 'part002': 300, 'capture.mkv': None})
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', str(work / 'fromstart' / 'capture.mkv'))
+    assert code == 0 and out['source'] == 'parts' and out['preferReadable'] is False
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', str(work / 'nothing.mkv'))
+    assert code == 0 and out['source'] == 'parts' and out['preferReadable'] is False
+
+
+def test_a_capture_ffmpeg_cannot_copy_falls_back_to_the_parts(tmp_path, monkeypatch, capsys):
+    calls, work, target = capture_case(tmp_path, monkeypatch, {'part001': 600, 'part002': 300, 'capture.mkv': 4100},
+                                       fail=('capture.mkv',))
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', str(work / 'fromstart' / 'capture.mkv'))
+    assert code == 0 and out['source'] == 'parts' and out['preferReadable'] is False
+    assert calls[-1][:2] == ['-f', 'concat']
+
+
+def test_a_capture_saves_a_stream_whose_recording_wrote_nothing(tmp_path, monkeypatch, capsys):
+    _, work, target = capture_case(tmp_path, monkeypatch, {'capture.mkv': 50})
+    for name in ('part001', 'part002'):
+        (work / name).write_bytes(b'')
+    code, out = call(monkeypatch, capsys, 'join', str(work), str(target), '--prefer', str(work / 'fromstart' / 'capture.mkv'))
+    assert code == 0 and out['source'] == 'from-start' and out['parts'] == 0
+
+
 def test_join_with_nothing_recorded_is_an_error(tmp_path, monkeypatch, capsys):
     fake_ffmpeg(monkeypatch)
     (tmp_path / 'part001').write_bytes(b'')

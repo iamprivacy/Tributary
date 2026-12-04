@@ -254,11 +254,13 @@ function Timeline({ length, blocks, current, inPoint, outPoint, cutStart, onSeek
 
 interface ClipEditorProps {
   token: string | null;
+  /** The video to edit, where the editor sits inside another page (Live); its own page reads the route */
+  videoId?: number;
 }
 
-export default function ClipEditor({ token }: ClipEditorProps) {
+export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorProps) {
   const { videoId: videoIdParam } = useParams<{ videoId: string }>();
-  const videoId = Number(videoIdParam);
+  const videoId = videoIdProp ?? Number(videoIdParam);
   const ws = useContext(WebSocketContext);
   const subscribe = ws?.subscribe;
   const unsubscribe = ws?.unsubscribe;

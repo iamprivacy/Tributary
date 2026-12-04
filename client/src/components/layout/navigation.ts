@@ -18,6 +18,8 @@ export interface NavItem {
   oldLabel?: string;
   icon: ReactNode;
   to: string;
+  /** A count shown on the icon while it is above zero (Live: channels on air) */
+  badge?: number;
   subItems?: NavSubItem[];
   /** No sub-item strip above the phone's bottom bar: the section's own page lists its sub-pages */
   hideSubItemsOnMobile?: boolean;

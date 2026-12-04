@@ -1,9 +1,11 @@
 jest.mock('../../logger', () => ({ error: jest.fn(), warn: jest.fn() }));
 jest.mock('../download/videoActivity', () => ({ isActive: jest.fn(() => false) }));
 jest.mock('../archiveOnlyIds', () => ({ findArchiveOnlyIds: jest.fn() }));
+jest.mock('../goneVideoArchive', () => ({ historyKept: jest.fn(() => false), releasableIds: jest.fn(async () => new Set()) }));
 const playlistDownloads = require('../playlistDownloadModule');
 const videoActivity = require('../download/videoActivity');
 const { findArchiveOnlyIds } = require('../archiveOnlyIds');
+const goneVideoArchive = require('../goneVideoArchive');
 
 const baseline = new Date('2026-09-01T00:00:00Z');
 const playlist = { playlist_id: 'PL1', auto_download: true, auto_download_baseline_at: baseline, auto_download_baseline_id: 10 };
@@ -41,6 +43,21 @@ describe('playlistDownloadModule', () => {
     deps.Video.findAll.mockResolvedValue([{ youtubeId: 'old' }]);
     await playlistDownloads.getTrackedVideos('PL1', deps);
     expect(findArchiveOnlyIds).toHaveBeenCalledWith(['new']);
+  });
+
+  test('a video whose file is gone is picked again, as in channel checks, unless history is kept', async () => {
+    const deps = dependencies();
+    deps.Video.findAll.mockResolvedValue([{ youtubeId: 'old', removed: true }, { youtubeId: 'new', removed: false }]);
+    goneVideoArchive.releasableIds.mockResolvedValueOnce(new Set(['old']));
+    const { candidates } = await playlistDownloads.getTrackedVideos('PL1', deps);
+    expect(goneVideoArchive.releasableIds).toHaveBeenCalledWith(new Set(['old']));
+    // Its archive line is still there now and goes just before the download: not an archive-only video
+    expect(findArchiveOnlyIds).toHaveBeenCalledWith([]);
+    expect(candidates.map((row) => row.youtube_id)).toEqual(['old']);
+
+    goneVideoArchive.historyKept.mockReturnValueOnce(true);
+    const kept = await playlistDownloads.getTrackedVideos('PL1', deps);
+    expect(kept.candidates).toEqual([]);
   });
 
   test('keeps archived videos when re-downloading is allowed', async () => {

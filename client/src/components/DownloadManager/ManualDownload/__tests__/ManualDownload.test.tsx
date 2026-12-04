@@ -287,6 +287,54 @@ describe('ManualDownload', () => {
     expect(await screen.findByText('This video is members-only, and YouTube did not accept the configured cookies.')).toBeInTheDocument();
   });
 
+  describe('when the link is a stream on air', () => {
+    const liveResponse = {
+      data: { isValidUrl: false, errorCode: 'LIVE_STREAM', error: 'This is a live stream, not a saved video.', isLive: true },
+    };
+
+    test('offers to record it, and the button starts the recording from that link', async () => {
+      mockedAxios.post.mockResolvedValueOnce(liveResponse).mockResolvedValueOnce({ data: { videoId: 7 } });
+
+      render(<ManualDownload onStartDownload={mockOnStartDownload} token={mockToken} />);
+      fireEvent.click(screen.getByTestId('validate-button'));
+
+      const offer = await screen.findByTestId('live-offer');
+      expect(screen.queryByText('Download Queue')).not.toBeInTheDocument();
+      fireEvent.click(within(offer).getByRole('button', { name: 'Record it live' }));
+
+      expect(await screen.findByText('Recording started. Watch it under Live.')).toBeInTheDocument();
+      expect(mockedAxios.post).toHaveBeenLastCalledWith(
+        '/api/live/record',
+        { url: 'https://youtube.com/watch?v=test123' },
+        { headers: { 'x-access-token': mockToken } }
+      );
+      expect(screen.queryByTestId('live-offer')).not.toBeInTheDocument();
+    });
+
+    test('shows why a recording could not start and keeps the offer', async () => {
+      mockedAxios.post
+        .mockResolvedValueOnce(liveResponse)
+        .mockRejectedValueOnce({ response: { status: 409, data: { error: 'Tuber is not live right now.' } } });
+
+      render(<ManualDownload onStartDownload={mockOnStartDownload} token={mockToken} />);
+      fireEvent.click(screen.getByTestId('validate-button'));
+      fireEvent.click(within(await screen.findByTestId('live-offer')).getByRole('button', { name: 'Record it live' }));
+
+      expect(await screen.findByText('Tuber is not live right now.')).toBeInTheDocument();
+      expect(screen.getByTestId('live-offer')).toBeInTheDocument();
+    });
+
+    test('a stream that has not started yet gets the message only', async () => {
+      mockedAxios.post.mockResolvedValueOnce({ data: { ...liveResponse.data, isLive: undefined } });
+
+      render(<ManualDownload onStartDownload={mockOnStartDownload} token={mockToken} />);
+      fireEvent.click(screen.getByTestId('validate-button'));
+
+      expect(await screen.findByText('This is a live stream, not a saved video.')).toBeInTheDocument();
+      expect(screen.queryByTestId('live-offer')).not.toBeInTheDocument();
+    });
+  });
+
   describe('when YouTube answers with a bot check', () => {
     const botCheckMessage = 'Bot detection encountered. YouTube is temporarily refusing requests from this server; this usually clears on its own, so try again later.';
     const botCheckResponse = {

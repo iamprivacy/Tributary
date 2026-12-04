@@ -260,6 +260,9 @@ class ClipMaker {
           // Saved, and its preview removed, before this clip had its turn
           const saved = await Video.findByPk(video.id);
           const file = saved && saved.live_state === 'completed' && saved.filePath;
+          // Its times were moved if the saved file starts earlier (a capture from the start)
+          const fresh = file && await Clip.findByPk(clipId);
+          if (fresh) Object.assign(clip, { start_seconds: fresh.start_seconds, end_seconds: fresh.end_seconds });
           if (file && await exists(file)) answer = await this.cut(clipId, args(file, clip.end_seconds + FALLBACK_PAD_SECONDS), exact);
         }
       } else {

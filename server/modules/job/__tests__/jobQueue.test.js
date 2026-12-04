@@ -297,6 +297,30 @@ describe('jobQueue', () => {
       expect(result).toBe('new-job-id');
     });
 
+    test('a job queued behind a running one stays queued, and starts first, when a retry job is added', async () => {
+      const queuedAction = jest.fn();
+      const retryAction = jest.fn();
+      jobRegistry.replaceAll({
+        running: { status: 'In Progress' },
+        queued: { status: 'Pending', action: queuedAction },
+      });
+      jobLifecycle.addJob = jest.fn(async (jobData) => {
+        jobRegistry.setJob('retry', { ...jobData, action: retryAction });
+        return 'retry';
+      });
+
+      await jobQueue.addOrUpdateJob({ jobType: 'Auto-retry: 2 videos (with cookies)' });
+
+      expect(Object.keys(jobRegistry.getAllJobs())).toEqual(['running', 'queued', 'retry']);
+      expect(jobRegistry.getJob('queued').status).toBe('Pending');
+
+      jobRegistry.getJob('running').status = 'Complete';
+      await jobQueue.startNextJob();
+
+      expect(queuedAction).toHaveBeenCalledTimes(1);
+      expect(retryAction).not.toHaveBeenCalled();
+    });
+
     test('should add in progress job when no job in progress', async () => {
       jobRegistry.replaceAll({});
 

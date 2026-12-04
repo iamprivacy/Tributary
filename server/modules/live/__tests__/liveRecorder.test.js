@@ -4,9 +4,19 @@ const os = require('os');
 const path = require('path');
 
 jest.mock('../../../logger');
-jest.mock('../../../models', () => ({ Channel: {}, Video: {} }));
-jest.mock('../../platforms', () => ({ runHelper: jest.fn() }));
+jest.mock('../../../models', () => ({ Channel: {}, Clip: { findAll: jest.fn(async () => []) }, Video: {} }));
+jest.mock('../../platforms', () => ({
+  runHelper: jest.fn(),
+  GENERIC: 'generic',
+  platformForUrl: jest.fn((url) => (/kick\.com/.test(url) ? 'kick' : /youtu/.test(url) ? null : 'generic')),
+}));
+jest.mock('../../channelModule', () => ({ getChannelInfo: jest.fn() }));
+jest.mock('../../videoValidationModule', () => ({ fetchVideoMetadata: jest.fn() }));
 jest.mock('../recorderProcess', () => ({ record: jest.fn(), stop: jest.fn(), join: jest.fn() }));
+jest.mock('../fromStart', () => ({
+  PLATFORMS: ['youtube', 'twitch'], start: jest.fn(), stop: jest.fn(), captureFile: jest.fn(() => null), streamStart: jest.fn(),
+  clear: jest.fn(),
+}));
 jest.mock('../../storageGuard', () => ({
   assertDownloadsAllowed: jest.fn(),
   isPausedError: jest.fn((err) => Boolean(err && err.code === 'DOWNLOADS_PAUSED')),
@@ -26,7 +36,8 @@ jest.mock('../../configModule', () => ({
   onConfigChange: jest.fn(),
 }));
 
-const { Channel, Video } = require('../../../models');
+const { Channel, Clip, Video } = require('../../../models');
+const fromStart = require('../fromStart');
 const { runHelper } = require('../../platforms');
 const recorderProcess = require('../recorderProcess');
 const storageGuard = require('../../storageGuard');
@@ -35,6 +46,8 @@ const configModule = require('../../configModule');
 const logger = require('../../../logger');
 const MessageEmitter = require('../../messageEmitter');
 const clipMaker = require('../../clips/clipMaker');
+const channelModule = require('../../channelModule');
+const videoValidationModule = require('../../videoValidationModule');
 const { ARCHIVE_PREFIXES } = require('../../platforms/archivePrefixes');
 const { LiveRecorder, VOD_ARCHIVE_PREFIX } = require('../liveRecorder');
 
@@ -48,6 +61,7 @@ let rows;
 let live; // {channel.id: LiveInfo|null}
 let parts; // one per record() call: {work, url, quality, finish(result)}
 let recorder;
+let captures; // one per fromStart.start() call: {work, url, quality, child, finish(result)}
 
 function channel(overrides) {
   return {
@@ -104,6 +118,16 @@ beforeEach(() => {
   });
   recorderProcess.join.mockResolvedValue({ parts: 1, size: 1000, duration: 61.4 });
   storageGuard.assertDownloadsAllowed.mockResolvedValue();
+  captures = [];
+  fromStart.start.mockImplementation((work, url, quality) => {
+    let finish;
+    const done = new Promise((resolve) => { finish = resolve; });
+    const child = { pid: 100 + captures.length };
+    captures.push({ work, url, quality, child, finish });
+    return { child, done };
+  });
+  fromStart.captureFile.mockReturnValue(null);
+  fromStart.streamStart.mockReturnValue(null);
   recorder = new LiveRecorder();
 });
 
@@ -115,6 +139,18 @@ const exitLine = (overrides) => ({ code: 0, exit: { event: 'exit', code: 0, seco
 const ranLong = (videoId) => { recorder.active.get(videoId).partStarted -= 120 * 1000; };
 
 describe('liveRecorder', () => {
+  test('the Live page opening checks at most every 30 seconds, whatever the last check did', async () => {
+    // Each check runs two passes
+    const pass = jest.spyOn(recorder, 'pass').mockResolvedValue();
+    await recorder.checkSoon();
+    await recorder.checkSoon();
+    expect(pass).toHaveBeenCalledTimes(2);
+    // A failed check never sets lastCheck: the limit counts from when one began
+    recorder.checkStartedAt = Date.now() - 31 * 1000;
+    await recorder.checkSoon();
+    expect(pass).toHaveBeenCalledTimes(4);
+  });
+
   test('a new stream becomes a recording row with its episode and work folder', async () => {
     live[1] = kickLive();
     await recorder.check();
@@ -284,9 +320,9 @@ describe('liveRecorder', () => {
     // No VOD id: nothing to skip
     expect(archiveModule.addVideoToArchive).not.toHaveBeenCalled();
     expect(recorder.active.size).toBe(0);
-    // The activity panel refetches on each change: part start, save start, done
+    // The activity panel refetches on each change: part start, the channel going live, save start, done
     const updates = MessageEmitter.emitMessage.mock.calls.filter((call) => call[3] === 'recordingsUpdated');
-    expect(updates).toHaveLength(3);
+    expect(updates).toHaveLength(4);
     expect(updates[0]).toEqual(['broadcast', null, 'live', 'recordingsUpdated', {}]);
   });
 
@@ -464,5 +500,503 @@ describe('liveRecorder', () => {
     fs.writeFileSync(path.join(dir, 'index.m3u8'),
       '#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:2.000,\np001_00000.ts\n#EXTINF:1.500,\np001_00001.ts\n');
     expect((await recorder.status()).recordings[0].previewSeconds).toBe(3.5);
+  });
+
+  describe('followed channels that are not recorded', () => {
+    beforeEach(() => {
+      channels[0].record_live = false;
+      channels.push(channel({ id: 2, channel_id: 'kick-2', uploader: 'Recorded' }));
+    });
+
+    test('are listed as live, without cookies, and never recorded', async () => {
+      configModule.getCookiesPath = () => '/cookies.txt';
+      live[1] = kickLive();
+      live[2] = kickLive({ stream_id: 's2' });
+      await recorder.check();
+      configModule.getCookiesPath = () => null;
+
+      expect(rows.map((row) => row.channel_id)).toEqual(['kick-2']);
+      const asked = runHelper.mock.calls.map((call) => [call[1].input.channels.map((c) => c.id), call[1].input.cookies]);
+      expect(asked).toEqual(expect.arrayContaining([[[2], '/cookies.txt'], [[1], null]]));
+      const status = await recorder.status();
+      expect(status.live.map((entry) => [entry.channel.id, entry.recording])).toEqual([['kick-1', false], ['kick-2', true]]);
+    });
+
+    test('a change in who is live is broadcast, and no change is not', async () => {
+      const updates = () => MessageEmitter.emitMessage.mock.calls.filter((call) => call[3] === 'recordingsUpdated').length;
+      await recorder.check();
+      expect(updates()).toBe(0);
+      live[1] = kickLive();
+      await recorder.check();
+      expect(updates()).toBe(1);
+      await recorder.check();
+      expect(updates()).toBe(1);
+      live[1] = null;
+      await recorder.check();
+      expect(updates()).toBe(2);
+    });
+
+    test('a failed look leaves the list as it was and the recordings untouched', async () => {
+      live[1] = kickLive();
+      live[2] = kickLive({ stream_id: 's2' });
+      await recorder.check();
+      const answer = runHelper.getMockImplementation();
+      runHelper.mockImplementation(async (args, options) => {
+        if (options.input.cookies === null && options.input.channels[0].id === 1) throw new Error('helper down');
+        return answer(args, options);
+      });
+      await recorder.check();
+      expect((await recorder.status()).live.map((entry) => entry.channel.id)).toEqual(['kick-1', 'kick-2']);
+
+      // One channel unreadable: it stays listed as it was
+      runHelper.mockImplementation(async (args, options) => {
+        const result = await answer(args, options);
+        if (options.input.channels[0].id === 1) return { live: {}, errors: { 1: 'page did not load' } };
+        return result;
+      });
+      await recorder.check();
+      expect((await recorder.status()).live.map((entry) => entry.channel.id)).toEqual(['kick-1', 'kick-2']);
+      expect(recorder.recordingCount()).toBe(1);
+    });
+
+    test('a slow look does not hold up the next check of the recorded channels', async () => {
+      const answer = runHelper.getMockImplementation();
+      let release;
+      runHelper.mockImplementation((args, options) => (options.input.channels[0].id === 1
+        ? new Promise((resolve) => { release = () => resolve({ live: {}, errors: {} }); })
+        : answer(args, options)));
+      const first = recorder.check();
+      await settle();
+      live[2] = kickLive({ stream_id: 's2' });
+      await recorder.check();
+      expect(rows.map((row) => row.channel_id)).toEqual(['kick-2']);
+      release();
+      await first;
+    });
+  });
+
+  describe('recording on request', () => {
+    // The helper also reads links here, besides the live check
+    const helperReads = (answers) => runHelper.mockImplementation(async (args, { input } = {}) => {
+      if (args[0] !== 'live-status') return answers[args[0]];
+      const answer = { live: {}, errors: {} };
+      for (const c of input.channels) answer.live[String(c.id)] = live[c.id] || null;
+      return answer;
+    });
+
+    test('a followed channel records at once, past full slots and without its record switch', async () => {
+      configModule.config.liveMaxRecordings = 1;
+      channels[0].record_live = false;
+      channels.push(channel({ id: 2, channel_id: 'kick-2', uploader: 'Other' }));
+      live[1] = kickLive();
+      live[2] = kickLive({ stream_id: 's2' });
+      await recorder.check();
+      expect(recorder.recordingCount()).toBe(1);
+
+      const row = await recorder.recordNow({ channelId: 'kick-1' });
+
+      expect(row).toMatchObject({ channel_id: 'kick-1', stream_id: 's1', live_state: 'recording', live_manual: true });
+      expect(recorder.recordingCount()).toBe(2);
+      expect((await recorder.status()).live.find((entry) => entry.channel.id === 'kick-1').recording).toBe(true);
+    });
+
+    test('it keeps recording part after part, and resumes after a restart, without the record switch', async () => {
+      channels[0].record_live = false;
+      channels[0].enabled = false;
+      live[1] = kickLive();
+      const row = await recorder.recordNow({ channelId: 'kick-1' });
+      ranLong(row.id);
+      parts[0].finish(exitLine());
+      await settle();
+      expect(parts).toHaveLength(2);
+      expect(recorderProcess.join).not.toHaveBeenCalled();
+
+      recorder = new LiveRecorder();
+      await recorder.check();
+      expect(parts).toHaveLength(3);
+      expect(recorderProcess.join).not.toHaveBeenCalled();
+    });
+
+    test('a stream already being recorded answers with its row and starts nothing new', async () => {
+      live[1] = kickLive();
+      await recorder.check();
+      const row = await recorder.recordNow({ channelId: 'kick-1' });
+      expect(row).toBe(rows[0]);
+      expect(row.live_manual).toBe(true);
+      expect(Video.create).toHaveBeenCalledTimes(1);
+      expect(parts).toHaveLength(1);
+    });
+
+    test('a stream stopped earlier and still on air is recorded again, as an episode of its own', async () => {
+      live[1] = kickLive({ vod_id: 'uuid-1' });
+      const first = await recorder.recordNow({ channelId: 'kick-1' });
+      recorder.stop(first.id);
+      parts[0].finish(exitLine({ stopped: true }));
+      await settle();
+      expect(first).toMatchObject({ youtubeId: 'uuid-1', live_state: 'completed' });
+
+      const second = await recorder.recordNow({ channelId: 'kick-1' });
+
+      expect(second.id).not.toBe(first.id);
+      expect(second).toMatchObject({ stream_id: 's1', live_state: 'recording', live_manual: true });
+      expect(second.youtubeId).toMatch(/^live-s1-[a-z0-9]+$/);
+      // From now, not from the stream's start
+      expect(second.originalDate).toBe(new Date().toISOString().slice(0, 10).replace(/-/g, ''));
+      expect(parts).toHaveLength(2);
+
+      // The check leaves a stream it already has alone
+      await recorder.check();
+      expect(Video.create).toHaveBeenCalledTimes(2);
+    });
+
+    test('refusals carry a status and words for the user', async () => {
+      await expect(recorder.recordNow({ channelId: 'nobody' })).rejects.toMatchObject({ status: 404 });
+      await expect(recorder.recordNow({ channelId: 'kick-1' }))
+        .rejects.toMatchObject({ status: 409, message: 'Kick Guy is not live right now.' });
+
+      live[1] = kickLive();
+      storageGuard.assertDownloadsAllowed.mockRejectedValue(Object.assign(new Error('paused'), { code: 'DOWNLOADS_PAUSED' }));
+      await expect(recorder.recordNow({ channelId: 'kick-1' })).rejects.toMatchObject({ status: 409 });
+      expect(Video.create).not.toHaveBeenCalled();
+
+      channels[0].platform = 'odysee';
+      await expect(recorder.recordNow({ channelId: 'kick-1' })).rejects.toMatchObject({ status: 400 });
+      // A refused request leaves the channel free for the next one
+      expect(recorder.starting.size).toBe(0);
+    });
+
+    test('a channel link is read by the helper and its channel found or made unfollowed', async () => {
+      helperReads({ platform: { platform: 'kick', kind: 'channel', url: 'https://kick.com/guy' } });
+      channelModule.getChannelInfo.mockResolvedValue({ id: 'kick-1' });
+      live[1] = kickLive();
+
+      const row = await recorder.recordNow({ url: 'https://kick.com/guy?ref=x' });
+
+      expect(channelModule.getChannelInfo).toHaveBeenCalledWith('https://kick.com/guy', false, false, {}, { skipTabDetection: true });
+      expect(row.channel_id).toBe('kick-1');
+      expect(parts).toHaveLength(1);
+    });
+
+    test('a video link leads to its channel: the helper for other sites, yt-dlp for YouTube', async () => {
+      helperReads({
+        platform: { platform: 'kick', kind: 'video', url: 'https://kick.com/guy/videos/1' },
+        video: { channel_url: 'https://kick.com/guy' },
+      });
+      channelModule.getChannelInfo.mockResolvedValue({ id: 'kick-1' });
+      live[1] = kickLive();
+      await recorder.recordNow({ url: 'https://kick.com/guy/videos/1' });
+      expect(channelModule.getChannelInfo.mock.calls[0][0]).toBe('https://kick.com/guy');
+
+      // A YouTube stream's own link is recorded as that stream, whatever the channel's live page shows
+      channels.push(channel({ id: 2, channel_id: 'UCabc', platform: 'youtube', uploader: 'Tuber' }));
+      live[2] = kickLive({ stream_id: 'anotherOne1', url: 'https://www.youtube.com/watch?v=anotherOne1' });
+      videoValidationModule.fetchVideoMetadata.mockResolvedValue({
+        channel_id: 'UCabc', live_status: 'is_live', title: 'Second stream', release_timestamp: 1796320800, thumbnail: 'https://i.ytimg.com/t.jpg',
+      });
+      channelModule.getChannelInfo.mockResolvedValue({ id: 'UCabc' });
+      runHelper.mockClear();
+      const row = await recorder.recordNow({ url: 'https://youtu.be/OOUclRI0Ae4' });
+      expect(videoValidationModule.fetchVideoMetadata).toHaveBeenCalledWith('https://www.youtube.com/watch?v=OOUclRI0Ae4');
+      expect(channelModule.getChannelInfo.mock.calls[1][0]).toBe('UCabc');
+      expect(runHelper).not.toHaveBeenCalled();
+      expect(row).toMatchObject({
+        channel_id: 'UCabc', stream_id: 'OOUclRI0Ae4', youtubeId: 'OOUclRI0Ae4', youTubeVideoName: 'Second stream',
+        video_url: 'https://www.youtube.com/watch?v=OOUclRI0Ae4', originalDate: '20261203',
+      });
+      expect(parts[parts.length - 1].url).toBe('https://www.youtube.com/watch?v=OOUclRI0Ae4');
+
+      // A YouTube channel's /live page is the channel's link, and records what that page plays
+      await recorder.recordNow({ url: 'https://www.youtube.com/@tuber/live' });
+      expect(channelModule.getChannelInfo.mock.calls[2][0]).toBe('https://www.youtube.com/@tuber');
+      expect(rows[rows.length - 1].stream_id).toBe('anotherOne1');
+    });
+
+    test('a YouTube video link that is not on air is refused, not swapped for the channel\'s stream', async () => {
+      videoValidationModule.fetchVideoMetadata.mockResolvedValue({ channel_id: 'UCabc', live_status: 'was_live' });
+      await expect(recorder.recordNow({ url: 'https://www.youtube.com/watch?v=OOUclRI0Ae4' }))
+        .rejects.toMatchObject({ status: 409, message: 'This link is not a stream that is on air.' });
+      expect(channelModule.getChannelInfo).not.toHaveBeenCalled();
+    });
+
+    test('a YouTube stream that cannot be read is refused in words, a coded failure keeps its own', async () => {
+      videoValidationModule.fetchVideoMetadata.mockRejectedValue(new Error('ERROR: [youtube] x: This live stream recording is not available.'));
+      await expect(recorder.recordNow({ url: 'https://www.youtube.com/watch?v=OOUclRI0Ae4' }))
+        .rejects.toMatchObject({ status: 502, message: expect.stringContaining('may have ended') });
+
+      const botCheck = Object.assign(new Error('Bot detection encountered.'), { code: 'COOKIES_REQUIRED' });
+      videoValidationModule.fetchVideoMetadata.mockRejectedValue(botCheck);
+      await expect(recorder.recordNow({ url: 'https://www.youtube.com/watch?v=OOUclRI0Ae4' })).rejects.toBe(botCheck);
+    });
+
+    test('a link to any other site is refused before anything is fetched', async () => {
+      await expect(recorder.recordNow({ url: 'https://example.com/stream' })).rejects.toMatchObject({ status: 400 });
+      expect(runHelper).not.toHaveBeenCalled();
+    });
+
+    test('the check does not begin a stream a request is starting', async () => {
+      live[1] = kickLive();
+      recorder.starting.add('kick-1');
+      await recorder.check();
+      expect(Video.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('capturing a stream from its start', () => {
+    const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60 * 1000).toISOString().replace('Z', '');
+    const youtube = () => channel({
+      id: 2, channel_id: 'UCyoutube', platform: 'youtube', url: 'https://www.youtube.com/channel/UCyoutube',
+      uploader: 'Tube', record_live: true, video_quality: '480',
+    });
+    const watch = 'https://www.youtube.com/watch?v=abcdefghijk';
+    const tubeLive = (overrides) => ({
+      stream_id: 'abcdefghijk', title: 'On air', started_at: minutesAgo(60), url: watch, vod_id: 'abcdefghijk', vod_url: watch,
+      ...overrides,
+    });
+    // A recording asked for by hand, or (manual false) one the check began
+    const begin = async (info = tubeLive(), { manual = true, c = youtube() } = {}) => {
+      channels.push(c);
+      const row = await recorder.begin(c, info, { manual });
+      await settle();
+      return row;
+    };
+
+    test('by default only a recording asked for reaches back, at the channel quality', async () => {
+      const row = await begin();
+      expect(captures).toHaveLength(1);
+      expect(captures[0]).toMatchObject({ work: path.join(base, '.recordings', String(row.id)), url: watch, quality: '480' });
+      expect(fromStart.clear).toHaveBeenCalledWith(captures[0].work);
+      expect((await recorder.status()).recordings[0].fromStart).toBe('capturing');
+
+      await begin(tubeLive({ stream_id: 'other' }), { manual: false, c: youtube() });
+      expect(captures).toHaveLength(1);
+    });
+
+    test('the setting picks which recordings reach back', async () => {
+      configModule.config.liveFromStart = 'off';
+      await begin();
+      expect(captures).toHaveLength(0);
+
+      configModule.config.liveFromStart = 'late';
+      await begin(tubeLive({ stream_id: 'early', started_at: minutesAgo(2) }), { manual: false });
+      expect(captures).toHaveLength(0);
+      await begin(tubeLive({ stream_id: 'late', started_at: minutesAgo(10) }), { manual: false });
+      expect(captures).toHaveLength(1);
+
+      configModule.config.liveFromStart = 'all';
+      await begin(tubeLive({ stream_id: 'any', started_at: minutesAgo(1) }), { manual: false });
+      expect(captures).toHaveLength(2);
+    });
+
+    test('a stream older than the reach, or with no known start, is recorded from now only', async () => {
+      await begin(tubeLive({ started_at: minutesAgo(13 * 60) }));
+      configModule.config.liveFromStartHours = 24;
+      await begin(tubeLive({ stream_id: 'b', started_at: minutesAgo(13 * 60) }));
+      expect(captures).toHaveLength(1);
+
+      // A YouTube channel's live page often leaves the start out: the stream's watch page has it
+      const page = new Date(Date.now() - 600 * 1000).toISOString().replace('.000Z', '+00:00');
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+        ok: true, text: async () => `..."liveBroadcastDetails":{"isLiveNow":true,"startTimestamp":"${page}"}...`,
+      });
+      await begin(tubeLive({ stream_id: 'c', started_at: null }));
+      expect(fetchSpy.mock.calls[0][0]).toBe(watch);
+      expect(captures).toHaveLength(2);
+      fetchSpy.mockRejectedValueOnce(new Error('offline'));
+      await begin(tubeLive({ stream_id: 'd', started_at: null }));
+      fetchSpy.mockResolvedValueOnce({ ok: true, text: async () => 'a consent page' });
+      await begin(tubeLive({ stream_id: 'e', started_at: null }));
+      expect(captures).toHaveLength(2);
+      fetchSpy.mockRestore();
+    });
+
+    test('a stream whose start could not be read asks again at the next checks, a few times', async () => {
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, text: async () => 'no start here' });
+      const row = await begin(tubeLive({ started_at: null }));
+      expect(captures).toHaveLength(0);
+      for (let i = 0; i < 6; i++) {
+        await recorder.check();
+        await settle();
+      }
+      // The first try, then four more: the fifth is the last
+      expect(fetchSpy).toHaveBeenCalledTimes(5);
+      expect(fetchSpy.mock.calls.every(([url]) => url === watch)).toBe(true);
+
+      recorder.startUnknown.set(row.id, 1);
+      const page = new Date(Date.now() - 600 * 1000).toISOString();
+      fetchSpy.mockResolvedValue({ ok: true, text: async () => `"startTimestamp":"${page}"` });
+      await recorder.check();
+      await settle();
+      expect(captures).toHaveLength(1);
+      expect(recorder.startUnknown.has(row.id)).toBe(false);
+      fetchSpy.mockRestore();
+    });
+
+    test('sites that cannot reach back, and a paused storage guard, get no capture', async () => {
+      await begin(kickLive(), { c: channel() });
+      storageGuard.assertDownloadsAllowed.mockRejectedValueOnce(Object.assign(new Error('paused'), { code: 'DOWNLOADS_PAUSED' }));
+      await begin();
+      expect(captures).toHaveLength(0);
+    });
+
+    test('Stop ends both at once and the capture becomes the episode, moving each clip by its part\'s head start', async () => {
+      const row = await begin();
+      const clip = (start) => {
+        const c = { start_seconds: start, end_seconds: start + 30 };
+        c.update = jest.fn(async (changes) => Object.assign(c, changes));
+        return c;
+      };
+      const clips = [clip(100), clip(1300)];
+      Clip.findAll.mockResolvedValueOnce(clips);
+      // Handed the stream's start, written beside the capture
+      expect(Math.abs(fromStart.start.mock.calls[0][3].getTime() - (Date.now() - 3600 * 1000))).toBeLessThan(5000);
+      fromStart.captureFile.mockReturnValue('/rec/fromstart/capture.mp4');
+      fromStart.streamStart.mockReturnValue(1796364796);
+      recorderProcess.join.mockResolvedValue({
+        parts: 2, size: 9000, duration: 3600, source: 'from-start', offset: 3000, shifts: [[0, 1800], [1200, 2400]],
+      });
+      recorder.stop(row.id);
+      expect(fromStart.stop).toHaveBeenCalledWith(captures[0].child);
+      parts[0].finish(exitLine({ stopped: true }));
+      await settle();
+      // The save waits for the capture to merge what it has
+      expect(recorderProcess.join).not.toHaveBeenCalled();
+      captures[0].finish({ code: 1, tail: [] });
+      await settle();
+      // Interrupted once: a second Ctrl-C would make yt-dlp drop its merge
+      expect(fromStart.stop).toHaveBeenCalledTimes(1);
+      // The capture must reach from the stream's start to the recording's end
+      expect(recorderProcess.join.mock.calls[0][2]).toMatchObject({ prefer: '/rec/fromstart/capture.mp4', preferStart: 1796364796 });
+      // The second part began after a gap: its clip moves further
+      expect(Clip.findAll).toHaveBeenCalledWith({ where: { video_id: row.id } });
+      expect(clips.map((c) => [c.start_seconds, c.end_seconds])).toEqual([[1900, 1930], [3700, 3730]]);
+      expect(row.live_state).toBe('completed');
+      expect(recorder.captures.size).toBe(0);
+    });
+
+    test('an incomplete capture is kept in the show\'s Other folder beside the episode', async () => {
+      const row = await begin();
+      const work = captures[0].work;
+      fs.mkdirSync(path.join(work, 'fromstart'), { recursive: true });
+      const file = path.join(work, 'fromstart', 'capture.mkv');
+      fs.writeFileSync(file, 'mkv');
+      fromStart.captureFile.mockReturnValue(file);
+      fromStart.streamStart.mockReturnValue(1796364796);
+      recorderProcess.join.mockResolvedValue({ parts: 1, size: 9000, duration: 3600, source: 'parts', preferReadable: true });
+      recorder.stop(row.id);
+      parts[0].finish(exitLine({ stopped: true }));
+      captures[0].finish({ code: 1, tail: [] });
+      await settle();
+      expect(row.live_state).toBe('completed');
+      expect(Clip.findAll).not.toHaveBeenCalled();
+      const target = recorderProcess.join.mock.calls[0][1];
+      const kept = path.join(path.dirname(path.dirname(target)), 'Other',
+        `${path.basename(target, '.mp4')} (from the start, incomplete).mkv`);
+      expect(fs.existsSync(kept)).toBe(true);
+    });
+
+    test('a capture whose stream start is lost (left from before an update) never replaces the recording', async () => {
+      const row = await begin();
+      const work = captures[0].work;
+      fs.mkdirSync(path.join(work, 'fromstart'), { recursive: true });
+      const file = path.join(work, 'fromstart', 'capture.mp4');
+      fs.writeFileSync(file, 'mp4');
+      fromStart.captureFile.mockReturnValue(file);
+      recorder.stop(row.id);
+      parts[0].finish(exitLine({ stopped: true }));
+      captures[0].finish({ code: 1, tail: [] });
+      await settle();
+      expect(recorderProcess.join.mock.calls[0][2].prefer).toBeUndefined();
+      const target = recorderProcess.join.mock.calls[0][1];
+      expect(fs.existsSync(path.join(path.dirname(path.dirname(target)), 'Other',
+        `${path.basename(target, '.mp4')} (from the start, incomplete).mp4`))).toBe(true);
+    });
+
+    test('"began late" asks again for a start it could not read', async () => {
+      configModule.config.liveFromStart = 'late';
+      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true, text: async () => 'no start here' });
+      const row = await begin(tubeLive({ started_at: null }), { manual: false });
+      expect(recorder.startUnknown.get(row.id)).toBe(1);
+      const page = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      fetchSpy.mockResolvedValue({ ok: true, text: async () => `"startTimestamp":"${page}"` });
+      await recorder.check();
+      await settle();
+      expect(captures).toHaveLength(1);
+      fetchSpy.mockRestore();
+    });
+
+    test('when the stream ends the capture may finish on its own, and is stopped past its time', async () => {
+      const row = await begin();
+      recorder.captureFinishMs = 20;
+      recorder.captureMergeMs = 20;
+      ranLong(row.id);
+      parts[0].finish(exitLine()); // the channel is no longer live
+      await settle();
+      await recorder.check(); // still not live: the stream is over and saved
+      await settle();
+      expect(fromStart.stop).not.toHaveBeenCalled();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(fromStart.stop).toHaveBeenCalledWith(captures[0].child);
+      captures[0].finish({ code: 1, tail: [] });
+      await settle();
+      expect(row.live_state).toBe('completed');
+    });
+
+    test('a capture that fails leaves the recording going and says so', async () => {
+      const row = await begin();
+      captures[0].finish({ code: 1, tail: ['ERROR: no formats that can be downloaded from the start'] });
+      await settle();
+      const status = await recorder.status();
+      expect(status.recordings[0]).toMatchObject({ videoId: row.id, state: 'recording', fromStart: 'failed' });
+      expect(recorderProcess.stop).not.toHaveBeenCalled();
+    });
+
+    test('a shutdown stops the capture without waiting; a resumed recording starts a fresh one', async () => {
+      const row = await begin();
+      recorder.shutdown();
+      expect(fromStart.stop).toHaveBeenCalledWith(captures[0].child);
+
+      // After the restart: the row is an orphan, the stream still live
+      recorder = new LiveRecorder();
+      channels[channels.length - 1].record_live = true;
+      live[2] = tubeLive();
+      await recorder.check();
+      await settle();
+      expect(parts.at(-1).work).toBe(path.join(base, '.recordings', String(row.id)));
+      expect(captures).toHaveLength(2);
+      expect(fromStart.clear).toHaveBeenLastCalledWith(captures[1].work);
+    });
+
+    test('a restart while a stopped recording\'s capture merges saves it instead of recording again', async () => {
+      const row = await begin();
+      recorder.stop(row.id);
+      parts[0].finish(exitLine({ stopped: true }));
+      await settle();
+      // Waiting for the merge, the row already says saving
+      expect(row.live_state).toBe('saving');
+      recorder.shutdown();
+      // Interrupted once only: a second interrupt would make yt-dlp drop its merge
+      expect(fromStart.stop).toHaveBeenCalledTimes(1);
+
+      recorder = new LiveRecorder();
+      channels[channels.length - 1].record_live = true;
+      live[2] = tubeLive();
+      const recordedParts = parts.length;
+      await recorder.check();
+      await settle();
+      expect(parts).toHaveLength(recordedParts);
+      expect(recorderProcess.join).toHaveBeenCalled();
+      expect(row.live_state).toBe('completed');
+    });
+
+    test('downloads paused for storage stop a running capture and drop what it holds', async () => {
+      await begin();
+      storageGuard.assertDownloadsAllowed.mockRejectedValue(Object.assign(new Error('paused'), { code: 'DOWNLOADS_PAUSED' }));
+      await recorder.check();
+      expect(fromStart.stop).toHaveBeenCalledWith(captures[0].child, 'SIGKILL');
+      captures[0].finish({ code: null, tail: [] });
+      await settle();
+      expect(fromStart.clear).toHaveBeenLastCalledWith(captures[0].work);
+      expect((await recorder.status()).recordings[0].fromStart).toBe('failed');
+    });
   });
 });

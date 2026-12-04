@@ -74,6 +74,20 @@ describe('ClipEditor', () => {
     HTMLMediaElement.prototype.pause = jest.fn();
   });
 
+  test('inside another page it edits the video it is given, not the one in the address', async () => {
+    answer({ ...fileSource });
+    render(
+      <MemoryRouter initialEntries={['/clip/4']}>
+        <Routes>
+          <Route path="/clip/:videoId" element={<ClipEditor token="tok" videoId={9} />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await screen.findByTestId('clip-video');
+    expect(mockGet).toHaveBeenCalledWith('/api/videos/9/clip-source', expect.anything());
+    expect(mockGet).not.toHaveBeenCalledWith('/api/videos/4/clip-source', expect.anything());
+  });
+
   test('file mode plays the file with the token, marks in and out, and posts the clip', async () => {
     answer(fileSource);
     mockPost.mockResolvedValue({ data: madeClip });

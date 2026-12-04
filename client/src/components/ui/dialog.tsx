@@ -88,7 +88,8 @@ const Dialog: React.FC<DialogProps> = ({
         <DialogPrimitive.Content
           aria-describedby={contentProps['aria-describedby'] ?? undefined}
           className={cn(
-            'fixed z-[1460] left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2',
+            // Centred by margins, not a -50% translate: a half-pixel shift makes Safari draw its video controls' sliders under their glass bar
+            'fixed z-[1460] inset-0 m-auto h-fit w-fit',
             'bg-card text-foreground',
             'rounded-[var(--radius-ui)]',
             'border-[length:var(--border-weight)] border-[var(--border-strong)]',
@@ -98,7 +99,7 @@ const Dialog: React.FC<DialogProps> = ({
             'data-[state=open]:animate-fade-in',
             !fullScreen && maxWidth && maxWidthMap[maxWidth],
             !fullScreen && fullWidth && 'w-[calc(100vw-48px)]',
-            fullScreen && 'inset-0 translate-x-0 translate-y-0 w-screen h-screen max-w-none rounded-none',
+            fullScreen && 'w-screen h-screen max-w-none rounded-none',
             PaperProps?.className,
             className
           )}

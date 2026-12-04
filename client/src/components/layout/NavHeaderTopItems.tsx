@@ -117,6 +117,12 @@ export const NavHeaderTopItems: React.FC<NavHeaderTopItemsProps> = ({
                   </span>
                 )}
                 <span>{item.label}</span>
+                {/* Beside the label: over it, the count would hide the word */}
+                {item.badge ? (
+                  <span className="ml-1 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-destructive px-1 text-xs font-medium leading-5 text-destructive-foreground">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                ) : null}
               </RouterLink>
             </Button>
 

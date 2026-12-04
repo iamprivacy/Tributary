@@ -274,6 +274,25 @@ describe('VideoValidationModule', () => {
       expect(result.metadata.youtubeId).toBe('OOUclRI0Ae4');
     });
 
+    it.each([
+      [{ live_status: 'is_live' }, { isLive: true }],
+      [{ is_live: true }, { isLive: true }],
+      [{ live_status: 'is_upcoming' }, {}],
+    ])('refuses a live stream %j and does not cache the refusal', async (live, extra) => {
+      ytDlpRunner.fetchMetadata.mockResolvedValue({ title: 'On air', channel: 'TestChannel', ...live });
+      archiveModule.isVideoInArchive.mockResolvedValue(false);
+
+      const result = await videoValidationModule.validateVideo('https://www.youtube.com/watch?v=OOUclRI0Ae4');
+
+      expect(result).toEqual({
+        isValidUrl: false,
+        error: 'This is a live stream, not a saved video. Live recording is a separate feature.',
+        errorCode: 'LIVE_STREAM',
+        ...extra,
+      });
+      expect(videoValidationModule.getCachedResponse('OOUclRI0Ae4')).toBeNull();
+    });
+
     it('should use cached response on second call', async () => {
       const mockMetadata = {
         title: 'Test Video',
