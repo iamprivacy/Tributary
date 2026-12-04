@@ -91,6 +91,8 @@ const finished = () => messageEmitter.emitMessage.mock.calls
 
 // Lets a conversion that just started reach its helper (it saves its state first)
 async function ticks() {
+  // a slow disk can hold it longer than a few ticks, so wait for the helper to start
+  for (let i = 0; i < 500 && !recorderProcess.start.mock.calls.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
   for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
 }
 
