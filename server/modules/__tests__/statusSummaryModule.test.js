@@ -54,7 +54,7 @@ describe('statusSummaryModule', () => {
     expect(summary.ytDlp).toEqual({ version: '2026.11.16' });
     expect(summary.library).toEqual({ channels: 12, videos: 340, storageBytes: 5000 });
     expect(models.Channel.count).toHaveBeenCalledWith({ where: { enabled: true } });
-    expect(models.Video.count).toHaveBeenCalledWith({ where: { removed: false } });
+    expect(models.Video.count).toHaveBeenCalledWith({ where: { removed: false, live_watch: false } });
   });
 
   test('reports a null yt-dlp version when it is not known yet', async () => {

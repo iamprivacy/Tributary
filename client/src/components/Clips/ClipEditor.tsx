@@ -333,11 +333,13 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
   }, [loadSource, loadClips]);
 
   const recording = Boolean(source?.recording);
+  // A watch is also asked about once its stream has ended: the asking is what keeps it from being thrown away
+  const polling = recording || Boolean(source?.watching);
   useEffect(() => {
-    if (!recording) return;
+    if (!polling) return;
     const timer = setInterval(() => void loadSource(), SOURCE_POLL_MS);
     return () => clearInterval(timer);
-  }, [recording, loadSource]);
+  }, [polling, loadSource]);
 
   const making = clips.some((clip) => clip.status === 'making');
   useEffect(() => {
@@ -365,6 +367,9 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
   // The player: hls.js for the preview (loaded only here), the file itself once saved
   const mode = source?.mode ?? null;
   const src = source?.src ?? null;
+  // Read when the player starts; keeping a watch must not start the player again
+  const watchingRef = useRef(false);
+  watchingRef.current = Boolean(source?.watching);
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !src || !mode) return;
@@ -375,6 +380,14 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
     setPlayerError(null);
     const seekToStart = () => {
       if (startAt !== null) video.currentTime = startAt;
+    };
+    // A watch was opened to look at the stream: it plays by itself, muted where the browser only allows that
+    const playIfWatching = () => {
+      if (!watchingRef.current || startAt !== null) return;
+      video.play().catch(() => {
+        video.muted = true;
+        video.play().catch(() => {});
+      });
     };
 
     if (mode === 'live') {
@@ -399,11 +412,13 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
           hls.on(Hls.Events.ERROR, (_event, data) => {
             if (data.fatal) setPlayerError(`The preview could not be played (${data.details}).`);
           });
+          hls.on(Hls.Events.MANIFEST_PARSED, playIfWatching);
           hls.loadSource(src);
           hls.attachMedia(video);
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
           video.src = streamUrl(src, token);
           video.addEventListener('loadedmetadata', seekToStart, { once: true });
+          video.addEventListener('loadedmetadata', playIfWatching, { once: true });
         } else {
           setPlayerError('This browser cannot play the preview of a stream that is recording.');
         }
@@ -418,6 +433,7 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
       cancelled = true;
       hls?.destroy();
       video.removeEventListener('loadedmetadata', seekToStart);
+      video.removeEventListener('loadedmetadata', playIfWatching);
       video.removeAttribute('src');
       video.load();
     };
@@ -679,7 +695,7 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
             )}
           </Box>
           {recording && (
-            <Chip size="small" color="error" variant="filled" icon={<LiveIcon size={14} />} label="Recording" />
+            <Chip size="small" color="error" variant={source?.watching ? 'outlined' : 'filled'} icon={<LiveIcon size={14} />} label={source?.watching ? 'Watching' : 'Recording'} />
           )}
         </Box>
 
@@ -692,7 +708,9 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
         {source && !source.mode && (
           <Alert severity="info">
             {source.recording
-              ? source.livePreview
+              ? source.watching
+                ? 'Getting the stream. It plays here once its first seconds are ready.'
+                : source.livePreview
                 ? 'This stream has only just started recording. It can be clipped once its first seconds are ready.'
                 : 'Watching and clipping streams while they record is turned off in Settings > Core. This stream can be clipped once it is saved.'
               : 'This video has no file to clip. Download it first.'}

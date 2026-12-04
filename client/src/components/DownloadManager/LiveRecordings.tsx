@@ -1,4 +1,4 @@
-// Tributary: Downloads > Activity section for live streams being recorded.
+// Tributary: Downloads > Activity section for live streams being recorded or watched.
 // They run outside the download queue, so they get a section of their own.
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
@@ -75,15 +75,16 @@ export default function LiveRecordings({ token }: LiveRecordingsProps) {
                 Watch and clip
               </RouterLink>
             </Button>
-            {r.state === 'recording' && confirmId !== r.videoId && (
+            {(r.state === 'recording' || (r.watch && r.state === 'ended')) && confirmId !== r.videoId && (
               <Button size="small" variant="outlined" onClick={() => setConfirmId(r.videoId)}>Stop</Button>
             )}
           </Box>
           <Typography variant="caption" color="text.secondary">
             {[
-              r.state === 'saving' ? 'Saving' : 'Recording',
+              { saving: 'Saving', ended: 'The stream ended', stopping: 'Stopping', recording: r.watch ? 'Watching' : 'Recording' }[r.state],
               r.state === 'recording' ? formatElapsed(r.recordingSince, now) : '',
               r.bytes > 0 ? formatBytes(r.bytes) : '',
+              r.watch ? 'not saved' : '',
             ].filter(Boolean).join(' • ')}
           </Typography>
           {confirmId === r.videoId && (
@@ -92,12 +93,14 @@ export default function LiveRecordings({ token }: LiveRecordingsProps) {
               className="mt-2"
               action={
                 <Box className="flex gap-2">
-                  <Button size="small" variant="contained" color="primary" onClick={() => setConfirmId(null)}>Keep recording</Button>
-                  <Button size="small" variant="outlined" color="warning" onClick={() => void stop(r.videoId)}>Stop and save</Button>
+                  <Button size="small" variant="contained" color="primary" onClick={() => setConfirmId(null)}>{r.watch ? 'Keep watching' : 'Keep recording'}</Button>
+                  <Button size="small" variant="outlined" color="warning" onClick={() => void stop(r.videoId)}>{r.watch ? 'Stop watching' : 'Stop and save'}</Button>
                 </Box>
               }
             >
-              Stop recording this stream? What has been recorded is saved as the episode.
+              {r.watch
+                ? 'Stop watching this stream? Nothing is saved. Open Live to keep it as a recording instead.'
+                : 'Stop recording this stream? What has been recorded is saved as the episode.'}
             </Alert>
           )}
         </Box>

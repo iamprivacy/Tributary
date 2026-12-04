@@ -64,7 +64,7 @@ beforeEach(() => {
     insideDownloads: jest.fn(async (file) => (file.startsWith(base) ? file : null)),
     thumbnailPath: (file) => file.replace(/\.mp4$/, '.jpg'),
   };
-  liveRecorder = { workDir: (id) => path.join(base, '.recordings', String(id)) };
+  liveRecorder = { workDir: (id) => path.join(base, '.recordings', String(id)), seen: jest.fn() };
 });
 
 const auth = { 'x-access-token': 'good' };
@@ -140,6 +140,20 @@ describe('clip routes', () => {
     for (const name of ['index.m3u8.bak', '..%2Fx.ts', 'p1_1.ts', 'p001_00000.ts.log']) {
       expect((await supertest(app).get(`/api/live/5/preview/${name}?token=good`)).status).toBe(404);
     }
+  });
+
+  test('a watched stream says so, and each look at it (the editor, the playlist) is counted', async () => {
+    const app = makeApp();
+    expect((await supertest(app).get('/api/videos/5/clip-source').set(auth)).body.watching).toBe(false);
+    await supertest(app).get('/api/live/5/preview/index.m3u8').set(auth);
+    expect(liveRecorder.seen).not.toHaveBeenCalled();
+
+    videos[1].live_watch = true;
+    expect((await supertest(app).get('/api/videos/5/clip-source').set(auth)).body.watching).toBe(true);
+    expect(liveRecorder.seen).toHaveBeenCalledTimes(1);
+    expect((await supertest(app).get('/api/live/5/preview/index.m3u8').set(auth)).status).toBe(200);
+    expect(liveRecorder.seen).toHaveBeenCalledTimes(2);
+    expect(liveRecorder.seen).toHaveBeenLastCalledWith(5);
   });
 
   test('the playlist ends only once the stream is no longer recording, and gzips on request', async () => {

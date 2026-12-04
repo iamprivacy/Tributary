@@ -50,6 +50,8 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
       const video = id && await Video.findByPk(id);
       if (!video) return res.status(404).json({ error: 'Video not found' });
       const channel = await Channel.findOne({ where: { channel_id: video.channel_id } });
+      // The editor asks again every few seconds while it is open: a watch counts that as being looked at
+      if (video.live_watch) recorder().seen(video.id);
       const source = await maker().sourceOf(video);
       const mode = source ? source.mode : null;
       let src = null;
@@ -70,6 +72,8 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
         mode,
         seconds: source ? source.seconds : null,
         recording: video.live_state === 'recording',
+        // Watched, not recorded: gone when the watch ends, unless it is kept
+        watching: Boolean(video.live_watch),
         audioOnly: mode === 'file' && maker().isAudioFile(source.path),
         src,
         livePreview: (configModule.getConfig() || {}).livePreview !== false,
@@ -184,6 +188,8 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
       } catch {
         return res.status(404).json({ error: 'This recording has no preview yet' });
       }
+      // A player reloads this every few seconds: a watch counts that as being looked at
+      if (video.live_watch) recorder().seen(id);
       // recorder.py never ends the playlist; it ends once the stream is no longer recording
       if (video.live_state !== 'recording') text += `${text.endsWith('\n') ? '' : '\n'}#EXT-X-ENDLIST\n`;
       // Safari's own player (iOS before 17.1) asks for segments without the page's token

@@ -50,6 +50,8 @@ export interface ClipSource {
   // How much of it can be clipped so far
   seconds: number | null;
   recording: boolean;
+  // Watched, not recorded: gone when the watch ends, unless it is kept
+  watching?: boolean;
   audioOnly: boolean;
   src: string | null;
   // Settings > Core: whether streams get a preview while they record

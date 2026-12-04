@@ -90,7 +90,7 @@ describe('getRemovedSummary', () => {
     expect(Video.count).toHaveBeenNthCalledWith(1, { where: stateWhere('deleted') });
     expect(Video.count).toHaveBeenNthCalledWith(2, { where: stateWhere('missing') });
     expect(Video.count).toHaveBeenNthCalledWith(3, { where: { removed: true, removed_reason: null } });
-    expect(Video.count).toHaveBeenNthCalledWith(4, { where: { removed: false } });
+    expect(Video.count).toHaveBeenNthCalledWith(4, { where: { removed: false, live_watch: false } });
   });
 
   test('says how many present videos a failing check puts in doubt', async () => {

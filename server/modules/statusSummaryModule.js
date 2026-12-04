@@ -70,7 +70,7 @@ class StatusSummaryModule {
   async loadLibrary() {
     const [channels, videos, storageBytes, recentRows] = await Promise.all([
       Channel.count({ where: { enabled: true } }),
-      Video.count({ where: { removed: false } }),
+      Video.count({ where: { removed: false, live_watch: false } }), // Tributary: not a watched stream
       storageUsage.getDownloadedBytes(),
       Video.findAll({
         attributes: ['youtubeId', 'youTubeVideoName', 'youTubeChannelName', 'last_downloaded_at'],

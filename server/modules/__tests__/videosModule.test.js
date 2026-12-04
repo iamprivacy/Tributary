@@ -310,7 +310,7 @@ describe('VideosModule', () => {
             attributes: [],
           }],
         }],
-        where: {},
+        where: { live_watch: false },
         group: 'Video.id',
         order: [['timeCreated', 'DESC']],
         limit: 12,
@@ -329,6 +329,7 @@ describe('VideosModule', () => {
 
       expect(mockVideo.aggregate).toHaveBeenCalledWith('youTubeChannelName', 'distinct', expect.objectContaining({
         where: {
+          live_watch: false,
           youTubeChannelName: {
             [Sequelize.Op.not]: null,
           },
@@ -379,6 +380,7 @@ describe('VideosModule', () => {
 
       expect(mockVideo.findAll).toHaveBeenCalledWith(expect.objectContaining({
         where: {
+          live_watch: false,
           [Sequelize.Op.and]: [{
             [Sequelize.Op.or]: [
               { youTubeVideoName: { [Sequelize.Op.like]: '%test video%' } },
@@ -440,6 +442,7 @@ describe('VideosModule', () => {
 
       expect(mockVideo.count).toHaveBeenCalledWith(expect.objectContaining({
         where: {
+          live_watch: false,
           originalDate: {
             // Dates formatted without dashes
             [Sequelize.Op.gte]: '20240101',
@@ -458,6 +461,7 @@ describe('VideosModule', () => {
 
       expect(mockVideo.count).toHaveBeenCalledWith(expect.objectContaining({
         where: {
+          live_watch: false,
           youTubeChannelName: 'Test Channel',
         },
       }));
@@ -471,11 +475,11 @@ describe('VideosModule', () => {
 
       await VideosModule.getVideosPaginated({ creatorId: '3' });
       expect(mockCreatorsModule.channelIdsOf).toHaveBeenCalledWith(3);
-      expect(mockVideo.count.mock.calls[0][0].where).toEqual({ channel_id: { [Op.in]: ['UCa', 'rumble-a'] } });
+      expect(mockVideo.count.mock.calls[0][0].where).toEqual({ live_watch: false, channel_id: { [Op.in]: ['UCa', 'rumble-a'] } });
 
       mockVideo.count.mockClear();
       await VideosModule.getVideosPaginated({ creatorId: '0' });
-      expect(mockVideo.count.mock.calls[0][0].where).toEqual({ channel_id: { [Op.in]: [] } });
+      expect(mockVideo.count.mock.calls[0][0].where).toEqual({ live_watch: false, channel_id: { [Op.in]: [] } });
     });
 
     test('leaves the where clause alone without a creator filter', async () => {
@@ -486,7 +490,7 @@ describe('VideosModule', () => {
       for (const creatorId of [undefined, '', 'abc']) {
         mockVideo.count.mockClear();
         await VideosModule.getVideosPaginated({ creatorId });
-        expect(mockVideo.count.mock.calls[0][0].where).toEqual({});
+        expect(mockVideo.count.mock.calls[0][0].where).toEqual({ live_watch: false });
       }
       expect(mockCreatorsModule.channelIdsOf).not.toHaveBeenCalled();
     });
@@ -500,6 +504,7 @@ describe('VideosModule', () => {
 
       expect(mockVideo.count).toHaveBeenCalledWith(expect.objectContaining({
         where: {
+          live_watch: false,
           youtubeId: 'dQw4w9WgXcQ',
         },
       }));
@@ -531,6 +536,7 @@ describe('VideosModule', () => {
 
       expect(mockVideo.count).toHaveBeenCalledWith(expect.objectContaining({
         where: {
+          live_watch: false,
           protected: true,
         },
       }));
@@ -545,6 +551,7 @@ describe('VideosModule', () => {
 
       expect(mockVideo.count).toHaveBeenCalledWith(expect.objectContaining({
         where: {
+          live_watch: false,
           protected: false,
         },
       }));
@@ -620,6 +627,7 @@ describe('VideosModule', () => {
 
       expect(mockVideo.count).toHaveBeenCalledWith(expect.objectContaining({
         where: {
+          live_watch: false,
           removed: undefined,
         },
       }));
@@ -664,6 +672,7 @@ describe('VideosModule', () => {
 
       expect(mockVideo.count).toHaveBeenCalledWith(expect.objectContaining({
         where: {
+          live_watch: false,
           [Sequelize.Op.and]: [
             'EXISTS (SELECT 1 FROM video_watch_status vws WHERE vws.video_id = videos.id AND vws.played = 1 AND vws.server_user_id = 42)',
           ],
@@ -1054,6 +1063,7 @@ describe('VideosModule', () => {
 
       const expectedOptions = expect.objectContaining({
         where: {
+          live_watch: false,
           [Sequelize.Op.and]: [{
             [Sequelize.Op.or]: [
               { youTubeVideoName: { [Sequelize.Op.like]: '%test%' } },

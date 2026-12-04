@@ -83,7 +83,8 @@ class VideosModule {
       const offset = (page - 1) * limit;
 
       // Build WHERE conditions
-      const where = {};
+      // Tributary: a stream that is only watched is not a library video
+      const where = { live_watch: false };
 
       if (search) {
         where[Sequelize.Op.and] = [{
@@ -458,6 +459,7 @@ class VideosModule {
       // Get all unique channel names from videos table
       const videoChannels = await Video.aggregate('youTubeChannelName', 'distinct', {
         where: {
+          live_watch: false,
           youTubeChannelName: {
             [Sequelize.Op.not]: null,
           },

@@ -49,6 +49,7 @@ describe('autoRemovalQueries', () => {
       expect(ids).toEqual([5, 3, 9]);
       const [sql, options] = mockSequelize.query.mock.calls[0];
       expect(sql).toContain('videos.removed = 0');
+      expect(sql).toContain('videos.live_watch = 0'); // Tributary: a watched stream takes no slot
       expect(sql).toContain('ORDER BY timeCreated DESC');
       expect(sql).toContain('LIMIT :count');
       expect(options.replacements).toEqual({ count: 3 });

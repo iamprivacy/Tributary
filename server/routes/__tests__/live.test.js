@@ -5,7 +5,10 @@ const createLiveRoutes = require('../live');
 
 function makeApp({ stop = true, authorized = true, recordNow = jest.fn().mockResolvedValue({ id: 7, youTubeVideoName: 'On air' }) } = {}) {
   const status = { recordings: [{ videoId: 4 }], live: [], recordingCount: 1, maxRecordings: 3, lastCheck: null };
-  const liveRecorder = { status: jest.fn().mockResolvedValue(status), stop: jest.fn().mockReturnValue(stop), recordNow, checkSoon: jest.fn().mockResolvedValue() };
+  const liveRecorder = {
+    status: jest.fn().mockResolvedValue(status), stop: jest.fn().mockReturnValue(stop), recordNow, checkSoon: jest.fn().mockResolvedValue(),
+    keep: jest.fn().mockResolvedValue({ id: 7, youTubeVideoName: 'On air' }), seen: jest.fn(),
+  };
   const verifyToken = (req, res, next) => (authorized ? next() : res.status(401).json({ error: 'no token' }));
   const app = express();
   app.use(express.json());
@@ -50,10 +53,52 @@ describe('live routes', () => {
     const res = await supertest(app).post('/api/live/record').send({ url: ' https://kick.com/guy ' });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ videoId: 7, title: 'On air' });
-    expect(liveRecorder.recordNow).toHaveBeenCalledWith({ url: 'https://kick.com/guy' });
+    expect(liveRecorder.recordNow).toHaveBeenCalledWith({ url: 'https://kick.com/guy', watch: false });
 
     await supertest(app).post('/api/live/record').send({ url: 'https://kick.com/guy', channelId: 'kick-1' });
-    expect(liveRecorder.recordNow).toHaveBeenLastCalledWith({ channelId: 'kick-1' });
+    expect(liveRecorder.recordNow).toHaveBeenLastCalledWith({ channelId: 'kick-1', watch: false });
+  });
+
+  test('POST watch starts the same way, as a watch', async () => {
+    const { app, liveRecorder } = makeApp();
+    const res = await supertest(app).post('/api/live/watch').send({ channelId: 'kick-1' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ videoId: 7, title: 'On air' });
+    expect(liveRecorder.recordNow).toHaveBeenCalledWith({ channelId: 'kick-1', watch: true });
+    expect((await supertest(app).post('/api/live/watch').send({})).status).toBe(400);
+
+    const failing = makeApp({ recordNow: jest.fn().mockRejectedValue(new Error('ECONNRESET at 10.0.0.2')) });
+    const failed = await supertest(failing.app).post('/api/live/watch').send({ channelId: 'kick-1' });
+    expect([failed.status, failed.body]).toEqual([500, { error: 'Could not start watching' }]);
+  });
+
+  test('POST keep turns a watch into a recording, and passes a refusal on', async () => {
+    const { app, liveRecorder } = makeApp();
+    const res = await supertest(app).post('/api/live/7/keep');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ videoId: 7, title: 'On air' });
+    expect(liveRecorder.keep).toHaveBeenCalledWith(7);
+
+    liveRecorder.keep.mockRejectedValue(Object.assign(new Error('This stream is not being watched any more.'), { status: 409 }));
+    const gone = await supertest(app).post('/api/live/7/keep');
+    expect([gone.status, gone.body]).toEqual([409, { error: 'This stream is not being watched any more.' }]);
+    liveRecorder.keep.mockRejectedValue(new Error('ECONNRESET at 10.0.0.2'));
+    const broken = await supertest(app).post('/api/live/7/keep');
+    expect([broken.status, broken.body]).toEqual([500, { error: 'Could not keep this stream' }]);
+  });
+
+  test('GET /api/live?seen=1 (the Live page) says the watched streams are still looked at', async () => {
+    const { app, liveRecorder } = makeApp();
+    await supertest(app).get('/api/live');
+    expect(liveRecorder.seen).not.toHaveBeenCalled();
+    await supertest(app).get('/api/live?seen=1');
+    expect(liveRecorder.seen).toHaveBeenCalledWith();
+  });
+
+  test('POST stop says a watch was not saved', async () => {
+    const { app } = makeApp({ stop: 'watch' });
+    const res = await supertest(app).post('/api/live/4/stop');
+    expect(res.body).toEqual({ message: 'Stopped watching; nothing was saved' });
   });
 
   test('POST record needs a link or a channel', async () => {
@@ -82,6 +127,9 @@ describe('live routes', () => {
     expect((await supertest(app).get('/api/live')).status).toBe(401);
     expect((await supertest(app).post('/api/live/4/stop')).status).toBe(401);
     expect((await supertest(app).post('/api/live/record').send({ channelId: 'kick-1' })).status).toBe(401);
+    expect((await supertest(app).post('/api/live/watch').send({ channelId: 'kick-1' })).status).toBe(401);
+    expect((await supertest(app).post('/api/live/4/keep')).status).toBe(401);
+    expect(liveRecorder.keep).not.toHaveBeenCalled();
     expect(liveRecorder.stop).not.toHaveBeenCalled();
     expect(liveRecorder.recordNow).not.toHaveBeenCalled();
   });

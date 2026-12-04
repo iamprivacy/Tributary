@@ -33,6 +33,7 @@ class AutoRemovalQueries {
         LEFT JOIN jobs ON jobs.id = jobvideos.job_id
         LEFT JOIN channels AS protchannel ON protchannel.channel_id = videos.channel_id AND protchannel.enabled = 1
         WHERE videos.removed = 0
+          AND videos.live_watch = 0
           AND videos.protected = 0
           AND COALESCE(protchannel.auto_removal_protected, 0) = 0
         GROUP BY videos.id
@@ -82,6 +83,7 @@ class AutoRemovalQueries {
           LEFT JOIN jobvideos ON videos.id = jobvideos.video_id
           LEFT JOIN jobs ON jobs.id = jobvideos.job_id
           WHERE videos.removed = 0
+            AND videos.live_watch = 0
             AND videos.protected = 0
             AND videos.channel_id = :channelId
           GROUP BY videos.id

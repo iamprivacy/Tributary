@@ -999,4 +999,247 @@ describe('liveRecorder', () => {
       expect((await recorder.status()).recordings[0].fromStart).toBe('failed');
     });
   });
+
+  describe('watching a stream without recording it', () => {
+    const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60 * 1000).toISOString().replace('Z', '');
+    const watch = () => recorder.recordNow({ channelId: 'kick-1', watch: true });
+    // The stream goes off air and its part ends
+    const streamEnds = async (row) => {
+      ranLong(row.id);
+      live[1] = null;
+      parts.at(-1).finish(exitLine());
+      await settle();
+    };
+
+    beforeEach(() => {
+      channels[0].record_live = false;
+      live[1] = kickLive();
+      Video.update = jest.fn(async (changes, { where }) => {
+        const hit = rows.filter((r) => matches(r, where));
+        hit.forEach((r) => Object.assign(r, changes));
+        return [hit.length];
+      });
+      Video.destroy = jest.fn(async ({ where }) => {
+        const hit = rows.filter((r) => matches(r, where));
+        rows = rows.filter((r) => !hit.includes(r));
+        return hit.length;
+      });
+      Clip.update = jest.fn(async () => [0]);
+    });
+
+    test('a watch has an id no listing knows, no episode number and no slot, and always its preview', async () => {
+      configModule.config.livePreview = false;
+      const row = await watch();
+      expect(row).toMatchObject({
+        channel_id: 'kick-1', stream_id: 's1', origin: 'live', live_state: 'recording', live_watch: true, live_manual: false,
+        plex_episode: null,
+      });
+      expect(row.youtubeId).toMatch(/^watch-s1-/);
+      expect(parts).toHaveLength(1);
+      expect(parts[0].options).toEqual({ preview: true });
+      expect(recorder.recordingCount()).toBe(0);
+      const status = await recorder.status();
+      expect(status.recordings[0]).toMatchObject({ videoId: row.id, watch: true, state: 'recording' });
+      expect(status.recordingCount).toBe(0);
+      // The channel is shown as busy, so its card does not offer Watch again
+      expect(status.live[0].recording).toBe(true);
+    });
+
+    test('it goes on part after part without the record switch', async () => {
+      const row = await watch();
+      ranLong(row.id);
+      parts[0].finish(exitLine());
+      await settle();
+      expect(parts).toHaveLength(2);
+      expect(rows[0].live_state).toBe('recording');
+    });
+
+    test('Stop throws it away: nothing joined, no row, no work folder, its clips let go', async () => {
+      const row = await watch();
+      const { work } = parts[0];
+      expect(fs.existsSync(work)).toBe(true);
+      expect(recorder.stop(row.id)).toBe('watch');
+      parts[0].finish(exitLine({ stopped: true }));
+      await settle();
+      expect(recorderProcess.join).not.toHaveBeenCalled();
+      expect(archiveModule.addVideoToArchive).not.toHaveBeenCalled();
+      expect(rows).toHaveLength(0);
+      expect(fs.existsSync(work)).toBe(false);
+      expect(Clip.update).toHaveBeenCalledWith({ video_id: null }, { where: { video_id: row.id } });
+      expect((await recorder.status()).recordings).toEqual([]);
+      expect(recorder.watches.size).toBe(0);
+    });
+
+    test('throwing away waits for clips cutting from the preview; Keep meanwhile wins and it is saved', async () => {
+      recorder.clipPollMs = 5;
+      const row = await watch();
+      clipMaker.cuttingFromPreview.mockReturnValue(true);
+      recorder.stop(row.id);
+      parts[0].finish(exitLine({ stopped: true }));
+      await settle();
+      expect(rows).toHaveLength(1);
+      expect((await recorder.status()).recordings[0].state).toBe('stopping');
+
+      await recorder.keep(row.id);
+      clipMaker.cuttingFromPreview.mockReturnValue(false);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await settle();
+      expect(Video.destroy).toHaveBeenCalledTimes(1);
+      expect(rows[0]).toMatchObject({ live_watch: false, live_manual: true, youtubeId: 'live-s1', live_state: 'completed' });
+      expect(recorderProcess.join).toHaveBeenCalledTimes(1);
+    });
+
+    test('Keep makes it a recording from where the watching began: the real id, an episode number, the capture, no new part', async () => {
+      const url = 'https://www.youtube.com/watch?v=abcdefghijk';
+      channels.push(channel({
+        id: 2, channel_id: 'UCyoutube', platform: 'youtube', url: 'https://www.youtube.com/channel/UCyoutube', uploader: 'Tube',
+        record_live: false,
+      }));
+      live[2] = { stream_id: 'abcdefghijk', title: 'On air', started_at: minutesAgo(60), url, vod_id: 'abcdefghijk', vod_url: url };
+      const row = await recorder.recordNow({ channelId: 'UCyoutube', watch: true });
+      await settle();
+      // The stream's own video is not held as downloaded, and its start is not fetched
+      expect(row.youtubeId).toMatch(/^watch-abcdefghijk-/);
+      expect(captures).toHaveLength(0);
+
+      const kept = await recorder.keep(row.id);
+      await settle();
+      expect(kept).toBe(row);
+      expect(row).toMatchObject({ live_watch: false, live_manual: true, youtubeId: 'abcdefghijk', live_state: 'recording' });
+      expect(row.plex_episode).toMatch(/^S\d{4}E\d+$/);
+      expect(parts).toHaveLength(1);
+      expect(captures).toHaveLength(1);
+      expect(recorder.recordingCount()).toBe(1);
+      expect((await recorder.status()).recordings[0].watch).toBe(false);
+      expect(recorder.stop(row.id)).toBe(true);
+    });
+
+    test('a stream that ends is held for a last look, and thrown away on Stop', async () => {
+      const row = await watch();
+      await streamEnds(row);
+      expect(rows[0].live_state).toBe('saving');
+      expect((await recorder.status()).recordings[0]).toMatchObject({ state: 'ended', watch: true });
+      expect(recorderProcess.join).not.toHaveBeenCalled();
+
+      expect(recorder.stop(row.id)).toBe('watch');
+      await settle();
+      expect(rows).toHaveLength(0);
+      expect(recorderProcess.join).not.toHaveBeenCalled();
+    });
+
+    test('a held stream that is kept is saved as an episode', async () => {
+      const row = await watch();
+      await streamEnds(row);
+      await recorder.keep(row.id);
+      await settle();
+      expect(recorderProcess.join).toHaveBeenCalledTimes(1);
+      expect(rows[0]).toMatchObject({ live_watch: false, live_state: 'completed', youtubeId: 'live-s1' });
+      expect(rows[0].plex_episode).toMatch(/^S\d{4}E\d+$/);
+    });
+
+    test('held as ended but on air after all: Watch goes on with it, and Record keeps it', async () => {
+      const row = await watch();
+      await streamEnds(row);
+      live[1] = kickLive();
+      expect(await watch()).toBe(row);
+      expect(parts).toHaveLength(2);
+      expect(row.live_state).toBe('recording');
+      expect((await recorder.status()).recordings[0]).toMatchObject({ state: 'recording', watch: true });
+
+      expect(await recorder.recordNow({ channelId: 'kick-1' })).toBe(row);
+      expect(row).toMatchObject({ live_watch: false, live_manual: true, youtubeId: 'live-s1' });
+      expect(parts).toHaveLength(2);
+      expect(Video.create).toHaveBeenCalledTimes(1);
+    });
+
+    test('a watch nobody asks about for a while stops by itself; one that is seen goes on', async () => {
+      const row = await watch();
+      recorder.watchIdleMs = 1000;
+      recorder.watches.get(row.id).seenAt = Date.now() - 5000;
+      recorder.seen(String(row.id));
+      recorder.stopIdleWatches();
+      expect(recorderProcess.stop).not.toHaveBeenCalled();
+
+      recorder.watches.get(row.id).seenAt = Date.now() - 5000;
+      recorder.stopIdleWatches();
+      expect(recorderProcess.stop).toHaveBeenCalledTimes(1);
+      parts[0].finish(exitLine({ stopped: true }));
+      await settle();
+      expect(rows).toHaveLength(0);
+    });
+
+    test('a held watch stays while a page shows it, and goes once nobody does', async () => {
+      const row = await watch();
+      await streamEnds(row);
+      recorder.watchIdleMs = 1000;
+      recorder.watches.get(row.id).seenAt = Date.now() - 5000;
+      // The Live page says so for every watch at once
+      recorder.seen();
+      recorder.stopIdleWatches();
+      await settle();
+      expect(rows).toHaveLength(1);
+
+      recorder.watches.get(row.id).seenAt = Date.now() - 5000;
+      recorder.stopIdleWatches();
+      await settle();
+      expect(rows).toHaveLength(0);
+      expect(recorderProcess.join).not.toHaveBeenCalled();
+    });
+
+    test('a watch a restart left behind is thrown away when its stream is asked for again, and starts afresh', async () => {
+      const first = await watch();
+      recorder = new LiveRecorder();
+      const second = await watch();
+      expect(second).not.toBe(first);
+      expect(rows).toEqual([second]);
+      expect(parts).toHaveLength(2);
+      expect(recorder.watches.has(second.id)).toBe(true);
+
+      recorder = new LiveRecorder();
+      const recorded = await recorder.recordNow({ channelId: 'kick-1' });
+      expect(rows).toEqual([recorded]);
+      expect(recorded).toMatchObject({ live_watch: false, live_manual: true, youtubeId: 'live-s1' });
+      expect(parts).toHaveLength(3);
+    });
+
+    test('a watch left by a restart is thrown away, even while its stream is live', async () => {
+      await watch();
+      const { work } = parts[0];
+      recorder = new LiveRecorder();
+      await recorder.check();
+      await settle();
+      expect(rows).toHaveLength(0);
+      expect(fs.existsSync(work)).toBe(false);
+      expect(parts).toHaveLength(1);
+      expect(recorderProcess.join).not.toHaveBeenCalled();
+    });
+
+    test('a watched channel whose record switch is turned on is kept by the check, not recorded twice', async () => {
+      const row = await watch();
+      channels[0].record_live = true;
+      await recorder.check();
+      await settle();
+      expect(row).toMatchObject({ live_watch: false, live_manual: false, youtubeId: 'live-s1', live_state: 'recording' });
+      expect(Video.create).toHaveBeenCalledTimes(1);
+      expect(parts).toHaveLength(1);
+      expect(recorder.recordingCount()).toBe(1);
+    });
+
+    test('Watch on a stream that is being recorded opens the recording and leaves it as it is', async () => {
+      channels[0].record_live = true;
+      await recorder.check();
+      const row = await watch();
+      expect(row).toBe(rows[0]);
+      expect(row).toMatchObject({ live_watch: false, live_manual: false });
+      expect(Video.create).toHaveBeenCalledTimes(1);
+      expect(parts).toHaveLength(1);
+    });
+
+    test('Keep refuses what is not being watched', async () => {
+      channels[0].record_live = true;
+      await recorder.check();
+      await expect(recorder.keep(rows[0].id)).rejects.toMatchObject({ status: 409 });
+      await expect(recorder.keep(99)).rejects.toMatchObject({ status: 409 });
+    });
+  });
 });

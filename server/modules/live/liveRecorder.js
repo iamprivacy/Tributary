@@ -9,6 +9,12 @@
 // stream has ended. Saving joins the parts into the channel's show folder,
 // named like any other episode. This module owns every bit of state (rows and
 // the in-memory recordings); the helper only writes files.
+//
+// A stream can also be watched without being recorded: the same row, parts and
+// preview, marked live_watch, under an id no listing knows. When the watch
+// ends (Stop, nobody looking for a while, a restart) the row and its work
+// folder are deleted and nothing is joined; Keep clears the mark and it is a
+// recording from where the watching began.
 const fs = require('fs');
 const https = require('https');
 const path = require('path');
@@ -64,6 +70,9 @@ const CAPTURE_FINISH_MS = 60 * 60 * 1000;
 const CAPTURE_MERGE_MS = 5 * 60 * 1000;
 // Where clips go: Plex lists the show's Other folder as its extras
 const EXTRAS_FOLDER = 'Other';
+// A watch no page has asked about for this long stops by itself; looked at this often
+const WATCH_IDLE_MS = 10 * 60 * 1000;
+const WATCH_TICK_MS = 60 * 1000;
 
 function clamp(value, min, max, fallback) {
   const n = Number(value);
@@ -85,10 +94,10 @@ function refuse(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
-// Whether a recording should go on: one asked for by hand always does, the
-// rest follow the channel's "record live" switch
+// Whether a recording should go on: one asked for by hand and a watch always
+// do, the rest follow the channel's "record live" switch
 function wanted(row, channel) {
-  return Boolean(row.live_manual || (channel && channel.enabled && channel.record_live));
+  return Boolean(row.live_manual || row.live_watch || (channel && channel.enabled && channel.record_live));
 }
 
 function channelSummary(channel) {
@@ -129,9 +138,16 @@ function downloadThumbnail(url, dest) {
 
 class LiveRecorder {
   constructor() {
-    // {videoId: {state: 'recording'|'saving', child, done, bytes, recordingSince,
-    //  partStarted, quickRestarts, channel, thumbnailUrl, streamStartedAt}}
+    // {videoId: {state, child, done, bytes, recordingSince, partStarted,
+    //  quickRestarts, channel, thumbnailUrl, streamStartedAt}}. state is
+    // 'recording' or 'saving'; a watch can also be 'ended' (its stream is over,
+    // held until it is kept or stopped) or 'stopping' (being thrown away)
     this.active = new Map();
+    // {videoId: {seenAt, info}}: the streams watched, not recorded, in this run.
+    // A watch row that is not here was left by a restart and is thrown away.
+    this.watches = new Map();
+    this.watchIdleMs = WATCH_IDLE_MS;
+    this.watchTimer = null;
     // Recordings stop() was asked to end; outlives a part's entry, so a stop
     // that lands while one part has ended and the next is being decided holds
     this.stopAsked = new Set();
@@ -194,8 +210,9 @@ class LiveRecorder {
     };
   }
 
+  // A watch takes no slot from the recordings
   recordingCount() {
-    return [...this.active.values()].filter((entry) => entry.state === 'recording').length;
+    return [...this.active].filter(([videoId, entry]) => entry.state === 'recording' && !this.watches.has(videoId)).length;
   }
 
   quality(channel) {
@@ -348,6 +365,11 @@ class LiveRecorder {
       if (this.stopping) return;
       if (unknown.has(row.channel_id) || this.active.has(row.id)) continue;
       const channel = byChannelId.get(row.channel_id);
+      // A watch left by a restart: nobody is looking at it any more
+      if (row.live_watch && !this.watches.has(row.id)) {
+        this.saveSoon(row.id, channel);
+        continue;
+      }
       const info = liveNow.get(row.channel_id);
       const resume = row.live_state === 'recording' && info && String(info.stream_id) === row.stream_id
         && channel && LIVE_PLATFORMS.includes(channel.platform) && wanted(row, channel);
@@ -365,8 +387,17 @@ class LiveRecorder {
       const info = liveNow.get(channel.channel_id);
       if (!info) continue;
       const streamId = String(info.stream_id);
-      const known = await Video.findOne({ where: { channel_id: channel.channel_id, stream_id: streamId }, attributes: ['id'] });
-      if (known) continue;
+      const known = await Video.findOne({
+        where: { channel_id: channel.channel_id, stream_id: streamId }, attributes: ['id', 'live_watch'],
+      });
+      if (known) {
+        // Watched when "record live" was switched on: it is a recording from here on
+        if (known.live_watch && this.watches.has(known.id)) {
+          await this.keep(known.id, { manual: false, live: { channel, info } })
+            .catch((err) => logger.warn({ err, videoId: known.id }, 'Could not keep a watched stream as a recording'));
+        }
+        continue;
+      }
       if (this.recordingCount() >= maxRecordings) {
         this.wait(channel, streamId, 'every recording slot is in use');
         continue;
@@ -453,12 +484,13 @@ class LiveRecorder {
   /**
    * Record a stream now, whatever else is downloading or recording: asked for
    * by link or by a followed channel's id. The recording slots do not hold it
-   * back; the storage guard does.
-   * @param {{url?: string, channelId?: string}} request
+   * back; the storage guard does. With `watch` the stream is only watched:
+   * recorded the same way, and thrown away when the watch ends unless it is kept.
+   * @param {{url?: string, channelId?: string, watch?: boolean}} request
    * @returns {Promise<Object>} the recording's videos row
    * @throws an error with a status for a refusal worded for the user
    */
-  async recordNow({ url, channelId }) {
+  async recordNow({ url, channelId, watch = false }) {
     const { channel, pasted } = channelId
       ? { channel: await Channel.findOne({ where: { channel_id: channelId } }), pasted: null }
       : await this.channelForLink(url);
@@ -466,7 +498,7 @@ class LiveRecorder {
     if (!LIVE_PLATFORMS.includes(channel.platform)) {
       throw refuse(400, 'Live recording works on YouTube, Rumble, Twitch and Kick.');
     }
-    if (this.starting.has(channel.channel_id)) throw refuse(409, `A recording of ${channel.uploader} is already starting.`);
+    if (this.starting.has(channel.channel_id)) throw refuse(409, `${channel.uploader} is already starting.`);
     this.starting.add(channel.channel_id);
     try {
       // shortcut: when a part of a pasted stream ends, the channel's live page decides whether it goes on; a stream that page does not show is saved there. Upgrade by asking about the stream by its own id.
@@ -481,9 +513,26 @@ class LiveRecorder {
 
       const streamId = String(info.stream_id);
       const stream = { channel_id: channel.channel_id, stream_id: streamId };
-      const known = await Video.findOne({ where: { ...stream, live_state: UNFINISHED_STATES } });
+      let known = await Video.findOne({ where: { ...stream, live_state: UNFINISHED_STATES } });
+      if (known && known.live_watch && !this.watches.has(known.id)) {
+        // A watch left by a restart, not thrown away yet: done here, and the stream starts afresh
+        await this.saveSoon(known.id, channel);
+        known = null;
+      }
       if (known) {
-        if (!known.live_manual) await known.update({ live_manual: true });
+        const state = (this.active.get(known.id) || {}).state;
+        if (known.live_watch) {
+          // Record on a watched stream keeps it
+          if (!watch) return this.keep(known.id, { live: { channel, info } });
+          // Held as ended, or left without a recorder by a failed check, and on air after all: the watch goes on
+          if (!state || state === 'ended') {
+            await known.update({ live_state: 'recording' });
+            this.startPart(known.id, { channel, info });
+          }
+          return known;
+        }
+        // Watch on a stream that is being recorded opens the recording
+        if (!watch && !known.live_manual) await known.update({ live_manual: true });
         // Left without a recorder (a restart): picked up here instead of at the next check
         if (!this.active.has(known.id) && known.live_state === 'recording') {
           this.startPart(known.id, { channel, info });
@@ -496,10 +545,12 @@ class LiveRecorder {
       try {
         await storageGuard.assertDownloadsAllowed();
       } catch (err) {
-        if (storageGuard.isPausedError(err)) throw refuse(409, 'Downloads are paused for storage. Free up space to record.');
+        if (storageGuard.isPausedError(err)) {
+          throw refuse(409, `Downloads are paused for storage. Free up space to ${watch ? 'watch' : 'record'}.`);
+        }
         throw err;
       }
-      const row = await this.begin(channel, info, { manual: true, again });
+      const row = await this.begin(channel, info, watch ? { watch: true } : { manual: true, again });
       // Shown as live at once, in the pass that asks about this channel
       (channel.enabled && channel.record_live ? this.live : this.liveOthers).set(channel.channel_id, { channel, info });
       return row;
@@ -538,18 +589,31 @@ class LiveRecorder {
     return buildChannelPath(configModule.directoryPath, subfolder, name);
   }
 
-  async begin(channel, info, { manual = false, again = false } = {}) {
-    const streamId = String(info.stream_id);
-    const keep = channel.live_vod === 'keep';
-    // A second recording of one stream starts now and cannot share the first one's id
-    const started = (!again && parseUtc(info.started_at)) || new Date();
-    const youtubeId = again ? `live-${streamId}-${Date.now().toString(36)}` : ((!keep && info.vod_id) || `live-${streamId}`);
-    const title = (info.title || `${channel.uploader} live`).slice(0, 255);
-    const plexEpisode = await episodeLookup.assignForVideo({
+  // The id a recording is saved under: its VOD's, so the platform's own video
+  // is not downloaded as well, unless the channel keeps both
+  recordingId(channel, streamId, vodId) {
+    return (channel.live_vod !== 'keep' && vodId) || `live-${streamId}`;
+  }
+
+  episodeFor(channel, youtubeId, started) {
+    return episodeLookup.assignForVideo({
       id: youtubeId,
       timestamp: Math.floor(started.getTime() / 1000),
       showFolder: this.showFolder(channel, { youTubeChannelName: channel.uploader }),
     });
+  }
+
+  async begin(channel, info, { manual = false, again = false, watch = false } = {}) {
+    const streamId = String(info.stream_id);
+    // A second recording of one stream starts now and cannot share the first one's id
+    const started = (!again && parseUtc(info.started_at)) || new Date();
+    const stamp = Date.now().toString(36);
+    // A watch has an id no listing knows, and no episode number, until it is kept
+    let youtubeId = this.recordingId(channel, streamId, info.vod_id);
+    if (again) youtubeId = `live-${streamId}-${stamp}`;
+    if (watch) youtubeId = `watch-${streamId}-${stamp}`;
+    const title = (info.title || `${channel.uploader} live`).slice(0, 255);
+    const plexEpisode = watch ? null : await this.episodeFor(channel, youtubeId, started);
     const row = await Video.create(videoPersistence.prepareVideoDataForSave({
       youtubeId,
       youTubeChannelName: channel.uploader,
@@ -562,11 +626,13 @@ class LiveRecorder {
       vod_id: info.vod_id || null,
       live_state: 'recording',
       live_manual: manual,
+      live_watch: watch,
       removed: false,
       media_type: 'video',
       plex_episode: plexEpisode,
     }, true));
-    logger.info({ videoId: row.id, channel: channel.uploader, title }, 'Recording a live stream');
+    if (watch) this.watches.set(row.id, { seenAt: Date.now(), info });
+    logger.info({ videoId: row.id, channel: channel.uploader, title }, watch ? 'Watching a live stream' : 'Recording a live stream');
     const work = this.workDir(row.id);
     fs.mkdirSync(work, { recursive: true });
     // The live preview changes as the stream goes on: keep the first
@@ -607,6 +673,8 @@ class LiveRecorder {
    * The recording goes on whatever the capture does.
    */
   async reachBack(row, channel, info) {
+    // A watch is not kept, so its start is not fetched either; keeping it asks again
+    if (this.watches.has(row.id)) return;
     if (this.captures.has(row.id) || this.stopping || !fromStart.PLATFORMS.includes(channel.platform)) return;
     const { fromStart: mode, fromStartHours } = this.settings();
     if (mode === 'off' || (mode === 'manual' && !row.live_manual)) return;
@@ -726,7 +794,8 @@ class LiveRecorder {
     };
     this.active.set(videoId, entry);
     this.emitUpdated();
-    const preview = (configModule.getConfig() || {}).livePreview !== false;
+    // A watch is its preview, whatever the setting says
+    const preview = this.watches.has(videoId) || (configModule.getConfig() || {}).livePreview !== false;
     const { child, done } = recorderProcess.record(work, info.url, this.quality(channel), (line) => {
       entry.bytes = line.bytes || entry.bytes;
       this.emitProgress(videoId, entry);
@@ -766,7 +835,7 @@ class LiveRecorder {
         logger.warn({ err, videoId }, 'Could not check whether a recorded channel is still live');
         if (this.stopAsked.has(videoId)) return this.save(videoId);
         // The next check resumes or saves it
-        return this.forget(videoId);
+        return this.later(videoId);
       }
     }
     if (this.stopping) return;
@@ -776,7 +845,7 @@ class LiveRecorder {
     if (!stillLive) {
       // "Not live" can be a page that loaded without its live item (Rumble): the next check resumes or saves it
       const askAgain = !info && channel && wanted(row, channel);
-      return askAgain ? this.forget(videoId) : this.save(videoId);
+      return askAgain ? this.later(videoId) : this.save(videoId);
     }
 
     const quick = Date.now() - entry.partStarted < QUICK_PART_MS;
@@ -788,7 +857,7 @@ class LiveRecorder {
         logger.warn({ videoId, channel: channel.uploader, tail: (exit && exit.tail) || [] },
           `Streamlink stopped ${MAX_QUICK_RESTARTS} times in a row right after starting; trying again at the next check`);
       }
-      return this.forget(videoId);
+      return this.later(videoId);
     }
     logger.info({ videoId, channel: channel.uploader }, 'A recording part ended while the stream is live; recording the next part');
     return this.startPart(videoId, { channel, info }, restarts);
@@ -798,6 +867,12 @@ class LiveRecorder {
     this.active.delete(videoId);
     this.stopAsked.delete(videoId);
     this.emitUpdated();
+  }
+
+  // Left for the next check to resume or save. A watch stays on the page
+  // instead, held as ended: pressing Watch again goes on with it.
+  later(videoId) {
+    return this.watches.has(videoId) ? this.save(videoId) : this.forget(videoId);
   }
 
   // ==================== Saving ====================
@@ -810,12 +885,27 @@ class LiveRecorder {
 
   async save(videoId) {
     const entry = this.active.get(videoId) || { bytes: 0, recordingSince: null };
-    entry.state = 'saving';
+    // A watch whose stream ended by itself is held; one stopped (by hand, or left alone) is thrown away
+    const hold = this.watches.has(videoId) && !this.stopAsked.has(videoId) && !this.stopping;
+    entry.state = this.watches.has(videoId) ? (hold ? 'ended' : 'stopping') : 'saving';
     entry.child = null;
     this.active.set(videoId, entry);
     this.emitUpdated();
     this.startFailed.delete(videoId);
     const work = this.workDir(videoId);
+    try {
+      if (await this.endWatch(videoId, hold)) return;
+    } catch (err) {
+      // Its row stays: the next check, or the next start, ends it again
+      logger.error({ err, videoId, folder: work }, 'Ending a watch failed');
+      this.forget(videoId);
+      return;
+    }
+    if (entry.state !== 'saving') {
+      // Kept while it was being ended: saved like any recording
+      entry.state = 'saving';
+      this.emitUpdated();
+    }
     try {
       // Marked before the capture is waited for: a restart meanwhile saves the row instead of resuming it
       await Video.update({ live_state: 'saving' }, { where: { id: videoId, live_state: 'recording' } });
@@ -832,6 +922,35 @@ class LiveRecorder {
       this.captures.delete(videoId);
       this.forget(videoId);
     }
+  }
+
+  /**
+   * The end of a watch: held open (`hold`) for a last look, clips or Keep, or
+   * thrown away, row and work folder, once the clips cutting from its preview
+   * are done (they cannot be cut from a saved file, as a recording's can).
+   * @returns {Promise<boolean>} false for a row that is to be saved instead: a
+   *   recording, or a watch that was kept in the meantime
+   */
+  async endWatch(videoId, hold) {
+    const row = await Video.findByPk(videoId, { attributes: ['id', 'live_watch'] });
+    if (!row || !row.live_watch) return false;
+    // Not recording any more: the preview ends where the watch did
+    await Video.update({ live_state: 'saving' }, { where: { id: videoId, live_state: 'recording' } });
+    if (hold) {
+      logger.info({ videoId }, 'A watched stream ended; held until it is kept or stopped');
+      this.emitUpdated();
+      return true;
+    }
+    const clipMaker = require('../clips/clipMaker');
+    while (clipMaker.cuttingFromPreview(videoId)) await new Promise((resolve) => setTimeout(resolve, this.clipPollMs));
+    // Keep may have been pressed while the clips were cut: a kept watch is never deleted
+    if (await Video.destroy({ where: { id: videoId, live_watch: true } }) === 0) return false;
+    await Clip.update({ video_id: null }, { where: { video_id: videoId } });
+    await fs.promises.rm(this.workDir(videoId), { recursive: true, force: true });
+    this.watches.delete(videoId);
+    this.forget(videoId);
+    logger.info({ videoId }, 'Stopped watching a live stream; nothing was saved');
+    return true;
   }
 
   async saveRow(videoId, entry, work) {
@@ -947,9 +1066,84 @@ class LiveRecorder {
 
   // ==================== Control ====================
 
-  /** Stop a recording and save what it has; false when it is not recording. */
+  /**
+   * Turn a watch into a recording that starts where the watching began. One
+   * held after its stream ended is saved now, or goes on when `live` says the
+   * stream is on air after all.
+   * @param {number} videoId
+   * @param {{manual?: boolean, live?: {channel: Object, info: Object}}} [options]
+   * @returns {Promise<Object>} the videos row
+   * @throws a 409 refusal when the stream is not being watched (any more)
+   */
+  async keep(videoId, { manual = true, live = null } = {}) {
+    const gone = () => refuse(409, 'This stream is not being watched any more.');
+    const row = await Video.findByPk(videoId);
+    if (!row || !row.live_watch) throw gone();
+    const channel = (live && live.channel) || await Channel.findOne({ where: { channel_id: row.channel_id } });
+    if (!channel) throw gone();
+    const entry = this.active.get(videoId) || {};
+    const watch = this.watches.get(videoId) || {};
+    let youtubeId = this.recordingId(channel, row.stream_id, row.vod_id);
+    // Recorded once already (stopped, and on air again): an episode of its own
+    if (await Video.findOne({ where: { youtubeId }, attributes: ['id'] })) youtubeId = `live-${row.stream_id}-${Date.now().toString(36)}`;
+    const started = entry.streamStartedAt || entry.recordingSince || new Date();
+    const changes = {
+      live_watch: false, live_manual: manual, youtubeId, plex_episode: await this.episodeFor(channel, youtubeId, started),
+    };
+    // Only a row that is still a watch: one being thrown away right now is gone
+    const [changed] = await Video.update(changes, { where: { id: videoId, live_watch: true } });
+    if (!changed) throw gone();
+    Object.assign(row, changes);
+    this.watches.delete(videoId);
+    logger.info({ videoId, channel: channel.uploader }, 'Keeping a watched stream as a recording');
+    const info = (live && live.info) || watch.info || { url: row.video_url, started_at: null };
+    if ((entry.state === 'ended' || !entry.state) && live) {
+      // On air after all: it goes on, as the recording it now is
+      await row.update({ live_state: 'recording' });
+      this.startPart(videoId, live);
+      this.reachBackSoon(row, channel, info);
+    } else if (entry.state === 'ended') {
+      // Not waited for: the join of a long watch takes a while
+      this.save(videoId);
+    } else if (entry.state === 'recording') {
+      this.reachBackSoon(row, channel, info);
+    }
+    // 'stopping': the save that was throwing it away finds it kept and saves it.
+    // No recorder and no word that it is live: the next check resumes or saves it.
+    this.emitUpdated();
+    return row;
+  }
+
+  /**
+   * A page is showing this stream (the editor, a player), or every watched one
+   * (no id: the Live page): a watch nobody has asked about for watchIdleMs stops.
+   */
+  seen(videoId) {
+    for (const [id, watch] of this.watches) {
+      if (videoId === undefined || id === Number(videoId)) watch.seenAt = Date.now();
+    }
+  }
+
+  stopIdleWatches() {
+    for (const [videoId, watch] of this.watches) {
+      if (Date.now() - watch.seenAt < this.watchIdleMs) continue;
+      if (this.stop(videoId)) logger.info({ videoId }, 'Nobody is watching this stream any more; stopping the watch');
+    }
+  }
+
+  /**
+   * Stop a recording and save what it has, or stop a watch and throw away what
+   * it has.
+   * @returns {boolean|'watch'} false when it is neither recording nor a watch held as ended
+   */
   stop(videoId) {
     const entry = this.active.get(videoId);
+    const stopped = this.watches.has(videoId) ? 'watch' : true;
+    if (entry && entry.state === 'ended' && this.watches.has(videoId)) {
+      this.stopAsked.add(videoId);
+      this.save(videoId);
+      return stopped;
+    }
     if (!entry || entry.state !== 'recording') return false;
     this.stopAsked.add(videoId);
     // The exit path saves; between parts there is no child and startPart saves
@@ -960,7 +1154,7 @@ class LiveRecorder {
       capture.stopping = true;
       fromStart.stop(capture.child);
     }
-    return true;
+    return stopped;
   }
 
   /** Let every part close its file; rows stay recording for the next start to resume. */
@@ -968,6 +1162,7 @@ class LiveRecorder {
     if (this.shutdownPromise) return this.shutdownPromise;
     this.stopping = true;
     if (this.timer) clearInterval(this.timer);
+    if (this.watchTimer) clearInterval(this.watchTimer);
     // Not waited for: a capture cut off here starts over when its recording resumes
     // One already stopping is merging: a second interrupt would make yt-dlp drop the merge
     for (const capture of this.captures.values()) {
@@ -1005,6 +1200,8 @@ class LiveRecorder {
         recordingSince: entry.recordingSince ? entry.recordingSince.toISOString() : null,
         bytes: entry.bytes || 0,
         plexEpisode: row.plex_episode,
+        // Watched, not recorded: nothing of it is saved unless it is kept
+        watch: Boolean(row.live_watch),
         previewSeconds: await this.previewSeconds(row.id),
         fromStart: (this.captures.get(row.id) || {}).state || null,
       };
@@ -1026,7 +1223,7 @@ class LiveRecorder {
     return {
       recordings,
       live,
-      recordingCount: recordings.filter((r) => r.state === 'recording').length,
+      recordingCount: recordings.filter((r) => r.state === 'recording' && !r.watch).length,
       maxRecordings: this.settings().maxRecordings,
       lastCheck: this.lastCheck ? this.lastCheck.toISOString() : null,
     };
@@ -1045,6 +1242,8 @@ class LiveRecorder {
     };
     schedule();
     configModule.onConfigChange(schedule);
+    this.watchTimer = setInterval(() => this.stopIdleWatches(), WATCH_TICK_MS);
+    this.watchTimer.unref();
     this.check();
   }
 }

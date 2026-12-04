@@ -79,7 +79,7 @@ class VideoTrashModule {
     const deleted = await Video.count({ where: stateWhere(REMOVAL_STATES.DELETED) });
     const missing = await Video.count({ where: stateWhere(REMOVAL_STATES.MISSING) });
     const legacy = await Video.count({ where: { removed: true, removed_reason: null } });
-    const present = await Video.count({ where: { removed: false } });
+    const present = await Video.count({ where: { removed: false, live_watch: false } }); // Tributary: not a watched stream
     const libraryCheck = await checkLibraryAvailable(configModule.directoryPath, Video);
     // Present videos count for the warning: their missing marks are held back,
     // and Rescan anyway is how a user who emptied the folder releases them.

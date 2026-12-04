@@ -86,6 +86,17 @@ describe('LiveRecordings', () => {
     expect(mockPost).toHaveBeenCalledWith('/api/live/4/stop', null, { headers: { 'x-access-token': 't' } });
   });
 
+  test('a watched stream says it is not saved, and its Stop says nothing is kept', async () => {
+    mockGet.mockResolvedValue({ data: { recordings: [{ ...recording, watch: true }], live: [] } });
+    mockPost.mockResolvedValue({ data: { message: 'ok' } });
+    renderPanel();
+    expect(await screen.findByText(/^Watching • 1:02:0\d • .* • not saved$/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByText(/Nothing is saved\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop watching' }));
+    expect(mockPost).toHaveBeenCalledWith('/api/live/4/stop', null, { headers: { 'x-access-token': 't' } });
+  });
+
   test('a progress message updates the bytes', async () => {
     mockGet.mockResolvedValue({ data: { recordings: [recording], live: [] } });
     renderPanel();

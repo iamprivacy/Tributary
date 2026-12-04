@@ -21,7 +21,7 @@ class SupportPromptModule {
     if (configModule.isElfhostedPlatform()) return false;
     if (configModule.getConfig().supportPromptShownAt) return false;
 
-    const videoCount = await Video.count();
+    const videoCount = await Video.count({ where: { live_watch: false } }); // Tributary: not a watched stream
     if (videoCount < MIN_DOWNLOADED_VIDEOS) return false;
 
     const firstUse = await this.getFirstUseDate();

@@ -31,6 +31,7 @@ const DOWNLOADED_SQL = `
     FROM videos v
     WHERE v.channel_id IN (:channelIds)
       AND v.youtube_removed = 0
+      AND v.live_watch = 0
       AND NOT EXISTS (
         SELECT 1 FROM channelvideos cv
         WHERE cv.youtube_id = v.youtube_id AND cv.channel_id = v.channel_id

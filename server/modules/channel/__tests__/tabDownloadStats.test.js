@@ -90,6 +90,15 @@ describe('tabDownloadStats', () => {
       expect(sqls.some((sql) => sql.includes('AS loaded'))).toBe(false);
     });
 
+    test('a stream that is only watched does not count as a download of its channel', async () => {
+      mockRows({});
+
+      await tabDownloadStats.getForChannels([makeChannel()]);
+
+      const downloadedSql = sequelize.query.mock.calls.map(([sql]) => sql).find((sql) => sql.includes('UNION ALL'));
+      expect(downloadedSql).toContain('v.live_watch = 0');
+    });
+
     test('leaves out hidden tabs', async () => {
       mockRows({});
 

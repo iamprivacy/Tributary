@@ -1,4 +1,4 @@
-// Tributary: what is being recorded and which followed channels are live.
+// Tributary: what is being recorded or watched and which followed channels are live.
 // Fetched, polled, and fetched again whenever the server says it changed.
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
@@ -17,7 +17,10 @@ export interface LiveRecording {
   title: string | null;
   thumbnailUrl?: string | null;
   channel: LiveChannelRef;
-  state: 'recording' | 'saving';
+  // ended: a watched stream that is over, held until it is kept or stopped; stopping: a watch being thrown away
+  state: 'recording' | 'saving' | 'ended' | 'stopping';
+  // Watched, not recorded: nothing of it is saved unless it is kept
+  watch?: boolean;
   recordingSince: string | null;
   bytes: number;
   // Also being downloaded from the stream's start, or that download failed
@@ -51,15 +54,18 @@ export const liveChannelCount = (status: LiveStatus | null): number => {
 
 /**
  * @param refreshOnOpen - the first fetch also asks the server to check who is live now
+ * @param showsWatches - this page shows the watched streams: each fetch tells the server
+ *   they are still being looked at (a watch nobody looks at stops by itself)
  */
-export function useLiveStatus(token: string | null, { refreshOnOpen = false } = {}) {
+export function useLiveStatus(token: string | null, { refreshOnOpen = false, showsWatches = false } = {}) {
   const ws = useContext(WebSocketContext);
   const [status, setStatus] = useState<LiveStatus | null>(null);
   const askRefresh = useRef(refreshOnOpen);
 
   const reload = useCallback(async () => {
     if (!token) return;
-    const url = askRefresh.current ? '/api/live?refresh=1' : '/api/live';
+    const asks = [askRefresh.current ? 'refresh=1' : '', showsWatches ? 'seen=1' : ''].filter(Boolean).join('&');
+    const url = asks ? `/api/live?${asks}` : '/api/live';
     askRefresh.current = false;
     try {
       const { data } = await axios.get<LiveStatus>(url, { headers: { 'x-access-token': token } });
@@ -68,7 +74,7 @@ export function useLiveStatus(token: string | null, { refreshOnOpen = false } = 
     } catch {
       // The status stays as it was; the next poll or event tries again
     }
-  }, [token]);
+  }, [token, showsWatches]);
 
   useEffect(() => {
     void reload();

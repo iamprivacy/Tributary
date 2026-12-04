@@ -40,7 +40,8 @@ describe('LivePage', () => {
     render(<LivePage token="t" />);
 
     expect(await screen.findAllByTestId('live-tile')).toHaveLength(2);
-    expect(mockGet).toHaveBeenCalledWith('/api/live?refresh=1', headers);
+    // seen=1: the page shows the watched streams, which keeps them from stopping by themselves
+    expect(mockGet).toHaveBeenCalledWith('/api/live?refresh=1&seen=1', headers);
     expect(screen.queryByTestId('stage')).not.toBeInTheDocument();
     expect(screen.getByText('Recording now • 2')).toBeInTheDocument();
     expect(within(screen.getByTestId('live-channel')).getByText('Kick One')).toBeInTheDocument();
@@ -104,6 +105,64 @@ describe('LivePage', () => {
 
     expect(mockPost).toHaveBeenCalledWith('/api/live/record', { channelId: 'kick-x' }, headers);
     expect(await screen.findByTestId('stage')).toHaveTextContent('editor 12');
+  });
+
+  test('a followed channel that is live, or a pasted link, can be watched instead of recorded', async () => {
+    mockGet.mockResolvedValue({ data: { recordings: [], live: [liveChannel] } });
+    mockPost.mockResolvedValue({ data: { videoId: 12 } });
+    render(<LivePage token="t" />);
+
+    const card = await screen.findByTestId('live-channel');
+    await userEvent.click(within(card).getByRole('button', { name: 'Watch' }));
+    expect(mockPost).toHaveBeenCalledWith('/api/live/watch', { channelId: 'kick-x' }, headers);
+    expect(await screen.findByTestId('stage')).toHaveTextContent('editor 12');
+
+    await userEvent.type(screen.getByLabelText('Stream or channel link'), 'https://kick.com/guy');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Watch' })[0]);
+    expect(mockPost).toHaveBeenLastCalledWith('/api/live/watch', { url: 'https://kick.com/guy' }, headers);
+  });
+
+  test('a watch says it is not saved, is counted apart from the recordings, and can be kept', async () => {
+    mockGet.mockResolvedValue({ data: { recordings: [recording(4, 'First'), recording(5, 'Second', { watch: true })], live: [] } });
+    mockPost.mockResolvedValue({ data: { videoId: 5 } });
+    render(<LivePage token="t" />);
+
+    expect(await screen.findByText('Recording now • 1, Watching • 1')).toBeInTheDocument();
+    const tile = screen.getByRole('button', { name: 'Watch Second' });
+    expect(within(tile).getByText(/^Watching 0:01:0\d$/)).toBeInTheDocument();
+    await userEvent.click(tile);
+    expect(screen.getByText(/^Watching 0:01:0\d • 1(\.0+)? MB • not saved$/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/live/5/keep', null, headers));
+  });
+
+  test('stopping a watch asks first; once it is gone the stage closes and says nothing was saved', async () => {
+    mockGet.mockResolvedValueOnce({ data: { recordings: [recording(5, 'Second', { watch: true })], live: [] } });
+    mockGet.mockResolvedValue({ data: { recordings: [], live: [] } });
+    mockPost.mockResolvedValue({ data: {} });
+    render(<LivePage token="t" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Watch Second' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop watching' }));
+    expect(screen.getByText(/Nothing is saved\./)).toBeInTheDocument();
+    expect(mockPost).not.toHaveBeenCalled();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Stop watching' }).at(-1) as HTMLElement);
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/api/live/5/stop', null, headers));
+    await waitFor(() => expect(screen.queryByTestId('stage')).not.toBeInTheDocument());
+    expect(screen.getByText('Stopped watching. Nothing was saved.')).toBeInTheDocument();
+  });
+
+  test('a watched stream that ended stays open to keep or stop', async () => {
+    mockGet.mockResolvedValue({ data: { recordings: [recording(5, 'Second', { watch: true, state: 'ended' })], live: [] } });
+    render(<LivePage token="t" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Watch Second' }));
+
+    expect(screen.getByText(/The stream ended\. Keep what you watched/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop watching' })).toBeInTheDocument();
   });
 
   test('stopping asks first, then stops the recording on the stage', async () => {

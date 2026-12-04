@@ -172,6 +172,13 @@ Video.init(
       allowNull: false,
       defaultValue: false,
     },
+    // Tributary: watched, not recorded. The row is deleted when the watch ends,
+    // unless it was kept (the flag is then cleared). Library lists leave it out.
+    live_watch: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
   },
   {
     sequelize,
