@@ -250,4 +250,16 @@ describe('useChannelVideoQuery', () => {
       expect(result.current).toMatchObject({ sortBy: 'title', filters: { maxRating: 'PG' } });
     });
   });
+
+  test('showDownloadedOnly clears the other filters and shows only downloaded videos', () => {
+    const chips: ChipFilterId[] = ['protected', 'missing', 'deleted', 'ignored', 'downloaded', 'watched'];
+    const { result } = renderQuery();
+    chips.forEach((id) => setChip(result.current, id, 'only'));
+
+    act(() => result.current.showDownloadedOnly());
+
+    expect(chips.map((id) => [id, filterConfig(result.current, id).value])).toEqual(
+      chips.map((id) => [id, id === 'downloaded' ? 'only' : 'off'])
+    );
+  });
 });

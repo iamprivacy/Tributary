@@ -24,6 +24,8 @@ export interface VideoListContainerProps<IdType extends string | number> {
   searchPlaceholder?: string;
 
   headerSlot?: React.ReactNode;
+  // Leads the toolbar row (on a phone, sits above the search), e.g. a page's tabs.
+  toolbarLeading?: React.ReactNode;
   toolbarExtras?: React.ReactNode;
   toolbarRightActions?: React.ReactNode;
   tabsSlot?: React.ReactNode;
@@ -53,6 +55,7 @@ function VideoListContainer<IdType extends string | number>({
   sort,
   searchPlaceholder,
   headerSlot,
+  toolbarLeading,
   toolbarExtras,
   toolbarRightActions,
   tabsSlot,
@@ -102,6 +105,7 @@ function VideoListContainer<IdType extends string | number>({
           filtersBadgeCount={activeCount}
           onFiltersClick={filters.length > 0 ? toggleFilters : undefined}
           sort={sort}
+          leading={toolbarLeading}
           toolbarExtras={toolbarExtras}
           rightActions={toolbarRightActions}
           isMobile={isMobile}

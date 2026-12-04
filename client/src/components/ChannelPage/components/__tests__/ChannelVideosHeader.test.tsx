@@ -29,8 +29,6 @@ const countedVideosTab: TabDownloadStatsByTab = {
 };
 
 describe('ChannelVideosHeader', () => {
-  const onDownloadAll = jest.fn();
-  const onLoadMore = jest.fn();
   const onShowNewVideos = jest.fn();
   const onDismissNewVideos = jest.fn();
 
@@ -44,11 +42,8 @@ describe('ChannelVideosHeader', () => {
         isFiltered={false}
         oldestVideoDate={null}
         tabStats={null}
-        isFetching={false}
         showLoadMoreProgress={false}
         fetchProgress={null}
-        onDownloadAll={onDownloadAll}
-        onLoadMore={onLoadMore}
         checkingForNewVideos={false}
         newVideoCount={0}
         onShowNewVideos={onShowNewVideos}
@@ -96,12 +91,11 @@ describe('ChannelVideosHeader', () => {
     });
 
     // Tributary: the server sends no tab stats for another platform's channel
-    test('shows no tab summary without tab stats, and keeps Load More', () => {
+    test('shows no tab summary without tab stats', () => {
       renderHeader({ tabStats: {} });
 
       expect(screen.queryByTestId('tab-download-summary')).not.toBeInTheDocument();
       expect(screen.getByText('3 items')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Load More' })).toBeInTheDocument();
     });
   });
 
@@ -175,44 +169,19 @@ describe('ChannelVideosHeader', () => {
     });
   });
 
-  describe('Download All and Load More', () => {
-    test('Download All asks to download every video', async () => {
-      renderHeader();
-
-      await userEvent.click(screen.getByRole('button', { name: 'Download All' }));
-
-      expect(onDownloadAll).toHaveBeenCalledTimes(1);
-    });
-
-    test('Load More asks to load more videos', async () => {
-      renderHeader();
-
-      await userEvent.click(screen.getByRole('button', { name: 'Load More' }));
-
-      expect(onLoadMore).toHaveBeenCalledTimes(1);
-    });
-
-    test('both are disabled while the tab is being fetched', () => {
-      renderHeader({ isFetching: true });
-
-      expect(screen.getByRole('button', { name: 'Download All' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: 'Load More' })).toBeDisabled();
-    });
-
-    test('Load More says Loading and shows its progress while a Load More fetch runs', () => {
+  describe('Load more progress', () => {
+    test('shows while a Load more fetch runs', () => {
       renderHeader({
-        isFetching: true,
         showLoadMoreProgress: true,
         fetchProgress: { itemsFetched: 4, stage: 'listing' },
         tabStats: countedVideosTab,
       });
 
-      expect(screen.getByRole('button', { name: 'Loading...' })).toBeDisabled();
       expect(screen.getByText('Read 4 of 10 videos from YouTube')).toBeInTheDocument();
     });
 
-    test('shows no Load More progress during a background refresh', () => {
-      renderHeader({ isFetching: true, fetchProgress: { itemsFetched: 4, stage: 'listing' } });
+    test('stays hidden during a background refresh', () => {
+      renderHeader({ fetchProgress: { itemsFetched: 4, stage: 'listing' } });
 
       expect(screen.queryByLabelText('Load More progress')).not.toBeInTheDocument();
     });

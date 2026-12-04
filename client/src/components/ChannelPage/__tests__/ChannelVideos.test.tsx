@@ -110,7 +110,9 @@ jest.mock('../../shared/VideoList', () => {
     state: { viewMode: string };
     selection?: MockSelection;
     filters: Array<{ id: string; value?: string; onChange?: (value: string) => void }>;
-    headerSlot: unknown;
+    toolbarLeading: unknown;
+    toolbarRightActions: unknown;
+    toolbarExtras: unknown;
     tabsSlot: unknown;
     itemCount: number;
     isLoading: boolean;
@@ -159,7 +161,9 @@ jest.mock('../../shared/VideoList', () => {
       return React.createElement(
         'div',
         { 'data-testid': 'video-list-container' },
-        props.headerSlot,
+        props.toolbarLeading,
+        props.toolbarRightActions,
+        props.toolbarExtras,
         props.tabsSlot,
         React.createElement(
           'button',
@@ -1246,7 +1250,7 @@ describe('ChannelVideos', () => {
       await renderTracked();
 
       const loadMore = screen.getByTestId('channel-refresh-button');
-      expect(loadMore).toHaveTextContent('Load More');
+      expect(loadMore).toHaveTextContent('Load more');
       expect(loadMore).toBeDisabled();
     });
 

@@ -31,7 +31,53 @@ class StorageUsage {
       throw error;
     }
   }
+
+  /**
+   * One channel's downloads on disk by kind, largest first, leaving out kinds it has none of.
+   * Video files count under their tab (videos, shorts, streams, clips); MP3 files, including
+   * audio-only downloads, count as mp3; ranges saved on the Clips page count as saved_clips.
+   * @param {string} channelId
+   * @returns {Promise<{totalBytes: number, kinds: Array<{key: string, bytes: number, files: number}>}>}
+   */
+  async getChannelBreakdown(channelId) {
+    const { Sequelize, sequelize } = require('../db.js');
+    const select = (sql) => sequelize.query(sql, {
+      replacements: { channelId },
+      type: Sequelize.QueryTypes.SELECT,
+    });
+
+    const [videoRows, mp3Rows, clipRows] = await Promise.all([
+      select(`SELECT videos.media_type AS kind, COUNT(*) AS files, SUM(videos.file_size) AS bytes
+              FROM videos
+              WHERE videos.channel_id = :channelId AND videos.removed = 0 AND videos.file_size > 0
+              GROUP BY videos.media_type`),
+      select(`SELECT COUNT(*) AS files, SUM(videos.audio_file_size) AS bytes
+              FROM videos
+              WHERE videos.channel_id = :channelId AND videos.removed = 0 AND videos.audio_file_size > 0`),
+      select(`SELECT COUNT(*) AS files, SUM(clips.file_size) AS bytes
+              FROM clips
+              WHERE clips.channel_id = :channelId AND clips.status = 'ready' AND clips.file_size > 0`),
+    ]);
+
+    const totals = new Map();
+    const add = (key, row) => {
+      const bytes = Number(row && row.bytes) || 0;
+      const files = Number(row && row.files) || 0;
+      if (bytes <= 0) return;
+      const current = totals.get(key) || { key, bytes: 0, files: 0 };
+      totals.set(key, { key, bytes: current.bytes + bytes, files: current.files + files });
+    };
+    // A media type no tab knows counts with the videos.
+    videoRows.forEach((row) => add(TAB_FOR_MEDIA_TYPE[row.kind] || 'videos', row));
+    add('mp3', mp3Rows[0]);
+    add('saved_clips', clipRows[0]);
+
+    const kinds = [...totals.values()].sort((a, b) => b.bytes - a.bytes);
+    return { totalBytes: kinds.reduce((sum, kind) => sum + kind.bytes, 0), kinds };
+  }
 }
+
+const TAB_FOR_MEDIA_TYPE = { video: 'videos', short: 'shorts', livestream: 'streams', clip: 'clips' };
 
 module.exports = new StorageUsage();
 module.exports.STORED_BYTES_SQL = STORED_BYTES_SQL;

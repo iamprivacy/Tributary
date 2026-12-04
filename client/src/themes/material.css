@@ -890,18 +890,11 @@ body[data-theme='material'] [role='tab']:is([data-state='active'], [aria-selecte
   transform: scaleX(1);
 }
 
-/* The channel's tab strip is a band of tone; the indicator sits inside it */
-body[data-theme='material'] [data-tab-strip] {
-  background-color: var(--md-surface-container);
-  margin: 0 12px 8px;
-  border-radius: var(--md-shape-lg);
-}
-
-body[data-theme='material'] [data-tab-strip] [role='tab']::before {
-  bottom: 4px;
-  left: 28px;
-  right: 28px;
-  border-radius: 3px;
+/* Channel settings groups are a list, not a tab strip: a filled pill, no indicator */
+body[data-theme='material'] [data-settings-group]::before { content: none; }
+body[data-theme='material'] [data-settings-group][aria-selected='true'] {
+  background-color: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
 }
 
 /* ─── Dividers ─────────────────────────────────────────── */

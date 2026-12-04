@@ -24,6 +24,8 @@ interface UseChannelVideosControllerParams {
   channelAudioFormat?: string | null;
   channelAvailableTabs?: string | null;
   onVideosLoaded?: (channelId: string) => void;
+  // A tab to open showing only its downloaded videos; a new seq asks again.
+  showDownloaded?: { tab: string; seq: number } | null;
   // The debounced search text.
   search: string;
 }
@@ -37,6 +39,7 @@ export function useChannelVideosController({
   channelAudioFormat,
   channelAvailableTabs,
   onVideosLoaded,
+  showDownloaded,
   search,
 }: UseChannelVideosControllerParams) {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -203,6 +206,17 @@ export function useChannelVideosController({
     query.resetForTabChange();
     selection.clearAll();
   };
+
+  // Waits for a running load to finish, as a tab change by hand does.
+  const handledShowSeq = useRef<number | null>(null);
+  useEffect(() => {
+    if (!showDownloaded || loading || handledShowSeq.current === showDownloaded.seq) return;
+    handledShowSeq.current = showDownloaded.seq;
+    if (!availableTabs.includes(showDownloaded.tab)) return;
+    setSelectedTab(showDownloaded.tab);
+    query.showDownloadedOnly();
+    selection.clearAll();
+  }, [showDownloaded, loading, availableTabs, setSelectedTab, query, selection]);
 
   return {
     channelId,

@@ -1,22 +1,10 @@
 import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
-import { Alert, Button, Snackbar } from '../../ui';
-import type { LucideIcon } from 'lucide-react';
-import {
-  CheckCircleOutline as CheckCircleIcon,
-  ErrorOutline as ErrorIcon,
-  Warning as WarningIcon,
-} from '../../../lib/icons';
+import { Warning as WarningIcon } from '../../../lib/icons';
 import AutoDownloadChips from '../../Subscriptions/components/chips/AutoDownloadChips';
-import { AutoDownloadToggleNotice, AutoDownloadToggleSeverity } from '../hooks/useAutoDownloadTabToggle';
+import { AutoDownloadToggleNotice } from '../hooks/useAutoDownloadTabToggle';
+import UndoSnackbar from './UndoSnackbar';
 
-const NOTICE_AUTO_HIDE_MS = 5000;
-const ERROR_AUTO_HIDE_MS = 8000;
-const NOTICE_ICON: Record<AutoDownloadToggleSeverity, { Icon: LucideIcon; color: string }> = {
-  success: { Icon: CheckCircleIcon, color: 'text-success' },
-  warning: { Icon: WarningIcon, color: 'text-warning' },
-  error: { Icon: ErrorIcon, color: 'text-destructive' },
-};
 // Per-channel tabs only run while the global Automatic Downloads switch (Core settings) is on.
 const GLOBAL_AUTO_DOWNLOAD_SETTINGS_PATH = '/settings/core';
 
@@ -45,8 +33,6 @@ function AutoDownloadTabToggles({
   onUndo,
   onDismissNotice,
 }: AutoDownloadTabTogglesProps) {
-  const { Icon: NoticeIcon, color: noticeIconColor } = NOTICE_ICON[notice?.severity ?? 'success'];
-
   return (
     <>
       <AutoDownloadChips
@@ -73,28 +59,13 @@ function AutoDownloadTabToggles({
           Automatic downloads are off
         </RouterLink>
       )}
-      {/* Keyed by message so a follow-up toggle restarts the auto-hide timer. */}
-      <Snackbar
-        key={notice ? `${notice.severity}:${notice.message}` : 'none'}
-        open={notice !== null}
-        autoHideDuration={notice?.severity === 'error' ? ERROR_AUTO_HIDE_MS : NOTICE_AUTO_HIDE_MS}
-        onClose={onDismissNotice}
-      >
-        {/* The snackbar surface overrides the alert's colors, so the icon carries the severity color. */}
-        <Alert
-          onClose={onDismissNotice}
-          severity={notice?.severity ?? 'success'}
-          icon={<NoticeIcon className={`h-5 w-5 shrink-0 ${noticeIconColor}`} />}
-          className="items-center py-2"
-          action={notice?.undoValue !== undefined ? (
-            <Button size="small" variant="text" className="font-semibold" disabled={saving} onClick={onUndo}>
-              Undo
-            </Button>
-          ) : undefined}
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
+      <UndoSnackbar
+        notice={notice}
+        canUndo={notice?.undoValue !== undefined}
+        busy={saving}
+        onUndo={onUndo}
+        onDismiss={onDismissNotice}
+      />
     </>
   );
 }

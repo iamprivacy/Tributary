@@ -1,11 +1,11 @@
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ChannelPage from '../ChannelPage';
 import { BrowserRouter } from 'react-router-dom';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useConfig } from '../../hooks/useConfig';
 
-const dialogPropsStore: { current: any } = { current: null };
+const mockSettingsCardProps: { current: any } = { current: null };
 const channelVideosPropsStore: { current: any } = { current: null };
 
 // Mock child components
@@ -37,15 +37,14 @@ jest.mock('../ChannelPage/CreatorChannels', () => ({
   }
 }));
 
-jest.mock('../ChannelPage/ChannelSettingsDialog', () => ({
+// The settings card has its own tests; here it only shows the page's auto-download toggles
+jest.mock('../ChannelPage/components/ChannelSettingsCard', () => ({
   __esModule: true,
   default: (props: any) => {
     const React = require('react');
-    dialogPropsStore.current = props;
-    return React.createElement('div', {
-      'data-testid': 'channel-settings-dialog',
-      'data-open': props.open ? 'true' : 'false'
-    });
+    mockSettingsCardProps.current = props;
+    return React.createElement('section', { 'data-testid': 'channel-settings-card' },
+      React.createElement('h2', null, 'Channel settings'), props.autoDownloadControls);
   }
 }));
 
@@ -63,6 +62,7 @@ jest.mock('react-router-dom', () => ({
 }));
 
 jest.mock('axios', () => ({
+  get: jest.fn(),
   put: jest.fn(),
   isAxiosError: jest.fn(),
 }));
@@ -108,7 +108,7 @@ describe('ChannelPage Component', () => {
       setConfig: jest.fn(),
       setInitialConfig: jest.fn(),
     });
-    dialogPropsStore.current = null;
+    mockSettingsCardProps.current = null;
     channelVideosPropsStore.current = null;
   });
 
@@ -120,7 +120,7 @@ describe('ChannelPage Component', () => {
       render(<BrowserRouter><ChannelPage token={mockToken} /></BrowserRouter>);
 
       const follow = await screen.findByRole('button', { name: 'Follow' });
-      expect(screen.queryByText('Channel Settings')).not.toBeInTheDocument();
+      expect(screen.queryByText('Channel settings')).not.toBeInTheDocument();
 
       follow.click();
       expect(mockNavigate).toHaveBeenCalledWith('/subscriptions', { state: { addChannelUrl: 'https://kick.com/tech' } });
@@ -130,7 +130,7 @@ describe('ChannelPage Component', () => {
       mockFetch.mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue({ ...mockChannel, enabled: true }) });
       render(<BrowserRouter><ChannelPage token={mockToken} /></BrowserRouter>);
 
-      expect(await screen.findByText('Channel Settings')).toBeInTheDocument();
+      expect(await screen.findByText('Channel settings')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Subscribe' })).not.toBeInTheDocument();
     });
   });
@@ -471,7 +471,7 @@ describe('ChannelPage Component', () => {
       expect(channelVideos).toHaveAttribute('data-auto-download-tabs', 'undefined');
     });
 
-    test('updates channel display after settings dialog saves', async () => {
+    test('updates channel display after a settings save', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         json: jest.fn().mockResolvedValueOnce(mockChannel)
@@ -484,10 +484,10 @@ describe('ChannelPage Component', () => {
       );
 
       await screen.findByText('Tech Channel');
-      expect(dialogPropsStore.current).not.toBeNull();
+      expect(mockSettingsCardProps.current).not.toBeNull();
 
       act(() => {
-        dialogPropsStore.current.onSettingsSaved?.({
+        mockSettingsCardProps.current.onSaved?.({
           sub_folder: 'Sports',
           video_quality: '720',
           min_duration: null,
@@ -498,10 +498,6 @@ describe('ChannelPage Component', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('channel-videos')).toHaveAttribute('data-channel-quality', '720');
-      });
-
-      await waitFor(() => {
-        expect(screen.getByText('__Sports/')).toBeInTheDocument();
       });
     });
 
@@ -525,13 +521,12 @@ describe('ChannelPage Component', () => {
 
       // Verify initial state
       expect(screen.getByTestId('channel-videos')).toHaveAttribute('data-channel-quality', '1080');
-      expect(screen.getByText('__InitialFolder/')).toBeInTheDocument();
 
-      expect(dialogPropsStore.current).not.toBeNull();
+      expect(mockSettingsCardProps.current).not.toBeNull();
 
       // Clear settings by passing null values
       act(() => {
-        dialogPropsStore.current.onSettingsSaved?.({
+        mockSettingsCardProps.current.onSaved?.({
           sub_folder: null,
           video_quality: null,
           min_duration: null,
@@ -542,10 +537,6 @@ describe('ChannelPage Component', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('channel-videos')).toHaveAttribute('data-channel-quality', 'null');
-      });
-
-      await waitFor(() => {
-        expect(screen.queryByText('__InitialFolder/')).not.toBeInTheDocument();
       });
     });
 
@@ -565,7 +556,7 @@ describe('ChannelPage Component', () => {
       // This tests the safety check in handleSettingsSaved
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-      // Since dialogPropsStore.current is null initially, this test ensures
+      // Since mockSettingsCardProps.current is null initially, this test ensures
       // the component handles the case gracefully
       await screen.findByText('Tech Channel');
 
@@ -585,10 +576,10 @@ describe('ChannelPage Component', () => {
       );
 
       await screen.findByText('Tech Channel');
-      expect(dialogPropsStore.current).not.toBeNull();
+      expect(mockSettingsCardProps.current).not.toBeNull();
 
       act(() => {
-        dialogPropsStore.current.onSettingsSaved?.({
+        mockSettingsCardProps.current.onSaved?.({
           sub_folder: null,
           video_quality: '1080',
           min_duration: 300,
@@ -1031,7 +1022,10 @@ describe('ChannelPage Component', () => {
       expect(thumbnail).toHaveAttribute('src', '/images/channelthumb-UC123456.jpg');
     });
 
-    test('thumbnail has border styling', async () => {
+    test('a kind in the storage key opens its tab below, showing only what is downloaded', async () => {
+      axios.get.mockResolvedValueOnce({ data: { totalBytes: 3e9, kinds: [
+        { key: 'videos', bytes: 2e9, files: 2 }, { key: 'shorts', bytes: 1e9, files: 1 },
+      ] } });
       mockFetch.mockResolvedValueOnce({
         ok: true,
         json: jest.fn().mockResolvedValueOnce(mockChannel)
@@ -1043,10 +1037,10 @@ describe('ChannelPage Component', () => {
         </BrowserRouter>
       );
 
-      await screen.findByText('Tech Channel');
+      fireEvent.click(await screen.findByRole('button', { name: /^Shorts/ }));
 
-      const thumbnail = screen.getByAltText('Channel thumbnail') as HTMLImageElement;
-      expect(thumbnail).toHaveStyle({ border: '1px solid' });
+      expect(axios.get).toHaveBeenCalledWith('/api/channels/UC123456/storage', expect.anything());
+      expect(channelVideosPropsStore.current.showDownloaded).toEqual({ tab: 'shorts', seq: 1 });
     });
 
     test('shows empty source when channel is not loaded', () => {
@@ -1308,41 +1302,6 @@ describe('ChannelPage Component', () => {
       // Check that the title is rendered
       const title = screen.getByRole('heading', { name: 'Tech Channel' });
       expect(title).toHaveClass('typo-h5');
-    });
-
-    test('shows None when the channel has no rating override', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: jest.fn().mockResolvedValueOnce({ ...mockChannel, default_rating: null })
-      });
-
-      render(
-        <BrowserRouter>
-          <ChannelPage token={mockToken} />
-        </BrowserRouter>
-      );
-
-      expect(await screen.findByText('None')).toBeInTheDocument();
-    });
-
-    test('opens the settings dialog from the header Edit button', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockChannel)
-      });
-
-      render(
-        <BrowserRouter>
-          <ChannelPage token={mockToken} />
-        </BrowserRouter>
-      );
-
-      await screen.findByText('Tech Channel');
-      await act(async () => {
-        screen.getByRole('button', { name: 'Edit settings' }).click();
-      });
-
-      expect(screen.getByTestId('channel-settings-dialog')).toHaveAttribute('data-open', 'true');
     });
 
     test('description box has mobile-specific height', async () => {

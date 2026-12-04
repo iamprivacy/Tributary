@@ -22,7 +22,7 @@ import DownloadAllVideosDialog from './DownloadAllVideosDialog';
 import ChannelVideosContent from './components/ChannelVideosContent';
 import ChannelVideosHeader from './components/ChannelVideosHeader';
 import ChannelVideosLoadingSkeleton from './components/ChannelVideosLoadingSkeleton';
-import ChannelVideosSelectButtons from './components/ChannelVideosSelectButtons';
+import ChannelVideosActions, { ChannelVideosDownloadButton } from './components/ChannelVideosActions';
 import ChannelVideosTabs from './components/ChannelVideosTabs';
 import InfiniteScrollSentinel from './components/InfiniteScrollSentinel';
 import { channelVideoToModalData } from './channelVideoModalData';
@@ -42,6 +42,8 @@ interface ChannelVideosProps {
   // Tributary: the site the channel is on, named in the page's messages
   channelPlatform?: string | null;
   onVideosLoaded?: (channelId: string) => void;
+  // A tab to open showing only its downloaded videos; a new seq asks again.
+  showDownloaded?: { tab: string; seq: number } | null;
 }
 
 const VIEW_MODE_STORAGE_KEY = 'youtarr:channelVideosViewMode';
@@ -172,39 +174,7 @@ function ChannelVideos({
           viewModes={availableViewModes}
           filters={query.filterConfigs}
           searchPlaceholder="Search videos..."
-          headerSlot={
-            <ChannelVideosHeader
-              isMobile={isMobile}
-              selectedTab={selectedTab}
-              videos={videos}
-              totalCount={totalCount}
-              isFiltered={query.isFiltered}
-              oldestVideoDate={oldestVideoDate}
-              tabStats={tabStats}
-              isFetching={listing.isFetching}
-              showLoadMoreProgress={listing.showLoadMoreProgress}
-              fetchProgress={listing.fetchProgress}
-              onDownloadAll={listing.openDownloadAll}
-              onLoadMore={listing.requestLoadMore}
-              checkingForNewVideos={newVideosNotice.checking}
-              newVideoCount={newVideosNotice.newCount}
-              onShowNewVideos={newVideosNotice.show}
-              onDismissNewVideos={newVideosNotice.dismiss}
-              raiseNewVideosNotice={Boolean(isMobile && activeSelection?.hasSelection)}
-              siteLabel={siteLabel}
-            />
-          }
-          toolbarRightActions={
-            isMobile ? null : (
-              <ChannelVideosSelectButtons
-                canSelectPending={selection.canSelectNotDownloaded}
-                canSelectDownloaded={selection.canSelectDownloaded}
-                onSelectPending={selection.selectAllNotDownloaded}
-                onSelectDownloaded={selection.selectAllDownloaded}
-              />
-            )
-          }
-          tabsSlot={
+          toolbarLeading={
             availableTabs.length > 0 ? (
               <ChannelVideosTabs
                 availableTabs={availableTabs}
@@ -215,6 +185,51 @@ function ChannelVideos({
                 onChange={changeTab}
               />
             ) : null
+          }
+          toolbarRightActions={
+            <ChannelVideosActions
+              isMobile={isMobile}
+              isFetching={listing.isFetching}
+              loadingMore={listing.showLoadMoreProgress}
+              selectedCount={selection.checkedBoxes.length}
+              canSelectPending={selection.canSelectNotDownloaded}
+              canSelectDownloaded={selection.canSelectDownloaded}
+              onSelectPending={selection.selectAllNotDownloaded}
+              onSelectDownloaded={selection.selectAllDownloaded}
+              onLoadMore={listing.requestLoadMore}
+              onDownloadAll={listing.openDownloadAll}
+              onDownloadSelected={bulkActions.openDownloadDialog}
+            />
+          }
+          toolbarExtras={
+            isMobile ? (
+              <ChannelVideosDownloadButton
+                fullWidth
+                isFetching={listing.isFetching}
+                selectedCount={selection.checkedBoxes.length}
+                onDownloadAll={listing.openDownloadAll}
+                onDownloadSelected={bulkActions.openDownloadDialog}
+              />
+            ) : null
+          }
+          tabsSlot={
+            <ChannelVideosHeader
+              isMobile={isMobile}
+              selectedTab={selectedTab}
+              videos={videos}
+              totalCount={totalCount}
+              isFiltered={query.isFiltered}
+              oldestVideoDate={oldestVideoDate}
+              tabStats={tabStats}
+              showLoadMoreProgress={listing.showLoadMoreProgress}
+              fetchProgress={listing.fetchProgress}
+              checkingForNewVideos={newVideosNotice.checking}
+              newVideoCount={newVideosNotice.newCount}
+              onShowNewVideos={newVideosNotice.show}
+              onDismissNewVideos={newVideosNotice.dismiss}
+              raiseNewVideosNotice={Boolean(isMobile && activeSelection?.hasSelection)}
+              siteLabel={siteLabel}
+            />
           }
           itemCount={displayedVideos.length}
           isLoading={loading}

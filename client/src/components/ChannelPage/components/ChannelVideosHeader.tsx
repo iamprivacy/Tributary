@@ -1,7 +1,5 @@
 import React from 'react';
-import { Button, Chip, Typography } from '../../ui';
-import { Download as DownloadIcon, RefreshCw as RefreshIcon } from '../../../lib/icons';
-import { intentStyles } from '../../../utils/intentStyles';
+import { Chip, Typography } from '../../ui';
 import { ChannelVideo } from '../../../types/ChannelVideo';
 import { ChannelTabType, TabDownloadStatsByTab } from '../../../types/Channel';
 import { FetchProgress } from '../hooks/useChannelFetchStatus';
@@ -28,12 +26,8 @@ interface ChannelVideosHeaderProps {
   isFiltered: boolean;
   oldestVideoDate: string | null;
   tabStats: TabDownloadStatsByTab | null;
-  // Any fetch of the tab is running; it blocks both buttons.
-  isFetching: boolean;
   showLoadMoreProgress: boolean;
   fetchProgress: FetchProgress | null;
-  onDownloadAll: () => void;
-  onLoadMore: () => void;
   checkingForNewVideos: boolean;
   newVideoCount: number;
   onShowNewVideos: () => void;
@@ -52,11 +46,8 @@ function ChannelVideosHeader({
   isFiltered,
   oldestVideoDate,
   tabStats,
-  isFetching,
   showLoadMoreProgress,
   fetchProgress,
-  onDownloadAll,
-  onLoadMore,
   checkingForNewVideos,
   newVideoCount,
   onShowNewVideos,
@@ -85,65 +76,23 @@ function ChannelVideosHeader({
       ? SHORTS_DATE_INFO
       : (hasPendingDates ? pendingDatesInfo(siteLabel) : '') + dateInfo(siteLabel);
 
+  // The tab's counts under the command row; Load more's progress and the new-videos bar show here too.
   return (
-    <div
-      style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 10,
-        backgroundColor: 'var(--card)',
-        borderBottom: '1px solid var(--section-divider, var(--border))',
-        padding: '12px 16px 8px 16px',
-      }}
-    >
+    <div style={{ padding: isMobile ? '6px 10px 4px' : '8px 16px 6px' }}>
       <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 8,
-        }}
+        style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
         data-testid="channel-videos-header"
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {countChipLabel && (
-            <Chip label={countChipLabel} size="small" color="primary" />
-          )}
-          <TabDownloadSummary tabLabel={getTabLabel(selectedTab || 'videos')} stats={selectedTabStats} />
-          {oldestVideoDate && selectedTab !== 'shorts' && !isMobile && (
-            <Typography variant="caption" color="text.secondary">
-              Oldest: {new Date(oldestVideoDate).toLocaleDateString()}
-            </Typography>
-          )}
-          <ChannelVideosInfo tabStats={tabStats} dateText={dateText} highlight={hasPendingDates} />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Button
-            onClick={onDownloadAll}
-            variant="outlined"
-            size="small"
-            color="inherit"
-            disabled={isFetching}
-            startIcon={<DownloadIcon size={16} />}
-            className={intentStyles.base}
-            data-testid="channel-download-all-button"
-          >
-            Download All
-          </Button>
-          <Button
-            onClick={onLoadMore}
-            variant="outlined"
-            size="small"
-            color="inherit"
-            disabled={isFetching}
-            startIcon={<RefreshIcon size={16} />}
-            className={intentStyles.base}
-            data-testid="channel-refresh-button"
-          >
-            {showLoadMoreProgress ? 'Loading...' : 'Load More'}
-          </Button>
-        </div>
+        {countChipLabel && (
+          <Chip label={countChipLabel} size="small" color="primary" />
+        )}
+        <TabDownloadSummary tabLabel={getTabLabel(selectedTab || 'videos')} stats={selectedTabStats} />
+        {oldestVideoDate && selectedTab !== 'shorts' && !isMobile && (
+          <Typography variant="caption" color="text.secondary">
+            Oldest: {new Date(oldestVideoDate).toLocaleDateString()}
+          </Typography>
+        )}
+        <ChannelVideosInfo tabStats={tabStats} dateText={dateText} highlight={hasPendingDates} />
       </div>
       {showLoadMoreProgress && <LoadMoreProgress progress={fetchProgress} total={selectedTabStats?.total} siteLabel={siteLabel} />}
       <NewVideosNotice

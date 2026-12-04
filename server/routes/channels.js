@@ -415,6 +415,58 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
 
   /**
    * @swagger
+   * /api/channels/{channelId}/storage:
+   *   get:
+   *     summary: Get the channel's storage by kind
+   *     description: >
+   *       Bytes and file counts of the channel's downloads on disk, largest first. Video files
+   *       count under their tab (videos, shorts, streams, clips), MP3 files as mp3 and clips
+   *       made on the Clips page as saved_clips. Kinds with nothing on disk are left out.
+   *     tags: [Channels]
+   *     parameters:
+   *       - in: path
+   *         name: channelId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: Storage by kind
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 totalBytes:
+   *                   type: integer
+   *                 kinds:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       key:
+   *                         type: string
+   *                         enum: [videos, shorts, streams, clips, mp3, saved_clips]
+   *                       bytes:
+   *                         type: integer
+   *                       files:
+   *                         type: integer
+   *       500:
+   *         description: Failed to get channel storage
+   */
+  router.get('/api/channels/:channelId/storage', verifyToken, async (req, res) => {
+    const { channelId } = req.params;
+    try {
+      const storageUsage = require('../modules/storageUsage');
+      return res.status(200).json(await storageUsage.getChannelBreakdown(channelId));
+    } catch (error) {
+      req.log.error({ err: error, channelId }, 'Failed to get channel storage');
+      return res.status(500).json({ error: 'Failed to get channel storage' });
+    }
+  });
+
+  /**
+   * @swagger
    * /api/channels/{channelId}/tab-stats:
    *   get:
    *     summary: Get per-tab download stats

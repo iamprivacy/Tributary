@@ -14,6 +14,7 @@ export interface VideoListToolbarProps {
   filtersBadgeCount?: number;
   onFiltersClick?: () => void;
   sort?: SortConfig;
+  leading?: React.ReactNode;
   toolbarExtras?: React.ReactNode;
   rightActions?: React.ReactNode;
   isMobile: boolean;
@@ -27,6 +28,7 @@ function VideoListToolbar({
   filtersBadgeCount = 0,
   onFiltersClick,
   sort,
+  leading,
   toolbarExtras,
   rightActions,
   isMobile,
@@ -56,6 +58,7 @@ function VideoListToolbar({
   if (isMobile) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {leading}
         <TextField
           fullWidth
           size="small"
@@ -92,6 +95,7 @@ function VideoListToolbar({
         flexWrap: 'wrap',
       }}
     >
+      {leading}
       <TextField
         size="small"
         placeholder={searchPlaceholder}

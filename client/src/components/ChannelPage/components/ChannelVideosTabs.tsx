@@ -56,18 +56,12 @@ function ChannelVideosTabs({
   };
 
   return (
-    <div
-      data-tab-strip
-      style={{
-        borderBottom: '1px solid var(--section-divider, var(--border))',
-        padding: isMobile ? '0 10px' : '0 16px',
-      }}
-    >
+    // Leads the list's command row: across the top on a phone, before the search on wider screens.
+    <div data-tab-strip style={isMobile ? { margin: '0 -10px' } : { flex: '0 0 auto' }}>
       <Tabs
         value={selectedTab || 'videos'}
         onChange={onChange}
         variant={isMobile ? 'fullWidth' : 'standard'}
-        centered={!isMobile}
         aria-label="channel video tabs"
       >
         {availableTabs.map((tab) => (

@@ -1,21 +1,21 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Card, CardContent, Grid, Typography, Box, Tooltip, Chip, Popover, Dialog, DialogTitle, DialogContent, Button } from './ui';
-import { Settings as SettingsIcon, Clock as AccessTimeIcon, Filter as FilterAltIcon } from 'lucide-react';
+import { Card, CardContent, Typography, Box, Tooltip, Chip, Popover, Dialog, DialogTitle, DialogContent, Button } from './ui';
+import { Clock as AccessTimeIcon, Filter as FilterAltIcon } from 'lucide-react';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { Channel } from '../types/Channel';
 import RatingBadge from './shared/RatingBadge';
 import ChannelVideos from './ChannelPage/ChannelVideos';
-import ChannelSettingsDialog from './ChannelPage/ChannelSettingsDialog';
+import ChannelSettingsCard from './ChannelPage/components/ChannelSettingsCard';
+import { SavedChannelSettings } from './ChannelPage/channelSettings';
 import TerminatedNotice from './ChannelPage/components/TerminatedNotice';
 import { useConfig } from '../hooks/useConfig';
 import SubscriptionsBackButton from './shared/SubscriptionsBackButton';
 import OpenInYouTubeLink from './shared/OpenInYouTubeLink';
 import { youtubeChannelUrl } from '../utils/youtubeUrls';
-import { PlatformIcon } from './shared/PlatformBadge'; // Tributary
+import ChannelStorageRing from './ChannelPage/components/ChannelStorageRing'; // Tributary
 import { followWords } from '../platforms'; // Tributary
 import CreatorChannels from './ChannelPage/CreatorChannels'; // Tributary
-import SubFolderChip from './Subscriptions/components/chips/SubFolderChip';
 import QualityChip from './Subscriptions/components/chips/QualityChip';
 import AutoDownloadTabToggles from './ChannelPage/components/AutoDownloadTabToggles';
 import { useAutoDownloadTabToggle } from './ChannelPage/hooks/useAutoDownloadTabToggle';
@@ -33,30 +33,25 @@ function ChannelPage({ token }: ChannelPageProps) {
   // one loads. The ref mirrors it for async callbacks.
   const [loadedChannelId, setLoadedChannelId] = useState<string | null>(null);
   const loadedChannelIdRef = useRef<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [regexAnchorEl, setRegexAnchorEl] = useState<HTMLElement | null>(null);
   const [regexDialogOpen, setRegexDialogOpen] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  // Tributary: a kind in the storage ring's key opens its tab below, showing only what is downloaded
+  const [showDownloaded, setShowDownloaded] = useState<{ tab: string; seq: number } | null>(null);
+  const videoListRef = useRef<HTMLDivElement>(null);
+  const showDownloadedKind = useCallback((tab: string) => {
+    setShowDownloaded((previous) => ({ tab, seq: (previous?.seq ?? 0) + 1 }));
+    videoListRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, []);
   const { channel_id } = useParams();
   const navigate = useNavigate();
   // Only looked at, from a search: it can be subscribed to, but has no settings yet
   const notSubscribed = channel?.enabled === false;
+  const listTabs = (channel?.available_tabs || 'videos,shorts,streams').split(',').map((tab) => tab.trim());
   const { config, loading: configLoading } = useConfig(token);
   const globalPreferredResolution = config.preferredResolution || '1080';
 
-  const handleSettingsSaved = (updated: {
-    sub_folder: string | null;
-    video_quality: string | null;
-    audio_format: string | null;
-    min_duration: number | null;
-    max_duration: number | null;
-    title_filter_regex: string | null;
-    default_rating: string | null;
-    auto_download_enabled_tabs: string | null;
-    hidden_tabs?: string[];
-    availableTabs?: string[];
-    creator_id?: number | null; // Tributary
-  }) => {
+  const handleSettingsSaved = (updated: SavedChannelSettings) => {
     setChannel((prev) => {
       if (!prev) {
         return prev;
@@ -233,13 +228,6 @@ function ChannelPage({ token }: ChannelPageProps) {
     textTransform: 'none',
     paddingLeft: '10px',
     paddingRight: '10px',
-  };
-
-  const renderSubFolder = () => {
-    if (!channel) {
-      return null;
-    }
-    return <SubFolderChip subFolder={channel.sub_folder} />;
   };
 
   const handleAutoDownloadTabsChange = useCallback((enabledTabs: string, savedChannelId: string) => {
@@ -436,36 +424,27 @@ function ChannelPage({ token }: ChannelPageProps) {
 
       <Card elevation={8} className="mb-4" style={{ borderRadius: 'var(--radius-ui)', overflow: 'hidden' }}>
         <CardContent style={{ paddingLeft: isMobile ? 10 : 16, paddingRight: isMobile ? 10 : 16, paddingTop: isMobile ? 12 : 16, paddingBottom: isMobile ? 12 : 16 }}>
-          <Grid container spacing={2} alignItems="stretch">
-            <Grid item xs={12} sm={4}>
-              <Box
-                component="img"
-                src={channel ? `/images/channelthumb-${channel_id}.jpg` : ''}
-                alt="Channel thumbnail"
-                className="w-full h-full object-cover rounded-xl bg-muted block"
-                style={{ border: '1px solid' }}
-              />
-            </Grid>
-            <Grid
-              item
-              xs={12}
-              sm={8}
-              className="flex flex-col gap-5"
-            >
-              <Box className="flex flex-col gap-3">
-                <Box className="flex flex-wrap items-start justify-between gap-2">
+          <ChannelStorageRing
+            channelId={channel_id || undefined}
+            token={token}
+            platform={channel?.platform}
+            pictureSrc={channel ? `/images/channelthumb-${channel_id}.jpg` : ''}
+            listTabs={listTabs}
+            onShowKind={showDownloadedKind}
+          >
+            {(stacked) => (
+              <>
+                <Box className={stacked ? 'flex flex-col items-center gap-3' : 'flex flex-wrap items-start justify-between gap-3'}>
                   <Typography
                     variant={isMobile ? 'h5' : 'h4'}
                     component="h2"
-                    gutterBottom
                     className="mb-0 min-w-0"
                   >
                     {channel ? channel.uploader : 'Loading...'}
                   </Typography>
-                  {/* Tributary: the header image is a full-size picture, so the platform icon sits by the open link */}
+                  {/* Tributary: the platform icon sits on the picture, so one link opens the channel */}
                   {channel && (
                     <Box className="flex items-center gap-3 shrink-0">
-                      <PlatformIcon platform={channel.platform} size={28} />
                       {notSubscribed && (
                         <Button
                           size="small"
@@ -488,7 +467,7 @@ function ChannelPage({ token }: ChannelPageProps) {
                   <TerminatedNotice terminatedAt={channel.terminated_at} isMobile={isMobile} />
                 )}
                 {channel && (
-                  <Box className="flex flex-wrap gap-1 items-center">
+                  <Box className={stacked ? 'flex flex-wrap gap-1 items-center justify-center' : 'flex flex-wrap gap-1 items-center'}>
                     {renderFilterIndicators({ includeRating: false })}
                   </Box>
                 )}
@@ -496,29 +475,16 @@ function ChannelPage({ token }: ChannelPageProps) {
                 {channel?.creator_id && channel_id && (
                   <CreatorChannels creatorId={channel.creator_id} channelId={channel_id} token={token} />
                 )}
-              </Box>
-              <Box className="flex flex-col flex-grow min-h-0 gap-0">
-                <Typography variant="subtitle1" className="font-bold mb-0">
-                  Description
-                </Typography>
                 <Box
-                  className="rounded-[var(--radius-ui)] bg-card overflow-hidden"
-                  style={{
-                    paddingLeft: 0,
-                    paddingRight: isMobile ? 16 : 24,
-                    paddingTop: isMobile ? 12 : 18,
-                    paddingBottom: isMobile ? 12 : 18,
-                    flexGrow: 1,
-                    minHeight: 0,
-                    maxHeight: allowDescriptionCollapse && !descriptionExpanded ? descriptionCollapsedHeight : 'none',
-                  }}
+                  className="overflow-hidden"
+                  style={{ maxHeight: allowDescriptionCollapse && !descriptionExpanded ? descriptionCollapsedHeight : 'none' }}
                 >
                   <Typography
                     variant={isMobile ? 'body2' : 'body1'}
                     component="span"
-                    align="left"
                     color="text.secondary"
-                    style={{ lineHeight: 1.6 }}
+                    className="block"
+                    style={{ lineHeight: 1.6, maxWidth: '68ch' }}
                   >
                     {renderDescriptionText(displayedDescription)}
                   </Typography>
@@ -527,170 +493,30 @@ function ChannelPage({ token }: ChannelPageProps) {
                   <Button
                     size="small"
                     onClick={() => setDescriptionExpanded((prev) => !prev)}
-                    className="self-start mt-1"
+                    className={stacked ? 'self-center' : 'self-start'}
                   >
                     {descriptionExpanded ? 'Show less' : 'Read more'}
                   </Button>
                 )}
-              </Box>
-            </Grid>
-          </Grid>
+              </>
+            )}
+          </ChannelStorageRing>
         </CardContent>
       </Card>
 
-      {!notSubscribed && (
-      <Card elevation={3} className="mb-4 flex flex-col justify-center">
-        <CardContent
-          style={{
-            paddingLeft: isMobile ? 10 : 16,
-            paddingRight: isMobile ? 10 : 16,
-            paddingTop: isMobile ? 10 : 10,
-            paddingBottom: '10px',
-            opacity: channel ? 1 : 0.5,
-            transition: 'opacity 200ms ease-in-out'
-          }}
-          className="flex flex-col gap-4 justify-center"
-        >
-          {isMobile ? (
-            // Mobile: header with Edit, full-width auto-download toggles, then read-only details
-            <Box className="flex flex-col gap-3">
-              <Box className="flex items-center justify-between gap-2">
-                <Typography variant="h6" className="font-bold text-base">
-                  Channel Settings
-                </Typography>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<SettingsIcon size={14} />}
-                  onClick={() => setSettingsOpen(true)}
-                  aria-label="Edit settings"
-                  disabled={!channel}
-                  className="text-foreground border-border hover:bg-muted hover:border-foreground hover:text-foreground disabled:opacity-50"
-                  style={{ textTransform: 'none', minWidth: 0, paddingLeft: 10, paddingRight: 10, fontSize: '0.8rem', height: 28 }}
-                >
-                  Edit
-                </Button>
-              </Box>
-
-              <Box className="flex flex-col gap-1.5">
-                <Typography variant="caption" color="text.secondary" className="font-semibold uppercase" style={{ fontSize: '0.65rem' }}>
-                  Auto Download
-                </Typography>
-                {channel ? renderAutoDownloadChips() : <span className="text-xs text-muted">Loading...</span>}
-              </Box>
-
-              <Box className="grid grid-cols-2 gap-3 text-sm border-t border-border pt-3">
-                <Box className="flex flex-col gap-1 min-w-0">
-                  <Typography variant="caption" color="text.secondary" className="font-semibold uppercase" style={{ fontSize: '0.65rem' }}>
-                    Rating
-                  </Typography>
-                  {channel ? (
-                    channel.default_rating ? (
-                      <RatingBadge
-                        rating={channel.default_rating}
-                        ratingSource="Channel Default"
-                        size="small"
-                      />
-                    ) : (
-                      <Typography variant="caption" color="text.secondary" className="italic" style={{ fontSize: '0.75rem' }}>
-                        None
-                      </Typography>
-                    )
-                  ) : (
-                    <span className="text-xs text-muted">Loading...</span>
-                  )}
-                </Box>
-
-                <Box className="flex flex-col gap-1 min-w-0">
-                  <Typography variant="caption" color="text.secondary" className="font-semibold uppercase" style={{ fontSize: '0.65rem' }}>
-                    Folder
-                  </Typography>
-                  {channel ? renderSubFolder() : <span className="text-xs text-muted">Loading...</span>}
-                </Box>
-              </Box>
-            </Box>
-          ) : (
-            // Desktop: Original layout
-            <Box className="flex flex-row items-center justify-between gap-8 m-0">
-              <Box className="min-w-0 flex flex-row items-center gap-6 flex-wrap">
-                <Typography variant="h6" className="font-bold mr-2">
-                  Channel Settings
-                </Typography>
-                <Box className="flex items-center gap-2 flex-wrap">
-                  <Typography
-                    variant="body2"
-                    component="span"
-                    color="text.secondary"
-                    className="whitespace-nowrap inline-flex items-center"
-                    style={{ lineHeight: 1.2 }}
-                  >
-                    Auto Download:
-                  </Typography>
-                  {channel ? renderAutoDownloadChips() : <span className="text-xs text-muted">Loading...</span>}
-                </Box>
-                <Box className="flex items-center gap-2 flex-wrap">
-                  <Typography
-                    variant="body2"
-                    component="span"
-                    color="text.secondary"
-                    className="whitespace-nowrap inline-flex items-center"
-                    style={{ lineHeight: 1.2 }}
-                  >
-                    Content Rating:
-                  </Typography>
-                  {channel ? (
-                    channel.default_rating ? (
-                      <RatingBadge
-                        rating={channel.default_rating}
-                        ratingSource="Channel Default"
-                        size="small"
-                      />
-                    ) : (
-                      <Typography
-                        variant="body2"
-                        component="span"
-                        color="text.secondary"
-                        className="italic"
-                        style={{ lineHeight: 1.2 }}
-                      >
-                        No rating override
-                      </Typography>
-                    )
-                  ) : (
-                    <span className="text-xs text-muted">Loading...</span>
-                  )}
-                </Box>
-                <Box className="flex items-center gap-2 flex-wrap">
-                  <Typography
-                    variant="body2"
-                    component="span"
-                    color="text.secondary"
-                    className="whitespace-nowrap inline-flex items-center"
-                    style={{ lineHeight: 1.2 }}
-                  >
-                    Folder:
-                  </Typography>
-                  {channel ? renderSubFolder() : <span className="text-xs text-muted">Loading...</span>}
-                </Box>
-              </Box>
-              <Button
-                variant="outlined"
-                startIcon={<SettingsIcon size={16} />}
-                onClick={() => setSettingsOpen(true)}
-                size="small"
-                aria-label="Edit settings"
-                disabled={!channel}
-                className="text-foreground border-border hover:bg-muted hover:border-foreground hover:text-foreground ml-auto disabled:opacity-50"
-                style={{ textTransform: 'none', minWidth: 0, padding: '6px 16px' }}
-              >
-                Edit
-              </Button>
-            </Box>
-          )}
-        </CardContent>
-      </Card>
+      {!notSubscribed && channel_id && (
+        <ChannelSettingsCard
+          key={channel_id}
+          channelId={channel_id}
+          token={token}
+          platform={channel?.platform}
+          autoDownloadTabs={channel?.auto_download_enabled_tabs}
+          autoDownloadControls={channel ? renderAutoDownloadChips() : <span className="text-xs text-muted">Loading...</span>}
+          onSaved={handleSettingsSaved}
+        />
       )}
 
+      <div ref={videoListRef} style={{ scrollMarginTop: 72 }}>
       <ChannelVideos
         token={token}
         channelAutoDownloadTabs={channel?.auto_download_enabled_tabs}
@@ -701,19 +527,10 @@ function ChannelPage({ token }: ChannelPageProps) {
         channelAvailableTabs={channel?.available_tabs ?? null}
         channelPlatform={channel?.platform ?? null}
         onVideosLoaded={handleVideosLoaded}
+        showDownloaded={showDownloaded}
       />
+      </div>
 
-      {channel && channel_id && (
-        <ChannelSettingsDialog
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          channelId={channel_id}
-          channelName={channel.uploader}
-          token={token}
-          onSettingsSaved={handleSettingsSaved}
-          platform={channel.platform} // Tributary
-        />
-      )}
     </>
   );
 }

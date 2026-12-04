@@ -53,6 +53,7 @@ interface UseChannelVideoQueryResult {
   // Changes whenever the list has to restart from its first page.
   resetKey: string;
   resetForTabChange: () => void;
+  showDownloadedOnly: () => void;
 }
 
 // What the channel video list is asked to show: filters, sort and page.
@@ -177,6 +178,12 @@ export function useChannelVideoQuery({
     setDownloadedFilter('off');
   }, [clearDurationAndDateFilters]);
 
+  // A new tab showing only what is downloaded, as the storage ring's key asks for.
+  const showDownloadedOnly = useCallback(() => {
+    resetForTabChange();
+    setDownloadedFilter('only');
+  }, [resetForTabChange]);
+
   const filterConfigs = useMemo<FilterConfig[]>(
     () => [
       {
@@ -249,5 +256,6 @@ export function useChannelVideoQuery({
     isFiltered,
     resetKey,
     resetForTabChange,
+    showDownloadedOnly,
   };
 }
