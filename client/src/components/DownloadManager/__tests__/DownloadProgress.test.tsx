@@ -3,6 +3,7 @@ import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import DownloadProgress, { formatEta } from '../DownloadProgress';
+import { NEBULA_SQUEEZE_MS } from '../NebulaProgress';
 import WebSocketContext from '../../../contexts/WebSocketContext';
 import { Job } from '../../../types/Job';
 
@@ -148,7 +149,8 @@ describe('DownloadProgress', () => {
     const states = [
       { state: 'initiating', message: 'Starting the download' },
       { state: 'preparing', message: 'Looking up the video' },
-      { state: 'preparing_subtitles', message: 'Preparing subtitles...' },
+      // Before the first stream it is still the lookup, so a skipped video never flashes a card.
+      { state: 'preparing_subtitles', message: 'Looking up the video' },
       { state: 'downloading_video', message: 'Downloading video stream...' },
       { state: 'downloading_audio', message: 'Downloading audio stream...' },
       { state: 'downloading_subtitles', message: 'Downloading subtitles...' },
@@ -179,9 +181,10 @@ describe('DownloadProgress', () => {
         });
       });
 
+      // Done after finishing reads "Download completed" once the hole has squeezed and burst.
       await waitFor(() => {
         expect(screen.getByText(message)).toBeInTheDocument();
-      });
+      }, { timeout: NEBULA_SQUEEZE_MS + 1000 });
     }
   });
 
@@ -1000,7 +1003,7 @@ describe('DownloadProgress', () => {
     });
   });
 
-  test('shows title during subtitle processing states', async () => {
+  test('shows title during subtitle processing states once the download has started', async () => {
     renderWithContext(
       <DownloadProgress
         downloadProgressRef={mockDownloadProgressRef}
@@ -1012,9 +1015,9 @@ describe('DownloadProgress', () => {
 
     const processCallback = getProcessCallback();
 
-    const subtitleStates = ['preparing_subtitles', 'downloading_subtitles', 'processing_metadata'];
+    const subtitleStates = ['preparing_subtitles', 'downloading_video', 'preparing_subtitles', 'downloading_subtitles', 'processing_metadata'];
 
-    for (const state of subtitleStates) {
+    for (const [index, state] of subtitleStates.entries()) {
       await act(async () => {
         processCallback({
           progress: {
@@ -1038,8 +1041,9 @@ describe('DownloadProgress', () => {
       });
 
       await waitFor(() => {
-        // Title should be shown during subtitle/metadata processing states
-        expect(screen.getByText('Test Video Title')).toBeInTheDocument();
+        // Before the download the lookup card stays; after it the title shows through subtitle/metadata steps.
+        if (index === 0) expect(screen.getByTestId('lookup-panel')).toBeInTheDocument();
+        else expect(screen.getByText('Test Video Title')).toBeInTheDocument();
       });
     }
   });
@@ -1408,7 +1412,14 @@ describe('DownloadProgress', () => {
     expect(bar()).toHaveTextContent('Adding metadata...');
     await send('preparing', 'bcdefghijkl');
     expect(bar()).toHaveAttribute('data-variant', 'done');
+    // The hole squeezes first; the words change with the burst.
+    expect(bar()).toHaveTextContent('Finishing up...');
+    expect(screen.getByTestId('downloading-now')).toHaveTextContent(/^Working on/);
+    await act(async () => {
+      jest.advanceTimersByTime(NEBULA_SQUEEZE_MS);
+    });
     expect(bar()).toHaveTextContent('Download completed');
+    expect(screen.getByTestId('downloading-now')).toHaveTextContent(/^Finished/);
     expect(screen.queryByTestId('lookup-panel')).not.toBeInTheDocument();
     await act(async () => {
       jest.advanceTimersByTime(6500);
@@ -1417,7 +1428,31 @@ describe('DownloadProgress', () => {
     jest.useRealTimers();
   });
 
-  test('a video that finishes with a warning still gets the done burst', async () => {
+  test('the lookup card stays through subtitle and thumbnail steps until the video stream starts', async () => {
+    renderWithContext(
+      <DownloadProgress
+        downloadProgressRef={mockDownloadProgressRef}
+        downloadInitiatedRef={mockDownloadInitiatedRef}
+        jobs={[]}
+        token="test-token"
+      />
+    );
+    const processCallback = getProcessCallback();
+    // yt-dlp's own order: the subtitle file downloads before the video.
+    for (const state of ['preparing', 'preparing_subtitles', 'downloading_subtitles', 'processing_metadata']) {
+      await act(async () => {
+        processCallback({ progress: { jobId: 'test-job', youtubeId: 'abcdefghijk', stalled: false, state } });
+      });
+      expect(screen.getByTestId('lookup-panel')).toBeInTheDocument();
+      expect(screen.queryByTestId('downloading-now')).not.toBeInTheDocument();
+    }
+    await act(async () => {
+      processCallback({ progress: { jobId: 'test-job', youtubeId: 'abcdefghijk', stalled: false, state: 'downloading_video' } });
+    });
+    expect(screen.getByTestId('downloading-now')).toBeInTheDocument();
+  });
+
+    test('a video that finishes with a warning still gets the done burst', async () => {
     renderWithContext(
       <DownloadProgress
         downloadProgressRef={mockDownloadProgressRef}
@@ -2067,7 +2102,21 @@ describe('DownloadProgress', () => {
         });
       }
       await waitFor(() => expect(screen.getByRole('progressbar')).toHaveAttribute('data-variant', 'done'));
-      expect(screen.getByRole('progressbar')).toHaveTextContent('Download completed');
+      await waitFor(() => expect(screen.getByRole('progressbar')).toHaveTextContent('Download completed'), { timeout: NEBULA_SQUEEZE_MS + 1000 });
+    });
+
+    test('the newest finished video comes first', async () => {
+      serveQueue([queueJob({
+        status: 'In Progress',
+        total: 3,
+        videos: [
+          queueVideo({ id: 'v1', title: 'Older', state: 'done' }),
+          queueVideo({ id: 'v2', title: 'Newer', state: 'done' }),
+          queueVideo({ id: 'v3', title: 'Waiting' }),
+        ],
+      })]);
+      renderQueue([{ ...pendingJob('job-1', 'Manually Added Urls'), status: 'In Progress' }] as Job[]);
+      expect(await screen.findByRole('region', { name: 'Finished' })).toHaveTextContent(/Newer.*Older/);
     });
 
     test('shows each video by channel with its state', async () => {

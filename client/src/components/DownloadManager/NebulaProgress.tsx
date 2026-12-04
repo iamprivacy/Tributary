@@ -14,16 +14,18 @@ interface NebulaProgressProps extends Omit<React.HTMLAttributes<HTMLDivElement>,
   thin?: boolean;
   className?: string;
   children?: React.ReactNode;
+  /** From useNebulaSqueeze, when the caller also shows text that must flip with the burst. */
+  squeezing?: boolean;
 }
 
 // The Download Manager's progress bar: drifting stars while busy, a nebula with
 // faint warp streaks while filling, a black hole pulling everything in while
 // finishing, and a blast that turns it green when done.
-/** How long the hole squeezes and holds before the done burst. */
-export const NEBULA_SQUEEZE_MS = 2500;
+/** How long the hole squeezes before the done burst: the length of the squeeze animations. */
+export const NEBULA_SQUEEZE_MS = 1200;
 
-const NebulaProgress: React.FC<NebulaProgressProps> = ({ variant, value = 0, secondPart = false, thin = false, className = '', style, children, ...rest }) => {
-  // Done straight after finishing: the hole squeezes to its end state and holds before the burst.
+/** Done straight after finishing: the hole squeezes to its end state, then bursts. True while it squeezes. */
+export const useNebulaSqueeze = (variant: NebulaProgressVariant): boolean => {
   const [prev, setPrev] = useState(variant);
   const [squeezing, setSqueezing] = useState(false);
   if (variant !== prev) {
@@ -35,6 +37,12 @@ const NebulaProgress: React.FC<NebulaProgressProps> = ({ variant, value = 0, sec
     const timer = setTimeout(() => setSqueezing(false), NEBULA_SQUEEZE_MS);
     return () => clearTimeout(timer);
   }, [squeezing]);
+  return squeezing;
+};
+
+const NebulaProgress: React.FC<NebulaProgressProps> = ({ variant, value = 0, secondPart = false, thin = false, className = '', style, children, squeezing: given, ...rest }) => {
+  const own = useNebulaSqueeze(variant);
+  const squeezing = given ?? own;
   const shown = squeezing ? 'finishing' : variant;
   const full = variant === 'finishing' || variant === 'done';
   const percent = full ? 100 : Math.max(0, Math.min(100, value));

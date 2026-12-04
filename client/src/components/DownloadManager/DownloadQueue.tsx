@@ -213,7 +213,8 @@ const ChannelCheck: React.FC<{ channels: QueueChannel[] }> = ({ channels }) => (
 const QueueJobSection: React.FC<{ job: QueueJob; view: QueueView; percent: number | null }> = ({ job, view, percent }) => {
   // Place in line: only videos still to come get a number.
   const ahead = inLine(job.videos);
-  const finished = job.videos.filter((video) => !isAhead(video));
+  // The job downloads in list order, so the newest finish is the last one: show it first.
+  const finished = job.videos.filter((video) => !isAhead(video)).reverse();
   const positions = new Map<QueueVideo, number>();
   ahead.forEach((video, index) => positions.set(video, index + 1));
   const done = job.videos.filter((video) => video.state === 'done').length;

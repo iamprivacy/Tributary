@@ -163,3 +163,39 @@ FinishingIntoNextVideo.play = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await expect(await canvas.findByText('Downloading video stream...')).toBeInTheDocument();
 };
+
+// The run from the owner's recording, faster than the bar can animate: a skipped video whose
+// subtitle step must not flash a card, a video that downloads and finishes in about two seconds,
+// the next lookup, and the run's close. Cards fade and the space resizes instead of popping.
+const fast = (state: string, n: number, percent = 0, extra: object = {}) => ({
+  progress: {
+    jobId: 'job-2',
+    youtubeId: `video${String(n).padStart(6, '0')}`,
+    videoInfo: { displayTitle: n === 3 ? '' : `Video number ${n}` },
+    progress: { percent, downloadedBytes: percent * 224000, totalBytes: 22400000, speedBytesPerSecond: 16300000, etaSeconds: 2 },
+    stalled: false,
+    state,
+    downloadType: 'Full channel download',
+    currentChannelName: 'Channel One',
+    videoCount: { current: n, total: 184, completed: n - 1, skipped: 0, skippedThisChannel: 0 },
+    ...extra,
+  },
+});
+export const FastPhasesFromRecording: Story = withBroadcasts([
+  [0, fast('preparing', 3)],
+  [1500, fast('preparing_subtitles', 3)],
+  [1800, fast('preparing', 4)],
+  [2600, fast('preparing_subtitles', 4)],
+  [2900, fast('downloading_subtitles', 4, 100)],
+  [3300, fast('processing_metadata', 4)],
+  [3700, fast('downloading_video', 4, 15)],
+  [4200, fast('downloading_video', 4, 70)],
+  [4600, fast('downloading_video', 4, 100)],
+  [4800, fast('merging', 4)],
+  [5200, fast('metadata', 4)],
+  [5500, fast('preparing', 5)],
+  [9000, fast('downloading_video', 5, 40)],
+  [9500, fast('downloading_video', 5, 100)],
+  [9700, fast('metadata', 5)],
+  [10000, { progress: { stalled: false, state: 'complete' } }],
+], pendingJobs);

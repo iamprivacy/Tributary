@@ -35,7 +35,8 @@ import {
 } from './types';
 import TerminateJobDialog from './TerminateJobDialog';
 import FailedVideoLineList from './FailedVideoLineList';
-import NebulaProgress, { NEBULA_SQUEEZE_MS, NebulaProgressVariant } from './NebulaProgress';
+import { SwitchTransition, CSSTransition } from 'react-transition-group';
+import NebulaProgress, { NEBULA_SQUEEZE_MS, NebulaProgressVariant, useNebulaSqueeze } from './NebulaProgress';
 import DownloadQueue, { ChannelAvatar, QueueThumbnail, useDownloadQueue } from './DownloadQueue';
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -45,12 +46,34 @@ const PROGRESS_BYTE_DECIMALS = 1;
 const LOOKUP_STATES = ['initiating', 'listing', 'preparing'];
 const BUSY_STATES = ['merging', 'metadata', 'processing', 'extracting_audio', 'preparing', 'preparing_subtitles', 'processing_metadata'];
 // After the download: putting the file together.
-// The squeeze before the burst, then the burst and embers.
-const DONE_HOLD_MS = NEBULA_SQUEEZE_MS + 4000;
+// The squeeze before the burst, the burst, and a moment of green before the card leaves.
+const DONE_HOLD_MS = NEBULA_SQUEEZE_MS + 2400;
 // The squeeze and the burst, without the embers: the least a finished video keeps its card inside a job.
 const BURST_MS = NEBULA_SQUEEZE_MS + 1600;
 const FINISHING_STATES = ['merging', 'metadata', 'processing', 'extracting_audio'];
 const DOWNLOADING_STATES = ['downloading_video', 'downloading_audio', 'downloading_subtitles'];
+
+// How long one card fades out and the next fades in.
+const CARD_FADE_MS = 220;
+
+// Follows its content's height with a transition, so a card arriving or leaving
+// opens or closes its space instead of jumping what is below.
+const SmoothHeight: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const inner = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number>();
+  useEffect(() => {
+    const node = inner.current;
+    if (!node || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => setHeight(node.offsetHeight));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="dq-smooth" style={{ height }}>
+      <div ref={inner}>{children}</div>
+    </div>
+  );
+};
 
 interface LookupCardProps {
   headline: string;
@@ -130,7 +153,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
 }) => {
   const [liveProgress, setCurrentProgress] = useState<StructuredProgress | null>(null);
   // A video that finished inside a job: its card bursts and stays done until the job moves on.
-  const [finished, setFinished] = useState<{ progress: StructuredProgress; part2: boolean; played: boolean } | null>(null);
+  const [finished, setFinished] = useState<{ progress: StructuredProgress; part2: boolean; played: boolean; count: VideoCount } | null>(null);
   const finishedTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(finishedTimer.current), []);
   const [videoCount, setVideoCount] = useState<VideoCount>({
@@ -180,10 +203,16 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
   // What the card shows now, so a payload or a queue read can tell its video just finished.
   const heroRef = useRef({ progress: liveProgress, variant: barVariant, part2: audioAfterVideo });
   heroRef.current = { progress: liveProgress, variant: barVariant, part2: audioAfterVideo };
+  // The text says finished when the bar bursts, not while the hole is still squeezing.
+  const squeezing = useNebulaSqueeze(barVariant);
+  // The finished card keeps its own "video N of M" while the next video's count arrives.
+  const countRef = useRef(videoCount);
+  countRef.current = videoCount;
+  const shownCount = holding ? finished!.count : videoCount;
   const finishVideo = useCallback(() => {
     const { progress, part2 } = heroRef.current;
     if (!progress) return;
-    setFinished({ progress: { ...progress, state: 'complete' }, part2, played: false });
+    setFinished({ progress: { ...progress, state: 'complete' }, part2, played: false, count: countRef.current });
     clearTimeout(finishedTimer.current);
     finishedTimer.current = setTimeout(() => setFinished((f) => f && { ...f, played: true }), BURST_MS);
   }, []);
@@ -247,6 +276,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
 
     if (currentProgress.stalled) return 'Download stalled - retrying...';
 
+    if (squeezing) return 'Finishing up...';
     switch(currentProgress.state) {
       case 'preparing_subtitles': return 'Preparing subtitles...';
       case 'downloading_subtitles': return 'Downloading subtitles...';
@@ -263,11 +293,15 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
       case 'error': return 'Download failed';
       default: return 'Processing...';
     }
-  }, [currentProgress]);
+  }, [currentProgress, squeezing]);
 
   // Plain words for the lookup panel, from the state and counts the server sends.
   const lookupContent = useMemo(() => {
-    if (!currentProgress || currentProgress.stalled || !LOOKUP_STATES.includes(currentProgress.state || '')) {
+    // Steps before the video or audio stream (subtitle files, thumbnail, metadata) are still the lookup:
+    // a skipped video never flashes a card, and the card never flips back and forth before the download.
+    const beforeStream = !holding && !streamsRef.current.any && !['complete', 'warning', 'terminated', 'error', 'failed'].includes(currentProgress?.state || '');
+    const beforeDownload = LOOKUP_STATES.includes(currentProgress?.state || '') || beforeStream;
+    if (!currentProgress || currentProgress.stalled || !beforeDownload) {
       return null;
     }
     const channel = currentProgress.currentChannelName || '';
@@ -293,11 +327,11 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
         chips,
       };
     }
-    if (currentProgress.state === 'preparing') {
+    if (currentProgress.state !== 'initiating') {
       return { headline: 'Looking up the video', detail: 'Getting the title, formats and thumbnail', chips };
     }
     return { headline: 'Starting the download', detail: 'Waiting for the first details', chips };
-  }, [currentProgress, videoCount]);
+  }, [currentProgress, videoCount, holding]);
 
   // Format timestamp to 12-hour format
   const formatTimestamp = (isoString?: string): string => {
@@ -398,6 +432,8 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
         if (progress.state === 'complete' || progress.state === 'warning') {
           // Clear progress once the bar's done burst has played, then show the final summary
           setTimeout(() => {
+            // A next video that started meanwhile keeps its card.
+            if (heroRef.current.progress && heroRef.current.progress.state !== 'complete' && heroRef.current.progress.state !== 'warning') return;
             setShowProgress(false);
             setCurrentProgress(null);
             setVideoCount({ current: 0, total: 0, completed: 0, skipped: 0, skippedThisChannel: 0 });
@@ -524,6 +560,12 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                                liveProgress.state !== 'failed';
   // While the hero card shows, Stop sits in its corner; otherwise (a lookup, startup) it stays in the header.
   const showHero = Boolean(currentProgress && showProgress && !lookupContent);
+  const cardKind = currentProgress && showProgress
+    ? (lookupContent ? 'lookup' : 'hero')
+    // The waiting card looks like the lookup card, so it shares its key and does not fade into it.
+    : !currentProgress && !errorDetails && (activeJob || pendingJobs.length > 0) ? 'lookup' : 'none';
+  const cardRefs = useRef<Record<string, React.RefObject<HTMLDivElement>>>({});
+  const cardRef = (kind: string) => (cardRefs.current[kind] ??= React.createRef<HTMLDivElement>());
 
   return (
     <Grid item xs={12} md={12} paddingBottom={'8px'}>
@@ -776,6 +818,11 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
           );
         })()}
 
+        {/* One card at a time; it fades and the space grows or shrinks instead of popping. */}
+        <SmoothHeight>
+        <SwitchTransition mode="out-in">
+        <CSSTransition key={cardKind} nodeRef={cardRef(cardKind)} timeout={CARD_FADE_MS} classNames="dq-card">
+        <div ref={cardRef(cardKind)}>
         {/* Show progress when active */}
         {currentProgress && showProgress && lookupContent && (
           <Box className="px-4 pb-4">
@@ -802,10 +849,10 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
               <QueueThumbnail video={{ ...heroVideo, state: 'downloading' }} />
               <Box className="min-w-0">
                 <div className="dq-kicker">
-                  {isDownloadingNow ? 'Downloading now' : currentProgress.state === 'complete' ? 'Finished' : 'Working on'}
+                  {isDownloadingNow ? 'Downloading now' : currentProgress.state === 'complete' && !squeezing ? 'Finished' : 'Working on'}
                   {/* A channel check doesn't know its total up front, so only link jobs count */}
-                  {videoCount.current > 0 && videoCount.total > 0 && !currentProgress.downloadType?.includes('Channel Downloads')
-                    ? ` · video ${Math.min(videoCount.current, videoCount.total)} of ${videoCount.total}`
+                  {shownCount.current > 0 && shownCount.total > 0 && !currentProgress.downloadType?.includes('Channel Downloads')
+                    ? ` · video ${Math.min(shownCount.current, shownCount.total)} of ${shownCount.total}`
                     : ''}
                 </div>
                 {heroTitle && <div className="dq-hero-title">{heroTitle}</div>}
@@ -815,7 +862,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                     <span>{heroVideo.channelName}</span>
                   </div>
                 )}
-                <NebulaProgress variant={barVariant} secondPart={audioAfterVideo} value={currentProgress.progress?.percent ?? 0}>
+                <NebulaProgress variant={barVariant} squeezing={squeezing} secondPart={audioAfterVideo} value={currentProgress.progress?.percent ?? 0}>
                   {/* The status gives way on a narrow bar; the ETA never does. */}
                   <Typography variant="body2" component="div" className="flex min-w-0 font-bold whitespace-nowrap">
                     <span className="truncate">{statusMessage}</span>
@@ -824,8 +871,8 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                 </NebulaProgress>
 
                 {/* Show progress details for actual downloads (video, audio, subtitles) */}
-                {currentProgress.progress && isDownloadingNow && (
-                  <Box className="flex justify-end mt-1">
+                {currentProgress.progress && isDownloadingNow ? (
+                  <Box className="flex justify-end mt-1 dq-hero-stats">
                     <Typography variant="caption" color="text.secondary">
                       {formatBytes(currentProgress.progress?.speedBytesPerSecond ?? 0, PROGRESS_BYTE_DECIMALS)}/s •{' '}
                       {(currentProgress.progress?.percent ?? 0).toFixed(1)}% •{' '}
@@ -835,7 +882,7 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
                         : ''}
                     </Typography>
                   </Box>
-                )}
+                ) : <div className="dq-hero-stats" aria-hidden />}
               </Box>
             </Box>
           </Box>
@@ -858,6 +905,10 @@ const DownloadProgress: React.FC<DownloadProgressProps> = ({
             />
           </Box>
         )}
+        </div>
+        </CSSTransition>
+        </SwitchTransition>
+        </SmoothHeight>
 
         {(activeJob || pendingJobs.length > 0) && (
           <Box className="px-4 pb-4">

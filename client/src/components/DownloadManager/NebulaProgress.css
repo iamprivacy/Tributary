@@ -256,14 +256,6 @@
 }
 /* Long text ends in an ellipsis instead of pushing out of the bar. */
 .nebula-label > * { min-width: 0; }
-/* The hole and the burst own the middle: the text sits at the start, over the dark. A narrow bar
-   has no room for that, so its text may cross the hole. */
-.nebula-bar { container-type: inline-size; }
-.nebula-finishing .nebula-label, .nebula-done .nebula-label { justify-content: flex-start; }
-@container (min-width: 480px) {
-  .nebula-finishing .nebula-label, .nebula-done .nebula-label { padding-right: calc(50% + 30px); }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .nebula-bar, .nebula-bar *, .nebula-bar *::before, .nebula-bar *::after { animation: none !important; }
   .nebula-cloud-done, .nebula-streaks, .nebula-fill .nebula-motes { transition-duration: .3s !important; }
