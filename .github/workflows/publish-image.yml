@@ -24,7 +24,71 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The three test suites run side by side; the image waits for all of them.
+  # Watchtower pulls new images on its own, so nothing is published untested.
+  server-tests:
+    if: github.repository == 'iamprivacy/tributary'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Run the server tests
+        run: |
+          # the engines field needs npm 11, the same one the Dockerfile installs
+          npm install -g npm@11.15.0 --ignore-scripts
+          npm ci --ignore-scripts
+          # bcrypt is the one native module; build only it
+          npm rebuild bcrypt
+          npx jest --config jest.config.js
+
+  helper-tests:
+    if: github.repository == 'iamprivacy/tributary'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: helper/requirements.txt
+      - name: Run the helper tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+          python3 -m venv /tmp/helper-venv
+          /tmp/helper-venv/bin/pip install -r helper/requirements.txt pytest==9.1.1 pyyaml==6.0.3
+          /tmp/helper-venv/bin/python -m pytest helper/tests
+
+  client-tests:
+    if: github.repository == 'iamprivacy/tributary'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Check and test the web client
+        working-directory: client
+        run: |
+          npm ci --ignore-scripts
+          npx tsc --noEmit
+          npx jest --config jest.config.cjs
+
   publish:
+    needs: [server-tests, helper-tests, client-tests]
     if: github.repository == 'iamprivacy/tributary'
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -42,30 +106,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-
-      # Watchtower pulls new images on its own, so nothing is published untested
-      - name: Run the server tests
-        run: |
-          # the engines field needs npm 11, the same one the Dockerfile installs
-          npm install -g npm@11.15.0 --ignore-scripts
-          npm ci --ignore-scripts
-          # bcrypt is the one native module; build only it
-          npm rebuild bcrypt
-          npx jest --config jest.config.js
-
-      - name: Run the helper tests
-        run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-          python3 -m venv /tmp/helper-venv
-          /tmp/helper-venv/bin/pip install -r helper/requirements.txt pytest==9.1.1 pyyaml==6.0.3
-          /tmp/helper-venv/bin/python -m pytest helper/tests
+          cache: npm
+          cache-dependency-path: client/package-lock.json
 
       - name: Build the web client
         working-directory: client
         run: |
           npm ci --ignore-scripts
-          npx tsc --noEmit
-          npx jest --config jest.config.cjs
           npx vite build
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0

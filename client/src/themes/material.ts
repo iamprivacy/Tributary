@@ -12,6 +12,9 @@ const materialLightColors = {
   'md-on-primary': '#ffffff',
   'md-primary-container': '#d8e2ff',
   'md-on-primary-container': '#004395',
+  'md-primary-fill': '#005ac2',
+  'md-on-primary-fill': '#ffffff',
+  'md-row-title': '#005ac2',
   'md-secondary': '#595c7e',
   'md-on-secondary': '#ffffff',
   'md-secondary-container': '#dfe0ff',
@@ -60,10 +63,14 @@ const materialLightColors = {
 };
 
 const materialDarkColors = {
-  'md-primary': '#006dea',
-  'md-on-primary': '#ffffff',
+  // Text and outline blue; Signal (#006dea) reads at about 4:1 as text on near-black, so it is kept for fills
+  'md-primary': '#4d9bff',
+  'md-on-primary': '#001d3d',
   'md-primary-container': '#003c82',
   'md-on-primary-container': '#d8e6ff',
+  'md-primary-fill': '#006dea',
+  'md-on-primary-fill': '#ffffff',
+  'md-row-title': '#b8d3ff',
   'md-secondary': '#a9c4f0',
   'md-on-secondary': '#2b2e4d',
   'md-secondary-container': '#0f2a52',
@@ -77,11 +84,11 @@ const materialDarkColors = {
   'md-error-container': '#93000a',
   'md-on-error-container': '#ffdad6',
   'md-background': '#0a0a0c',
-  'md-on-background': '#cfd0d6',
+  'md-on-background': '#eaf0fb',
   'md-surface': '#0a0a0c',
-  'md-on-surface': '#cfd0d6',
+  'md-on-surface': '#eaf0fb',
   'md-surface-variant': '#303037',
-  'md-on-surface-variant': '#a2a4ad',
+  'md-on-surface-variant': '#bcc8dc',
   'md-surface-dim': '#0a0a0c',
   'md-surface-bright': '#2e2e35',
   'md-surface-container-lowest': '#060607',
@@ -521,19 +528,19 @@ export const materialTheme: ThemeDefinition = {
       ...materialSystemTokens,
       ...materialComponentTokens,
       background: '240 9.1% 4.3%', // surface
-      foreground: '231 7.9% 82.5%', // on-surface
+      foreground: '219 68.0% 95.1%', // on-surface
       card: '240 8.1% 7.3%', // surface-container-low
-      'card-foreground': '231 7.9% 82.5%',
+      'card-foreground': '219 68.0% 95.1%',
       popover: '240 8.3% 9.4%', // surface-container
-      'popover-foreground': '231 7.9% 82.5%',
-      primary: '212 100.0% 45.9%',
-      'primary-foreground': '0 0.0% 100.0%',
+      'popover-foreground': '219 68.0% 95.1%',
+      primary: '214 100.0% 65.1%',
+      'primary-foreground': '211 100.0% 12.0%',
       secondary: '217 70.3% 80.2%',
       'secondary-foreground': '235 28.3% 23.5%',
       tertiary: '254 77.8% 85.9%',
       'tertiary-foreground': '253 36.4% 25.3%',
       muted: '240 7.9% 12.4%', // surface-container-high
-      'muted-foreground': '229 6.3% 65.7%', // on-surface-variant
+      'muted-foreground': '218 31.4% 80.0%', // on-surface-variant
       // Accent only drives the warning intent buttons (Ignore, Rating), amber in every other theme
       accent: '25 100% 75.5%', // warning
       'accent-foreground': '28 100% 15.5%',
@@ -549,11 +556,11 @@ export const materialTheme: ThemeDefinition = {
       'border-strong': '234 3.9% 50.2%', // outline
       input: '240 7.5% 15.7%', // surface-container-highest
       'input-border': '234 3.9% 50.2%',
-      'input-border-hover': '231 7.9% 82.5%',
-      ring: '212 100.0% 45.9%',
-      'action-bar-foreground': '231 7.9% 82.5%',
+      'input-border-hover': '219 68.0% 95.1%',
+      ring: '214 100.0% 65.1%',
+      'action-bar-foreground': '219 68.0% 95.1%',
       'action-bar-border': '234 3.9% 50.2%',
-      'action-bar-hover-border': '231 7.9% 82.5%',
+      'action-bar-hover-border': '219 68.0% 95.1%',
       shadow: '0 0% 0%',
       // The dark error role is a pale pink, so white overlay text sits on the container instead
       'media-overlay-danger-background': 'color-mix(in srgb, var(--md-error-container) 94%, transparent)',

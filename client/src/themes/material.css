@@ -58,6 +58,11 @@ body:where([data-theme='material']) :where(p, li, dd, .changelog-markdown, [role
   text-underline-offset: 2px;
 }
 
+/* Whole-row links (Settings index) are titles, not prose links */
+body[data-theme='material'] li > a.flex {
+  color: var(--md-row-title);
+}
+
 /* The root scroller takes its scrollbar from <html>, so it is matched from there */
 html:has(> body[data-theme='material']),
 body[data-theme='material'],
@@ -238,8 +243,8 @@ body[data-theme='material'] [data-btn].btn-contained {
 }
 
 body[data-theme='material'] [data-btn].btn-contained-primary {
-  background-color: var(--md-primary);
-  color: var(--md-on-primary);
+  background-color: var(--md-primary-fill);
+  color: var(--md-on-primary-fill);
 }
 
 /* Only primary and secondary are solid; status fills are a tint of their role, like their outlined twins */
