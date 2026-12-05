@@ -48,6 +48,7 @@ import {
   type ClipSource,
 } from './clipsApi';
 import ClipList from './ClipList';
+import ScrubPreview, { type ScrubPreviewSource } from './ScrubPreview';
 
 // The editor reloads the source this often while a stream records, in
 // case the event that it was saved is missed
@@ -124,20 +125,50 @@ interface TimelineProps {
   onSeek: (seconds: number) => void;
   onIn: (seconds: number) => void;
   onOut: (seconds: number) => void;
+  // What the frame under the pointer is read from; null shows only its time
+  preview: ScrubPreviewSource | null;
+}
+
+interface Hover {
+  seconds: number;
+  // From the bar's left edge, and the bar's width, in pixels
+  x: number;
+  width: number;
 }
 
 // The whole video so far, with every clip, the playhead and its time, and the in and out handles.
-// Press anywhere to seek, or on a handle to drag it.
-function Timeline({ length, blocks, current, inPoint, outPoint, cutStart, onSeek, onIn, onOut }: TimelineProps) {
+// Press anywhere to seek, or on a handle to drag it. Over the bar, and while dragging, the frame and time
+// under the pointer show above it.
+function Timeline({ length, blocks, current, inPoint, outPoint, cutStart, onSeek, onIn, onOut, preview }: TimelineProps) {
   const track = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const dragging = useRef<'in' | 'out' | 'seek' | null>(null);
+  const [hover, setHover] = useState<Hover | null>(null);
   const at = (seconds: number) => `${length > 0 ? clamp((seconds / length) * 100, 0, 100) : 0}%`;
 
   const timeFor = (clientX: number) => {
     const rect = track.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || length <= 0) return 0;
     return clamp(((clientX - rect.left) / rect.width) * length, 0, length);
+  };
+
+  const pointAt = (clientX: number) => {
+    const rect = track.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || length <= 0) return setHover(null);
+    setHover({ seconds: timeFor(clientX), x: clamp(clientX - rect.left, 0, rect.width), width: rect.width });
+  };
+
+  const isOver = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = track.current?.getBoundingClientRect();
+    return Boolean(rect) && event.clientX >= rect!.left && event.clientX <= rect!.right
+      && event.clientY >= rect!.top && event.clientY <= rect!.bottom;
+  };
+
+  // A touch has no hover: its preview goes when the finger lifts
+  const release = (event: React.PointerEvent<HTMLDivElement>) => {
+    dragging.current = null;
+    if (event.pointerType === 'mouse' && isOver(event)) setHover((previous) => previous && { ...previous });
+    else setHover(null);
   };
 
   const move = (clientX: number) => {
@@ -155,6 +186,7 @@ function Timeline({ length, blocks, current, inPoint, outPoint, cutStart, onSeek
     dragging.current = near(outPoint) ? 'out' : near(inPoint) ? 'in' : 'seek';
     event.currentTarget.setPointerCapture(event.pointerId);
     move(event.clientX);
+    pointAt(event.clientX);
   };
 
   // The time bubble follows the playhead but stays inside the bar at both ends
@@ -168,6 +200,8 @@ function Timeline({ length, blocks, current, inPoint, outPoint, cutStart, onSeek
   });
 
   const selection = inPoint !== null && outPoint !== null;
+  // Dragging the playhead: the preview over it carries its time
+  const scrubbing = hover !== null && dragging.current === 'seek';
   return (
     <Box className="select-none touch-none pt-9 pb-3">
       <div
@@ -181,9 +215,16 @@ function Timeline({ length, blocks, current, inPoint, outPoint, cutStart, onSeek
         tabIndex={-1}
         className="relative h-11 rounded-md bg-muted cursor-pointer"
         onPointerDown={onPointerDown}
-        onPointerMove={(event) => dragging.current && move(event.clientX)}
-        onPointerUp={() => (dragging.current = null)}
-        onPointerCancel={() => (dragging.current = null)}
+        onPointerMove={(event) => {
+          if (dragging.current) move(event.clientX);
+          if (dragging.current || event.pointerType === 'mouse') pointAt(event.clientX);
+        }}
+        onPointerUp={release}
+        onPointerCancel={() => {
+          dragging.current = null;
+          setHover(null);
+        }}
+        onPointerLeave={() => !dragging.current && setHover(null)}
       >
         {blocks.map((block) => (
           <div
@@ -206,10 +247,19 @@ function Timeline({ length, blocks, current, inPoint, outPoint, cutStart, onSeek
             style={{ left: at(cutStart), width: `calc(${at(inPoint)} - ${at(cutStart)})` }}
           />
         )}
+        {hover && !scrubbing && (
+          <div
+            data-testid="timeline-hover"
+            className="absolute inset-y-0 w-px pointer-events-none bg-foreground/50"
+            style={{ left: hover.x }}
+          />
+        )}
         <div className="absolute -top-1.5 bottom-0 w-0.5 -ml-px pointer-events-none bg-foreground" style={{ left: at(current) }} />
+        <ScrubPreview source={preview} hover={hover} width={hover?.width ?? 0} />
         <div
           ref={bubble}
           data-testid="timeline-time"
+          style={{ visibility: scrubbing ? 'hidden' : undefined }}
           className="absolute -top-8 -translate-x-1/2 pointer-events-none whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-xs font-bold tabular-nums text-background"
         >
           {formatClipTime(current, true)}
@@ -548,6 +598,13 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
 
   const selection = inPoint !== null && outPoint !== null && outPoint - inPoint >= 0.5;
 
+  // The timeline's preview reads the same source as the player
+  const audioOnly = Boolean(source?.audioOnly);
+  const scrubSource = useMemo<ScrubPreviewSource | null>(
+    () => (mode && src ? { mode, src, token, audioOnly } : null),
+    [mode, src, token, audioOnly]
+  );
+
   const blocks = useMemo<TimelineBlock[]>(
     () => [
       ...clips
@@ -779,6 +836,7 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
               onSeek={seek}
               onIn={markIn}
               onOut={markOut}
+              preview={scrubSource}
             />
 
             <Box className="flex items-center gap-2 flex-wrap">
