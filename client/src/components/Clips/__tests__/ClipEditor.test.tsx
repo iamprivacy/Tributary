@@ -221,6 +221,75 @@ describe('ClipEditor', () => {
     expect(screen.getByText('Recording')).toBeInTheDocument();
   });
 
+  describe('the preview quality', () => {
+    const withQualities = { ...liveSource, qualities: [1080, 720, 480, 360] };
+    const pick = async (name: string) => {
+      fireEvent.mouseDown(screen.getByLabelText('Preview quality'));
+      fireEvent.click(await screen.findByRole('option', { name }));
+    };
+    const tall = (player: HTMLVideoElement, height: number) => {
+      Object.defineProperty(player, 'videoHeight', { configurable: true, value: height });
+      fireEvent(player, new Event('resize'));
+    };
+
+    test('a lower quality plays its own playlist from where the player was, and is remembered', async () => {
+      answer(withQualities);
+      renderEditor();
+      await waitFor(() => expect(hlsInstances).toHaveLength(1));
+      const player = screen.getByTestId('clip-video') as HTMLVideoElement;
+      tall(player, 720);
+      // Only what is below the source is offered
+      fireEvent.mouseDown(screen.getByLabelText('Preview quality'));
+      expect(await screen.findByRole('option', { name: 'Source (720p)' })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: '1080p' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: '720p' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('option', { name: '480p' }));
+
+      Object.defineProperty(player, 'currentTime', { configurable: true, writable: true, value: 12 });
+      await waitFor(() => expect(hlsInstances).toHaveLength(2));
+      expect(hlsInstances[0].destroy).toHaveBeenCalled();
+      expect(hlsInstances[1].loadSource).toHaveBeenCalledWith('/api/live/4/preview/q/480/index.m3u8');
+      expect(localStorage.getItem('clipPreviewQuality')).toBe('480');
+
+      await pick('Source (720p)');
+      await waitFor(() => expect(hlsInstances).toHaveLength(3));
+      expect(hlsInstances[2].loadSource).toHaveBeenCalledWith('/api/live/4/preview/index.m3u8');
+      expect(localStorage.getItem('clipPreviewQuality')).toBeNull();
+    });
+
+    test('the switch starts where the player was', async () => {
+      answer(withQualities);
+      renderEditor();
+      await waitFor(() => expect(hlsInstances).toHaveLength(1));
+      const player = screen.getByTestId('clip-video') as HTMLVideoElement;
+      Object.defineProperty(player, 'currentTime', { configurable: true, writable: true, value: 12 });
+      await pick('360p');
+      await waitFor(() => expect(hlsInstances).toHaveLength(2));
+      expect(hlsInstances[1].config.startPosition).toBe(12);
+    });
+
+    test('a remembered quality the source is not taller than plays the source', async () => {
+      localStorage.setItem('clipPreviewQuality', '720');
+      answer(withQualities);
+      renderEditor();
+      await waitFor(() => expect(hlsInstances).toHaveLength(1));
+      expect(hlsInstances[0].loadSource).toHaveBeenCalledWith('/api/live/4/preview/q/720/index.m3u8');
+      // It came out 480 tall: the source is no taller, so the player goes back to it
+      tall(screen.getByTestId('clip-video') as HTMLVideoElement, 480);
+      await waitFor(() => expect(hlsInstances).toHaveLength(2));
+      expect(hlsInstances[1].loadSource).toHaveBeenCalledWith('/api/live/4/preview/index.m3u8');
+      // The choice is kept for a taller stream
+      expect(localStorage.getItem('clipPreviewQuality')).toBe('720');
+    });
+
+    test('a saved file has no quality menu', async () => {
+      answer({ ...fileSource, qualities: [] });
+      renderEditor();
+      await screen.findByTestId('clip-video');
+      expect(screen.queryByLabelText('Preview quality')).not.toBeInTheDocument();
+    });
+  });
+
   describe('the preview over the timeline', () => {
     // jsdom has no PointerEvent: a MouseEvent carrying the pointer's type and id stands in
     const realPointerEvent = window.PointerEvent;

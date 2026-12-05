@@ -50,10 +50,11 @@ describe('storageUsage', () => {
   });
 
   describe('getChannelBreakdown', () => {
+    const withChannel = (rows, channelId = 'UC1') => rows.map((row) => ({ channel_id: channelId, ...row }));
     const answer = (videos, mp3, clips) => {
-      mockSequelize.query.mockImplementation((sql) => Promise.resolve(
+      mockSequelize.query.mockImplementation((sql) => Promise.resolve(withChannel(
         sql.includes('FROM clips') ? clips : sql.includes('audio_file_size') ? mp3 : videos
-      ));
+      )));
     };
 
     test('splits the channel by tab, MP3 and saved clips, largest first', async () => {
@@ -74,7 +75,7 @@ describe('storageUsage', () => {
         ],
       });
       mockSequelize.query.mock.calls.forEach(([sql, options]) => {
-        expect(options.replacements).toEqual({ channelId: 'UC1' });
+        expect(options.replacements).toEqual({ channelIds: ['UC1'] });
         expect(sql).toMatch(/removed = 0|status = 'ready'/);
       });
     });
@@ -94,6 +95,45 @@ describe('storageUsage', () => {
       const { kinds } = await storageUsage.getChannelBreakdown('UC1');
 
       expect(kinds).toEqual([{ key: 'videos', bytes: 120, files: 2 }]);
+    });
+
+    test('a channel with nothing on disk has an empty breakdown', async () => {
+      answer([], [], []);
+
+      await expect(storageUsage.getChannelBreakdown('UC1')).resolves.toEqual({ totalBytes: 0, kinds: [] });
+    });
+  });
+
+  describe('getChannelBreakdowns', () => {
+    test('answers many channels at once, grouped by channel', async () => {
+      mockSequelize.query.mockImplementation((sql) => Promise.resolve(
+        sql.includes('FROM clips')
+          ? [{ channel_id: 'UC2', files: 1, bytes: 30 }]
+          : sql.includes('audio_file_size')
+            ? [{ channel_id: 'UC1', files: 1, bytes: 10 }]
+            : [{ channel_id: 'UC1', kind: 'video', files: 2, bytes: 500 }, { channel_id: 'UC2', kind: 'short', files: 3, bytes: 60 }]
+      ));
+
+      const result = await storageUsage.getChannelBreakdowns(['UC1', 'UC2', 'UC3', 'UC1', '']);
+
+      expect(result.get('UC1')).toEqual({
+        totalBytes: 510,
+        kinds: [{ key: 'videos', bytes: 500, files: 2 }, { key: 'mp3', bytes: 10, files: 1 }],
+      });
+      expect(result.get('UC2')).toEqual({
+        totalBytes: 90,
+        kinds: [{ key: 'shorts', bytes: 60, files: 3 }, { key: 'saved_clips', bytes: 30, files: 1 }],
+      });
+      expect(result.has('UC3')).toBe(false);
+      mockSequelize.query.mock.calls.forEach(([sql, options]) => {
+        expect(options.replacements).toEqual({ channelIds: ['UC1', 'UC2', 'UC3'] });
+        expect(sql).toContain('GROUP BY');
+      });
+    });
+
+    test('runs no query without channels', async () => {
+      await expect(storageUsage.getChannelBreakdowns([])).resolves.toEqual(new Map());
+      expect(mockSequelize.query).not.toHaveBeenCalled();
     });
   });
 });

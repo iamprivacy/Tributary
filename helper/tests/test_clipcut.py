@@ -484,3 +484,57 @@ def test_a_bad_audio_is_a_json_error(monkeypatch, capsys, tmp_path, argv):
     monkeypatch.chdir(tmp_path)
     code, answer = audio_main(monkeypatch, capsys, *argv)
     assert code == 1 and 'error' in answer and sorted(os.listdir(tmp_path)) == ['x']
+
+
+# ==================== Scaling a preview segment for a lower quality ====================
+
+def scale_main(monkeypatch, capsys, *argv):
+    monkeypatch.setattr(clipcut.signal, 'signal', lambda *a: None)
+    code = clipcut.main(['clipcut.py', 'scale', *argv])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def streams(path) -> list:
+    """An MPEG-TS file's streams, without its programs (they repeat them)."""
+    out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type,height,start_time',
+                          '-of', 'json', str(path)], capture_output=True, text=True).stdout
+    return json.loads(out)['streams']
+
+
+def ts_height(path) -> int:
+    return next(s['height'] for s in streams(path) if s['codec_type'] == 'video')
+
+
+def start_times(path) -> list:
+    return sorted(float(s['start_time']) for s in streams(path))
+
+
+@needs_ffmpeg
+def test_a_preview_segment_is_scaled_down_with_its_times_and_sound_kept(tmp_path, monkeypatch, capsys):
+    work = live_work(tmp_path)
+    folder = os.path.join(work, 'preview')
+    source = os.path.join(folder, sorted(n for n in os.listdir(folder) if n.endswith('.ts'))[1])
+    out = str(tmp_path / 'scaled.ts')
+    code, answer = scale_main(monkeypatch, capsys, source, out, '32')
+    assert code == 0 and answer['size'] == os.path.getsize(out) > 0
+    assert ts_height(out) == 32
+    # Played after the segments before it: same start, same length, sound and picture
+    assert start_times(out) == pytest.approx(start_times(source), abs=0.05)
+    assert len(start_times(out)) == 2
+    assert length(out) == pytest.approx(length(source), abs=0.1)
+    assert sorted(os.listdir(tmp_path)) == ['scaled.ts', 'work']
+
+
+@needs_ffmpeg
+def test_a_segment_is_never_scaled_up(tmp_path, monkeypatch, capsys):
+    source = make_timed(tmp_path / 's.ts', 2, container='mpegts')
+    code, _ = scale_main(monkeypatch, capsys, source, str(tmp_path / 'o.ts'), '720')
+    assert code == 0 and ts_height(tmp_path / 'o.ts') == 64
+
+
+@pytest.mark.parametrize('argv', [['/no/such.ts', 'o.ts', '480'], ['s.ts', 'o.ts', 'tall'], ['s.ts', 'o.ts']])
+def test_a_bad_scale_is_a_json_error_and_leaves_nothing(monkeypatch, capsys, tmp_path, argv):
+    monkeypatch.chdir(tmp_path)
+    code, answer = scale_main(monkeypatch, capsys, *argv)
+    assert code == 1 and 'error' in answer
+    assert os.listdir(tmp_path) == []

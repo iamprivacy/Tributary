@@ -18,6 +18,7 @@ let base;
 let videos;
 let clipMaker;
 let liveRecorder;
+let previewQuality;
 
 beforeAll(() => {
   base = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'clip-routes-'));
@@ -35,7 +36,7 @@ function makeApp() {
   const verifyToken = (req, res, next) => (req.headers['x-access-token'] === 'good' ? next() : res.status(401).json({ error: 'no token' }));
   const app = express();
   app.use(express.json());
-  app.use(createClipRoutes({ verifyToken, clipMaker, liveRecorder }));
+  app.use(createClipRoutes({ verifyToken, clipMaker, liveRecorder, previewQuality }));
   return app;
 }
 
@@ -65,6 +66,11 @@ beforeEach(() => {
     thumbnailPath: (file) => file.replace(/\.mp4$/, '.jpg'),
   };
   liveRecorder = { workDir: (id) => path.join(base, '.recordings', String(id)), seen: jest.fn() };
+  previewQuality = {
+    HEIGHTS: [1080, 720, 480, 360],
+    // A segment the preview has comes back as the source itself here
+    segment: jest.fn(async (work, height, name) => (name === 'p001_00000.ts' ? path.join(work, 'preview', name) : null)),
+  };
 });
 
 const auth = { 'x-access-token': 'good' };
@@ -140,6 +146,32 @@ describe('clip routes', () => {
     for (const name of ['index.m3u8.bak', '..%2Fx.ts', 'p1_1.ts', 'p001_00000.ts.log']) {
       expect((await supertest(app).get(`/api/live/5/preview/${name}?token=good`)).status).toBe(404);
     }
+  });
+
+  test('a lower quality has the same playlist, and its segments are made by previewQuality', async () => {
+    const app = makeApp();
+    expect((await supertest(app).get('/api/videos/5/clip-source').set(auth)).body.qualities).toEqual([1080, 720, 480, 360]);
+    expect((await supertest(app).get('/api/videos/1/clip-source').set(auth)).body.qualities).toEqual([]);
+
+    const playlist = await supertest(app).get('/api/live/5/preview/q/480/index.m3u8').set(auth).set('Accept-Encoding', 'identity');
+    expect(playlist.status).toBe(200);
+    expect(playlist.headers['content-type']).toMatch(/^application\/vnd\.apple\.mpegurl/);
+    expect(playlist.text).toContain('\np001_00000.ts\n');
+    expect((await supertest(app).get('/api/live/5/preview/q/240/index.m3u8').set(auth)).status).toBe(404);
+
+    const segment = await supertest(app).get('/api/live/5/preview/q/480/p001_00000.ts?token=good');
+    expect(segment.status).toBe(200);
+    expect(segment.headers['content-type']).toBe('video/mp2t');
+    expect(previewQuality.segment).toHaveBeenCalledWith(path.join(base, '.recordings', '5'), 480, 'p001_00000.ts');
+
+    expect((await supertest(app).get('/api/live/5/preview/q/480/p001_00001.ts?token=good')).status).toBe(404);
+    expect((await supertest(app).get('/api/live/5/preview/q/481/p001_00000.ts?token=good')).status).toBe(404);
+    expect((await supertest(app).get('/api/live/5/preview/q/480/..%2Fx.ts?token=good')).status).toBe(404);
+    expect((await supertest(app).get('/api/live/5/preview/q/480/p001_00000.ts')).status).toBe(401);
+    expect(previewQuality.segment).toHaveBeenCalledTimes(2);
+
+    previewQuality.segment.mockRejectedValueOnce(new Error('ffmpeg broke'));
+    expect((await supertest(app).get('/api/live/5/preview/q/360/p001_00000.ts?token=good')).status).toBe(500);
   });
 
   test('a watched stream says so, and each look at it (the editor, the playlist) is counted', async () => {

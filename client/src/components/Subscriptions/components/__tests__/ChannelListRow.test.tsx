@@ -1,10 +1,11 @@
 import { useLocation } from 'react-router-dom';
 import React from 'react';
 import { act } from 'react-dom/test-utils';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import ChannelListRow from '../ChannelListRow';
+import type { ChannelStorage } from '../../../shared/StorageRing';
 import { Channel } from '../../../../types/Channel';
 import { renderWithProviders as renderWithBaseProviders } from '../../../../test-utils';
 
@@ -318,6 +319,33 @@ describe('ChannelListRow', () => {
       await user.click(screen.getByTestId('title-filter-chip'));
 
       expect(onRegexClick).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Storage ring', () => {
+    const GB = 1024 ** 3;
+    const storage: ChannelStorage = { totalBytes: 20 * GB, kinds: [{ key: 'videos', bytes: 15 * GB, files: 3 }, { key: 'shorts', bytes: 5 * GB, files: 9 }] };
+
+    test('rings the picture with a slice per kind and shows the total under the name', () => {
+      renderWithProviders(<ChannelListRow {...defaultProps} channel={{ ...mockChannel, storage }} />);
+
+      const ring = screen.getByTestId('channel-avatar-storage-ring');
+      expect(within(ring).getAllByTestId(/^storage-slice-/)).toHaveLength(2);
+      expect(ring).toHaveAttribute('title', '20.0 GB on disk: Videos 15.0 GB · Shorts 5.0 GB');
+      expect(screen.getByTestId('channel-storage-total')).toHaveTextContent('20.0 GB on disk');
+    });
+
+    test('an empty ring and no total when nothing is on disk', () => {
+      renderWithProviders(<ChannelListRow {...defaultProps} channel={{ ...mockChannel, storage: { totalBytes: 0, kinds: [] } }} />);
+
+      expect(within(screen.getByTestId('channel-avatar-storage-ring')).queryAllByTestId(/^storage-slice-/)).toHaveLength(0);
+      expect(screen.queryByTestId('channel-storage-total')).not.toBeInTheDocument();
+    });
+
+    test('no ring without storage, as for a pending addition', () => {
+      renderWithProviders(<ChannelListRow {...defaultProps} />);
+
+      expect(screen.queryByTestId('channel-avatar-storage-ring')).not.toBeInTheDocument();
     });
   });
 });

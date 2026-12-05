@@ -14,6 +14,7 @@ jest.mock('../../m3uGenerator', () => ({
   deleteChannelM3UInBackground: jest.fn(),
 }));
 jest.mock('../tabDownloadStats', () => ({ getForChannels: jest.fn().mockResolvedValue(new Map()) }));
+jest.mock('../../storageUsage', () => ({ getChannelBreakdowns: jest.fn().mockResolvedValue(new Map()) }));
 
 describe('channelCatalog', () => {
   let channelCatalog;
@@ -21,6 +22,7 @@ describe('channelCatalog', () => {
   let logger;
   let m3uGenerator;
   let tabDownloadStats;
+  let storageUsage;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -32,6 +34,7 @@ describe('channelCatalog', () => {
     logger = require('../../../logger');
     m3uGenerator = require('../../m3uGenerator');
     tabDownloadStats = require('../tabDownloadStats');
+    storageUsage = require('../../storageUsage');
 
     channelCatalog = require('../channelCatalog');
   });
@@ -200,6 +203,7 @@ describe('channelCatalog', () => {
             auto_removal_keep_recent_count: null,
             platform: 'youtube',
             creator_id: null,
+            storage: { totalBytes: 0, kinds: [] },
           }
         ],
         total: 25,
@@ -266,6 +270,30 @@ describe('channelCatalog', () => {
       const result = await channelCatalog.getChannelsPaginated();
 
       expect(result.channels[0].tab_download_stats).toEqual(stats);
+    });
+
+    test('adds each channel\'s storage, and an empty one to a channel with nothing on disk', async () => {
+      const storage = { totalBytes: 900, kinds: [{ key: 'videos', bytes: 900, files: 2 }] };
+      Channel.findAndCountAll.mockResolvedValueOnce({
+        rows: [{ channel_id: 'UC1', url: 'u1' }, { channel_id: 'UC2', url: 'u2' }],
+        count: 2,
+      });
+      storageUsage.getChannelBreakdowns.mockResolvedValueOnce(new Map([['UC1', storage]]));
+
+      const result = await channelCatalog.getChannelsPaginated();
+
+      expect(storageUsage.getChannelBreakdowns).toHaveBeenCalledWith(['UC1', 'UC2']);
+      expect(result.channels[0].storage).toEqual(storage);
+      expect(result.channels[1].storage).toEqual({ totalBytes: 0, kinds: [] });
+    });
+
+    test('still lists channels when the storage query fails', async () => {
+      Channel.findAndCountAll.mockResolvedValueOnce({ rows: [{ channel_id: 'UC1', url: 'u' }], count: 1 });
+      storageUsage.getChannelBreakdowns.mockRejectedValueOnce(new Error('db down'));
+
+      const result = await channelCatalog.getChannelsPaginated();
+
+      expect(result.channels).toHaveLength(1);
     });
 
     test('returns the largest page size the client offers', async () => {
