@@ -9,6 +9,7 @@ Tributary started as a fork of [rumble-downloader](https://github.com/nullEFFORT
 ### Added
 - Downloaded videos can be converted to a lower resolution or to audio only (MP3), from the Videos page or a video's window. A smaller size is downloaded again when the site has one; otherwise the file is re-encoded on your server. A conversion that would make the file bigger keeps the original. Settings > Core > **Default size when converting a video** sets the size picked first.
 - The clip editor keeps a queue: **Add to queue** holds each clip you mark so you can change or remove it, and **Cut queue** cuts them all while you keep watching. Turn on **Cut as I add** to cut each one straight away instead. The queue is kept in your browser, so a reload does not lose it.
+- A stream's player on the Live page has a quality menu: pick 1080p, 720p, 480p or 360p to watch below the quality it records at, for example on a slow connection. Each lower quality is made on your server, two seconds at a time, only while someone watches it; the recording itself is untouched. The choice is remembered in your browser.
 - Queued downloads and conversions pick up where they left off after a restart. A download a restart cut off queues the videos it had not finished first in line.
 
 ### Fixed
