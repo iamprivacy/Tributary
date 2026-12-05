@@ -5,6 +5,7 @@ const channelMappers = require('./channelMappers');
 const channelThumbnails = require('./channelThumbnails');
 const channelProvisioning = require('./channelProvisioning');
 const tabDownloadStats = require('./tabDownloadStats');
+const storageUsage = require('../storageUsage');
 const m3uGenerator = require('../m3uGenerator');
 
 const SUB_FOLDER_DEFAULT_KEY = '__default__';
@@ -204,10 +205,17 @@ class ChannelCatalog {
       channelThumbnails.backfillChannelImagesInBackground(rows);
 
       // Stats are decoration: a failed query must not empty the channel list.
-      const statsByChannel = await tabDownloadStats.getForChannels(rows).catch((err) => {
-        logger.warn({ err }, 'Failed to compute channel download stats');
-        return new Map();
-      });
+      const [statsByChannel, storageByChannel] = await Promise.all([
+        tabDownloadStats.getForChannels(rows).catch((err) => {
+          logger.warn({ err }, 'Failed to compute channel download stats');
+          return new Map();
+        }),
+        // Tributary: the storage ring around each channel's picture
+        storageUsage.getChannelBreakdowns(rows.map((channel) => channel.channel_id)).catch((err) => {
+          logger.warn({ err }, 'Failed to compute channel storage');
+          return new Map();
+        }),
+      ]);
 
       const totalPages = count > 0 ? Math.ceil(count / safePageSize) : 0;
       const normalizedSubFolders = distinctSubFolders
@@ -221,7 +229,11 @@ class ChannelCatalog {
         });
 
       return {
-        channels: rows.map((channel) => channelMappers.mapChannelListEntry(channel, statsByChannel.get(channel.channel_id))),
+        channels: rows.map((channel) => channelMappers.mapChannelListEntry(
+          channel,
+          statsByChannel.get(channel.channel_id),
+          storageByChannel.get(channel.channel_id) || { totalBytes: 0, kinds: [] }
+        )),
         total: count,
         page: safePage,
         pageSize: safePageSize,

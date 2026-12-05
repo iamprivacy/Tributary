@@ -40,40 +40,62 @@ class StorageUsage {
    * @returns {Promise<{totalBytes: number, kinds: Array<{key: string, bytes: number, files: number}>}>}
    */
   async getChannelBreakdown(channelId) {
+    const breakdowns = await this.getChannelBreakdowns([channelId]);
+    return breakdowns.get(channelId) || { totalBytes: 0, kinds: [] };
+  }
+
+  /**
+   * getChannelBreakdown for many channels in three queries, for the channel list.
+   * A channel with nothing on disk is left out of the map.
+   * @param {string[]} channelIds
+   * @returns {Promise<Map<string, {totalBytes: number, kinds: Array<{key: string, bytes: number, files: number}>}>>}
+   */
+  async getChannelBreakdowns(channelIds) {
+    const result = new Map();
+    const ids = [...new Set((channelIds || []).filter(Boolean))];
+    if (ids.length === 0) return result;
+
     const { Sequelize, sequelize } = require('../db.js');
     const select = (sql) => sequelize.query(sql, {
-      replacements: { channelId },
+      replacements: { channelIds: ids },
       type: Sequelize.QueryTypes.SELECT,
     });
 
     const [videoRows, mp3Rows, clipRows] = await Promise.all([
-      select(`SELECT videos.media_type AS kind, COUNT(*) AS files, SUM(videos.file_size) AS bytes
+      select(`SELECT videos.channel_id AS channel_id, videos.media_type AS kind, COUNT(*) AS files, SUM(videos.file_size) AS bytes
               FROM videos
-              WHERE videos.channel_id = :channelId AND videos.removed = 0 AND videos.file_size > 0
-              GROUP BY videos.media_type`),
-      select(`SELECT COUNT(*) AS files, SUM(videos.audio_file_size) AS bytes
+              WHERE videos.channel_id IN (:channelIds) AND videos.removed = 0 AND videos.file_size > 0
+              GROUP BY videos.channel_id, videos.media_type`),
+      select(`SELECT videos.channel_id AS channel_id, COUNT(*) AS files, SUM(videos.audio_file_size) AS bytes
               FROM videos
-              WHERE videos.channel_id = :channelId AND videos.removed = 0 AND videos.audio_file_size > 0`),
-      select(`SELECT COUNT(*) AS files, SUM(clips.file_size) AS bytes
+              WHERE videos.channel_id IN (:channelIds) AND videos.removed = 0 AND videos.audio_file_size > 0
+              GROUP BY videos.channel_id`),
+      select(`SELECT clips.channel_id AS channel_id, COUNT(*) AS files, SUM(clips.file_size) AS bytes
               FROM clips
-              WHERE clips.channel_id = :channelId AND clips.status = 'ready' AND clips.file_size > 0`),
+              WHERE clips.channel_id IN (:channelIds) AND clips.status = 'ready' AND clips.file_size > 0
+              GROUP BY clips.channel_id`),
     ]);
 
     const totals = new Map();
     const add = (key, row) => {
       const bytes = Number(row && row.bytes) || 0;
       const files = Number(row && row.files) || 0;
-      if (bytes <= 0) return;
-      const current = totals.get(key) || { key, bytes: 0, files: 0 };
-      totals.set(key, { key, bytes: current.bytes + bytes, files: current.files + files });
+      if (bytes <= 0 || !row.channel_id) return;
+      if (!totals.has(row.channel_id)) totals.set(row.channel_id, new Map());
+      const byKind = totals.get(row.channel_id);
+      const current = byKind.get(key) || { key, bytes: 0, files: 0 };
+      byKind.set(key, { key, bytes: current.bytes + bytes, files: current.files + files });
     };
     // A media type no tab knows counts with the videos.
     videoRows.forEach((row) => add(TAB_FOR_MEDIA_TYPE[row.kind] || 'videos', row));
-    add('mp3', mp3Rows[0]);
-    add('saved_clips', clipRows[0]);
+    mp3Rows.forEach((row) => add('mp3', row));
+    clipRows.forEach((row) => add('saved_clips', row));
 
-    const kinds = [...totals.values()].sort((a, b) => b.bytes - a.bytes);
-    return { totalBytes: kinds.reduce((sum, kind) => sum + kind.bytes, 0), kinds };
+    for (const [channelId, byKind] of totals) {
+      const kinds = [...byKind.values()].sort((a, b) => b.bytes - a.bytes);
+      result.set(channelId, { totalBytes: kinds.reduce((sum, kind) => sum + kind.bytes, 0), kinds });
+    }
+    return result;
   }
 }
 

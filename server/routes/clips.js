@@ -17,11 +17,17 @@ const truthy = (value) => value === true || (typeof value === 'string' && ['1', 
  * Clip routes (Tributary): what the clip editor plays for a video, making,
  * listing, playing and deleting clips, and a recording's live preview (HLS).
  */
-function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder: injectedRecorder }) {
+function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder: injectedRecorder, previewQuality: injectedQuality }) {
   const router = express.Router();
   // Loaded on first request, like routes/live.js
   const maker = () => injectedMaker || require('../modules/clips/clipMaker');
   const recorder = () => injectedRecorder || require('../modules/live/liveRecorder');
+  const quality = () => injectedQuality || require('../modules/live/previewQuality');
+  // A lower quality the player may ask for (previewQuality.HEIGHTS), or null
+  const qualityHeight = (value) => {
+    const height = positiveId(value);
+    return height && quality().HEIGHTS.includes(height) ? height : null;
+  };
 
   // <video> and <img> cannot set headers: the client passes ?token= (as in videoDetail.js)
   const queryTokenToHeader = (req, res, next) => {
@@ -76,6 +82,8 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
         watching: Boolean(video.live_watch),
         audioOnly: mode === 'file' && maker().isAudioFile(source.path),
         src,
+        // Lower heights the preview can play at (src's q/<height>/index.m3u8), for the player's quality menu
+        qualities: mode === 'live' ? quality().HEIGHTS : [],
         livePreview: (configModule.getConfig() || {}).livePreview !== false,
       });
     } catch (error) {
@@ -177,8 +185,12 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
     }
   });
 
-  router.get('/api/live/:videoId/preview/index.m3u8', queryTokenToHeader, verifyToken, async (req, res) => {
+  // The preview's playlist; under q/<height>/ the same one, whose segments are then that quality's
+  const sendPlaylist = async (req, res) => {
     try {
+      if (req.params.height !== undefined && !qualityHeight(req.params.height)) {
+        return res.status(404).json({ error: 'No such quality' });
+      }
       const id = positiveId(req.params.videoId);
       const video = id && await Video.findByPk(id);
       if (!video) return res.status(404).json({ error: 'Video not found' });
@@ -208,13 +220,30 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
       logger.error({ err: error }, 'Failed to read a recording preview');
       return res.status(500).json({ error: 'Could not read the preview' });
     }
-  });
+  };
+  router.get('/api/live/:videoId/preview/index.m3u8', queryTokenToHeader, verifyToken, sendPlaylist);
+  router.get('/api/live/:videoId/preview/q/:height/index.m3u8', queryTokenToHeader, verifyToken, sendPlaylist);
 
   router.get('/api/live/:videoId/preview/:name', queryTokenToHeader, verifyToken, (req, res) => {
     const id = positiveId(req.params.videoId);
     if (!id || !SEGMENT_NAME.test(req.params.name)) return res.status(404).json({ error: 'No such segment' });
     const file = path.join(recorder().workDir(id), 'preview', req.params.name);
     // A segment never changes once it is listed
+    return sendOr404(res, file, { maxAge: DAY_MS, headers: { 'Content-Type': 'video/mp2t' } }, 'No such segment');
+  });
+
+  // A segment at a lower quality, encoded the first time it is asked for
+  router.get('/api/live/:videoId/preview/q/:height/:name', queryTokenToHeader, verifyToken, async (req, res) => {
+    const id = positiveId(req.params.videoId);
+    const height = qualityHeight(req.params.height);
+    if (!id || !height || !SEGMENT_NAME.test(req.params.name)) return res.status(404).json({ error: 'No such segment' });
+    let file;
+    try {
+      file = await quality().segment(recorder().workDir(id), height, req.params.name);
+    } catch {
+      return res.status(500).json({ error: 'Could not make this quality' });
+    }
+    if (!file) return res.status(404).json({ error: 'No such segment' });
     return sendOr404(res, file, { maxAge: DAY_MS, headers: { 'Content-Type': 'video/mp2t' } }, 'No such segment');
   });
 

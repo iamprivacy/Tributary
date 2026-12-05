@@ -40,9 +40,10 @@ class ChannelMappers {
    * Map channel database record to list response format expected by the UI
    * @param {Object} channel - Channel database record
    * @param {Object|null} [tabStats] - Per-tab download stats from tabDownloadStats
+   * @param {Object|null} [storage] - Bytes on disk by kind from storageUsage.getChannelBreakdowns
    * @returns {Object} - Simplified channel representation
    */
-  mapChannelListEntry(channel, tabStats = null) {
+  mapChannelListEntry(channel, tabStats = null, storage = null) {
     const effectiveTabs = tabState.computeEffectiveTabs(channel.available_tabs, channel.hidden_tabs);
     const out = {
       database_id: channel.id,
@@ -70,6 +71,10 @@ class ChannelMappers {
 
     if (tabStats) {
       out.tab_download_stats = tabStats;
+    }
+
+    if (storage) {
+      out.storage = storage; // Tributary: the storage ring on the Channels page
     }
 
     return out;
