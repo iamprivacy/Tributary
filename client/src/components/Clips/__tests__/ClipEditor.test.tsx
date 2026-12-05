@@ -1,10 +1,11 @@
 import React from 'react';
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import axios from 'axios';
 import ClipEditor from '../ClipEditor';
+import Hls from 'hls.js';
 
 jest.mock('axios', () => ({ get: jest.fn(), post: jest.fn(), delete: jest.fn(), isAxiosError: () => false }));
 
@@ -69,6 +70,8 @@ describe('ClipEditor', () => {
     jest.clearAllMocks();
     localStorage.clear();
     hlsInstances.length = 0;
+    // resetMocks empties it after each test: a second live test would get no hls.js
+    (Hls as any).isSupported.mockReturnValue(true);
     HTMLMediaElement.prototype.load = jest.fn();
     HTMLMediaElement.prototype.play = jest.fn(() => Promise.resolve());
     HTMLMediaElement.prototype.pause = jest.fn();
@@ -216,6 +219,120 @@ describe('ClipEditor', () => {
     hls.config.xhrSetup(xhr);
     expect(xhr.setRequestHeader).toHaveBeenCalledWith('x-access-token', 'tok');
     expect(screen.getByText('Recording')).toBeInTheDocument();
+  });
+
+  describe('the preview over the timeline', () => {
+    // jsdom has no PointerEvent: a MouseEvent carrying the pointer's type and id stands in
+    const realPointerEvent = window.PointerEvent;
+    beforeAll(() => {
+      class FakePointerEvent extends MouseEvent {
+        pointerType: string;
+        pointerId: number;
+        constructor(type: string, init: PointerEventInit = {}) {
+          super(type, init);
+          this.pointerType = init.pointerType ?? 'mouse';
+          this.pointerId = init.pointerId ?? 1;
+        }
+      }
+      (window as any).PointerEvent = FakePointerEvent;
+    });
+    afterAll(() => {
+      (window as any).PointerEvent = realPointerEvent;
+    });
+
+    // jsdom lays nothing out: the bar is 600 px wide from x = 0
+    const layOut = (bar: HTMLElement) => {
+      bar.getBoundingClientRect = () =>
+        ({ left: 0, right: 600, top: 0, bottom: 44, width: 600, height: 44, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      Object.defineProperty(bar, 'clientWidth', { configurable: true, value: 600 });
+      bar.setPointerCapture = jest.fn();
+    };
+
+    test('a mouse over a saved file\'s bar shows the time under it and reads its frame from the file', async () => {
+      answer(fileSource);
+      renderEditor();
+      await screen.findByTestId('clip-video');
+      const bar = screen.getByRole('slider', { name: 'Timeline' });
+      layOut(bar);
+      expect(screen.queryByTestId('scrub-preview-time')).toBeNull();
+
+      fireEvent.pointerMove(bar, { clientX: 150, clientY: 10, pointerType: 'mouse' });
+      expect(await screen.findByTestId('scrub-preview-time')).toHaveTextContent('0:15.0');
+      const frame = (await screen.findByTestId('scrub-preview-video')) as HTMLVideoElement;
+      await waitFor(() => expect(frame).toHaveAttribute('src', '/api/videos/abc123/stream?token=tok'));
+      expect(frame.muted).toBe(true);
+      expect(screen.getByTestId('timeline-hover')).toBeInTheDocument();
+      // Hovering does not move the playhead
+      expect(screen.getByTestId('timeline-time')).toHaveTextContent('0:00.0');
+
+      // Once the file's size is known, the frame player seeks to the time asked for
+      Object.defineProperty(frame, 'readyState', { configurable: true, value: 1 });
+      fireEvent.loadedMetadata(frame);
+      expect(frame.currentTime).toBe(15);
+      // Moves during a seek wait for it: the latest one is asked for next
+      fireEvent.pointerMove(bar, { clientX: 300, clientY: 10, pointerType: 'mouse' });
+      fireEvent.pointerMove(bar, { clientX: 450, clientY: 10, pointerType: 'mouse' });
+      expect(frame.currentTime).toBe(15);
+      fireEvent.seeked(frame);
+      expect(frame.currentTime).toBe(45);
+      expect(screen.getByTestId('scrub-preview-time')).toHaveTextContent('0:45.0');
+
+      fireEvent.pointerLeave(bar, { pointerType: 'mouse' });
+      expect(screen.queryByTestId('scrub-preview-time')).toBeNull();
+    });
+
+    test('dragging the playhead shows the preview over it in place of its time bubble, and a touch\'s goes when it lifts', async () => {
+      answer(fileSource);
+      renderEditor();
+      const player = (await screen.findByTestId('clip-video')) as HTMLVideoElement;
+      const bar = screen.getByRole('slider', { name: 'Timeline' });
+      layOut(bar);
+
+      fireEvent.pointerDown(bar, { clientX: 300, clientY: 10, pointerType: 'touch', pointerId: 1 });
+      expect(player.currentTime).toBe(30);
+      expect(screen.getByTestId('scrub-preview-time')).toHaveTextContent('0:30.0');
+      expect(screen.getByTestId('timeline-time')).toHaveStyle({ visibility: 'hidden' });
+      fireEvent.pointerMove(bar, { clientX: 360, clientY: 10, pointerType: 'touch', pointerId: 1 });
+      expect(player.currentTime).toBe(36);
+      expect(screen.getByTestId('scrub-preview-time')).toHaveTextContent('0:36.0');
+
+      fireEvent.pointerUp(bar, { clientX: 360, clientY: 10, pointerType: 'touch', pointerId: 1 });
+      expect(screen.queryByTestId('scrub-preview-time')).toBeNull();
+      expect(screen.getByTestId('timeline-time')).not.toHaveStyle({ visibility: 'hidden' });
+    });
+
+    test('a recording\'s preview frames come from a second hls.js player of the same playlist, made on the first hover', async () => {
+      answer(liveSource);
+      renderEditor();
+      await waitFor(() => expect(hlsInstances).toHaveLength(1));
+      const bar = screen.getByRole('slider', { name: 'Timeline' });
+      layOut(bar);
+      // The length comes from the playlist
+      const onLevel = hlsInstances[0].on.mock.calls.find(([name]: [string]) => name === 'levelUpdated')[1];
+      act(() => onLevel('levelUpdated', { details: { fragments: [{ start: 0, duration: 30 }] } }));
+
+      fireEvent.pointerMove(bar, { clientX: 200, clientY: 10, pointerType: 'mouse' });
+      expect(await screen.findByTestId('scrub-preview-time')).toHaveTextContent('0:10.0');
+      await waitFor(() => expect(hlsInstances).toHaveLength(2));
+      const frames = hlsInstances[1];
+      expect(frames.loadSource).toHaveBeenCalledWith('/api/live/4/preview/index.m3u8');
+      expect(frames.attachMedia).toHaveBeenCalledWith(screen.getByTestId('scrub-preview-video'));
+      expect(frames.config.startPosition).toBe(10);
+      const xhr = { setRequestHeader: jest.fn() };
+      frames.config.xhrSetup(xhr);
+      expect(xhr.setRequestHeader).toHaveBeenCalledWith('x-access-token', 'tok');
+    });
+
+    test('an audio download shows only the time, with no frame player', async () => {
+      answer({ ...fileSource, audioOnly: true });
+      renderEditor();
+      await screen.findByTestId('clip-video');
+      const bar = screen.getByRole('slider', { name: 'Timeline' });
+      layOut(bar);
+      fireEvent.pointerMove(bar, { clientX: 60, clientY: 10, pointerType: 'mouse' });
+      expect(await screen.findByTestId('scrub-preview-time')).toHaveTextContent('0:06.0');
+      expect(screen.queryByTestId('scrub-preview-video')).toBeNull();
+    });
   });
 
   test('a stream with no preview yet says so instead of showing a player', async () => {
