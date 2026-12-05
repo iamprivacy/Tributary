@@ -21,6 +21,13 @@ usage:
       cut) when it is taller, replacing the file only when the new one is good. Prints
         {"changed": bool, "height": the file's height now, "size": bytes, "hardwareFallback": ...}
 
+  clipcut.py scale <segment.ts> <out.ts> <height>
+      Re-encode one segment of a live preview (preview.py) down to height for a
+      player that asked for a lower quality, on the CPU. Its timestamps and its
+      sound are kept as they are, so the scaled segments play end to end like the
+      source ones. Written under a temporary name and put in place when done. Prints
+        {"size": bytes}
+
   clipcut.py audio <file> <out.mp3>
       Make an MP3 (192k) of the file's sound at out, written beside it under a
       temporary name and put in place only when it plays. The file itself is
@@ -50,11 +57,13 @@ MIN_CLIP_SECONDS = 0.5
 # Copies are cheap; an encode of a long clip on a NAS without a hardware encoder takes a while
 COPY_TIMEOUT_SECONDS = 30 * 60
 ENCODE_TIMEOUT_SECONDS = 6 * 3600
+# A preview segment is two seconds: a player is waiting for it
+SCALE_TIMEOUT_SECONDS = 60
 PREVIEW_GONE = 'preview-gone'
 STOPPED = 'Stopped'
 USAGE = ('usage: clipcut.py cut <source> <out> <start> <end> [--title T] [--exact] [--audio] [--hardware] '
          '[--live <work_dir>] [--thumbnail <path>] | clipcut.py shrink <file> <height> [--hardware] '
-         '| clipcut.py audio <file> <out.mp3>')
+         '| clipcut.py scale <segment.ts> <out.ts> <height> | clipcut.py audio <file> <out.mp3>')
 
 # The ffmpeg now running and whether a stop was asked, for the signal handler
 _state = {'process': None, 'stopped': False}
@@ -293,6 +302,29 @@ def shrink(source: str, height: int, hardware: bool = False) -> dict:
             'hardwareFallback': info['hardwareFallback']}
 
 
+def scale(source: str, out: str, height: int) -> dict:
+    """Re-encode the preview segment source down to height (never up) into out; the answer. A failure leaves no out."""
+    if not os.path.isfile(source):
+        raise CutError('The preview segment is not there')
+    if height < 2:
+        raise CutError('height must be a number of pixels')
+    part = out + '.part'
+    try:
+        # -copyts and no mux delay keep the source's timestamps; each segment starts on a keyframe,
+        # so each encode stands alone. Speed over size: a player is waiting.
+        _ffmpeg(['-i', source, '-map', '0:v?', '-map', '0:a?', '-vf', f"scale=-2:'min({height},ih)'",
+                 '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+                 '-c:a', 'copy', '-copyts', '-muxdelay', '0', '-muxpreload', '0', '-f', 'mpegts', part],
+                SCALE_TIMEOUT_SECONDS)
+        if not os.path.exists(part) or os.path.getsize(part) == 0:
+            raise CutError('The scaled segment came out empty')
+        os.replace(part, out)
+    except BaseException:
+        _remove(part)
+        raise
+    return {'size': os.path.getsize(out)}
+
+
 def audio(source: str, out: str) -> dict:
     """Make an MP3 of source's sound at out (192k, as MP3 downloads are); the answer. A failure keeps out as it was."""
     if not os.path.isfile(source):
@@ -336,6 +368,10 @@ def _number(text: str) -> float:
 def run(argv) -> dict:
     if len(argv) == 4 and argv[1] == 'audio':
         return audio(argv[2], argv[3])
+    if len(argv) == 5 and argv[1] == 'scale':
+        if not argv[4].isdigit():
+            raise CutError(USAGE)
+        return scale(argv[2], argv[3], int(argv[4]))
     if len(argv) >= 4 and argv[1] == 'shrink':
         if argv[4:] not in ([], ['--hardware']) or not argv[3].isdigit():
             raise CutError(USAGE)
