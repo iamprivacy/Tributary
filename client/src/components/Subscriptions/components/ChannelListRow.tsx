@@ -13,6 +13,8 @@ import { Channel } from '../../../types/Channel';
 import { SubFolderChip, QualityChip, AutoDownloadChips, DurationFilterChip, TitleFilterChip, DownloadFormatConfigIndicator, TerminatedChip, ProtectedChip } from './chips';
 import RatingBadge from '../../shared/RatingBadge';
 import { PlatformAvatarBadge } from '../../shared/PlatformBadge'; // Tributary
+import ChannelAvatarStorageRing from './ChannelAvatarStorageRing'; // Tributary
+import { formatStorage } from '../../shared/StorageRing'; // Tributary
 
 interface ChannelListRowProps {
   channel: Channel;
@@ -66,14 +68,17 @@ const ChannelListRow: React.FC<ChannelListRowProps> = ({
       <>
         {/* Tributary: without an avatar image the initial shows, so the platform badge always has a place */}
         <PlatformAvatarBadge platform={channel.platform} size={22}>
-          <Avatar
-            src={thumbnailVisible ? thumbnailSrc : undefined}
-            alt={`${channel.uploader} thumbnail`}
-            style={{ width: 56, height: 56, flexShrink: 0 }}
-            imgProps={{ onError: () => setThumbnailVisible(false) }}
-          >
-            {(channel.uploader || '?').charAt(0).toUpperCase()}
-          </Avatar>
+          {/* Tributary: the picture sits in a ring of the channel's storage by kind */}
+          <ChannelAvatarStorageRing storage={channel.storage} style={{ width: 68, height: 68 }} ringWidth={10}>
+            <Avatar
+              src={thumbnailVisible ? thumbnailSrc : undefined}
+              alt={`${channel.uploader} thumbnail`}
+              style={channel.storage ? { width: '100%', height: '100%' } : { width: 56, height: 56, flexShrink: 0 }}
+              imgProps={{ onError: () => setThumbnailVisible(false) }}
+            >
+              {(channel.uploader || '?').charAt(0).toUpperCase()}
+            </Avatar>
+          </ChannelAvatarStorageRing>
         </PlatformAvatarBadge>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: 0 }}>
@@ -83,6 +88,12 @@ const ChannelListRow: React.FC<ChannelListRowProps> = ({
               </Typography>
               <TerminatedChip terminatedAt={channel.terminated_at} />
             </div>
+            {/* Tributary: the ring's total, on disk */}
+            {channel.storage && channel.storage.totalBytes > 0 && (
+              <Typography variant="caption" color="text.secondary" data-testid="channel-storage-total" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                {formatStorage(channel.storage.totalBytes)} on disk
+              </Typography>
+            )}
             {/* On mobile we show folder and quality chips right under the channel name */}
             {isMobile && (
               <div style={{ marginTop: 2, display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>

@@ -54,6 +54,8 @@ export interface ClipSource {
   watching?: boolean;
   audioOnly: boolean;
   src: string | null;
+  // Lower heights the live preview can play at, for the player's quality menu (none for a file)
+  qualities?: number[];
   // Settings > Core: whether streams get a preview while they record
   livePreview: boolean;
 }
@@ -84,6 +86,10 @@ export const deleteClip = async (token: string | null, id: number) =>
 
 const withToken = (url: string, token: string | null, joiner: '?' | '&' = '?') =>
   `${url}${joiner}token=${encodeURIComponent(token ?? '')}`;
+
+// The live preview's playlist at a lower height; null height is the preview as recorded
+export const previewAtQuality = (src: string, height: number | null) =>
+  (height ? src.replace(/index\.m3u8$/, `q/${height}/index.m3u8`) : src);
 
 export const streamUrl = (src: string, token: string | null) => withToken(src, token);
 export const clipPlayUrl = (id: number, token: string | null) => withToken(`/api/clips/${id}/play`, token);

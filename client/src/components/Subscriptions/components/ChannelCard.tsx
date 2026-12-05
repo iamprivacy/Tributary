@@ -5,6 +5,7 @@ import { Delete as DeleteIcon, Edit as EditIcon, Image as ImageIcon, Folder as F
 import { Channel } from '../../../types/Channel';
 import { isUsingDefaultSubfolder } from '../../../utils/channelHelpers';
 import { PlatformAvatarBadge } from '../../shared/PlatformBadge'; // Tributary
+import ChannelAvatarStorageRing from './ChannelAvatarStorageRing'; // Tributary
 import { QualityChip, AutoDownloadChips, DurationFilterChip, TitleFilterChip, DownloadFormatConfigIndicator, TerminatedChip, ProtectedChip } from './chips';
 
 const THUMBNAIL_ASPECT_PADDING = '56.25%';
@@ -91,16 +92,34 @@ const ChannelCard: React.FC<ChannelCardProps> = ({
                             justifyContent: 'center',
                         }}
                     >
-                        {/* Tributary: the platform badge sits on the avatar */}
-                        <PlatformAvatarBadge platform={channel.platform} size={44}>
-                            <Avatar
-                                src={thumbnailSrc}
-                                alt={`${channel.uploader || 'Channel'} thumbnail`}
-                                style={{ width: 190, height: 190, boxShadow: '0 4px 12px rgba(15, 23, 42, 0.2)' }}
+                        {channel.storage ? (
+                            // Tributary: the picture sits in a ring of the channel's storage, with the platform
+                            // and the total in a band across it, as on the channel page
+                            <ChannelAvatarStorageRing
+                                storage={channel.storage}
+                                style={{ height: 'min(220px, 90%)', aspectRatio: '1 / 1' }}
+                                band={{ platform: channel.platform, iconSize: 16, fontSize: 13 }}
                             >
-                                <ImageIcon size={48} data-testid="ImageIcon" />
-                            </Avatar>
-                        </PlatformAvatarBadge>
+                                <Avatar
+                                    src={thumbnailSrc}
+                                    alt={`${channel.uploader || 'Channel'} thumbnail`}
+                                    style={{ width: '100%', height: '100%' }}
+                                >
+                                    <ImageIcon size={48} data-testid="ImageIcon" />
+                                </Avatar>
+                            </ChannelAvatarStorageRing>
+                        ) : (
+                            // Tributary: the platform badge sits on the avatar
+                            <PlatformAvatarBadge platform={channel.platform} size={44}>
+                                <Avatar
+                                    src={thumbnailSrc}
+                                    alt={`${channel.uploader || 'Channel'} thumbnail`}
+                                    style={{ width: 190, height: 190, boxShadow: '0 4px 12px rgba(15, 23, 42, 0.2)' }}
+                                >
+                                    <ImageIcon size={48} data-testid="ImageIcon" />
+                                </Avatar>
+                            </PlatformAvatarBadge>
+                        )}
                     </div>
 
                     <div style={{ position: 'absolute', top: 8, left: 8 }}>

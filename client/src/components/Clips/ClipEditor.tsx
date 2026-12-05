@@ -31,6 +31,8 @@ import {
   Chip,
   CircularProgress,
   FormControlLabel,
+  MenuItem,
+  Select,
   Switch,
   TextField,
   Tooltip,
@@ -43,6 +45,7 @@ import {
   getClipSource,
   listClips,
   makeClip,
+  previewAtQuality,
   streamUrl,
   type Clip,
   type ClipSource,
@@ -77,6 +80,12 @@ interface QueuedClip {
 
 const queueKey = (videoId: number) => `clipQueue:${videoId}`;
 const CUT_AS_I_ADD_KEY = 'clipCutAsIAdd';
+// The height a stream's preview plays at, picked in the player; none is the preview as recorded
+const PREVIEW_QUALITY_KEY = 'clipPreviewQuality';
+const readPreviewQuality = () => {
+  const height = Number(localStorage.getItem(PREVIEW_QUALITY_KEY));
+  return Number.isInteger(height) && height > 0 ? height : null;
+};
 
 const readQueue = (videoId: number): QueuedClip[] => {
   try {
@@ -317,6 +326,8 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const resumeAt = useRef<number | null>(null);
+  // Whether the player was playing when its source changed under it (a new quality)
+  const resumePlaying = useRef(false);
   const [source, setSource] = useState<ClipSource | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -417,19 +428,58 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
   // The player: hls.js for the preview (loaded only here), the file itself once saved
   const mode = source?.mode ?? null;
   const src = source?.src ?? null;
+
+  // A stream's preview can play lower than it records: each height is made on the server when it is first watched
+  const [chosenHeight, setChosenHeight] = useState<number | null>(readPreviewQuality);
+  // How tall the preview is as recorded, once the player has seen it
+  const [sourceHeight, setSourceHeight] = useState<number | null>(null);
+  const [heightFor, setHeightFor] = useState(videoId);
+  if (!Object.is(heightFor, videoId)) {
+    setHeightFor(videoId);
+    setSourceHeight(null);
+  }
+  const qualities = useMemo(
+    () => (mode === 'live' ? (source?.qualities ?? []).filter((height) => !sourceHeight || height < sourceHeight) : []),
+    [mode, source?.qualities, sourceHeight]
+  );
+  const playingHeight = chosenHeight !== null && qualities.includes(chosenHeight) ? chosenHeight : null;
+  const playerSrc = src && mode === 'live' ? previewAtQuality(src, playingHeight) : src;
+  const pickQuality = (height: number | null) => {
+    const video = videoRef.current;
+    if (video && height !== playingHeight) {
+      // The new quality takes over where this one was
+      resumeAt.current = video.currentTime;
+      resumePlaying.current = !video.paused;
+    }
+    setChosenHeight(height);
+    if (height) localStorage.setItem(PREVIEW_QUALITY_KEY, String(height));
+    else localStorage.removeItem(PREVIEW_QUALITY_KEY);
+  };
+  // The preview as recorded tells its height; a lower one that comes out no smaller means the source is that small
+  const onResize = () => {
+    const height = videoRef.current?.videoHeight ?? 0;
+    if (mode !== 'live' || height <= 0) return;
+    if (playingHeight === null || height < playingHeight) setSourceHeight(height);
+  };
   // Read when the player starts; keeping a watch must not start the player again
   const watchingRef = useRef(false);
   watchingRef.current = Boolean(source?.watching);
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !src || !mode) return;
+    if (!video || !playerSrc || !mode) return;
     let cancelled = false;
     let hls: HlsType | null = null;
     const startAt = resumeAt.current;
     resumeAt.current = null;
+    const startPlaying = resumePlaying.current;
+    resumePlaying.current = false;
     setPlayerError(null);
     const seekToStart = () => {
       if (startAt !== null) video.currentTime = startAt;
+    };
+    // A new quality picked while it played goes on playing
+    const playIfWasPlaying = () => {
+      if (startPlaying) video.play().catch(() => {});
     };
     // A watch was opened to look at the stream: it plays by itself, muted where the browser only allows that
     const playIfWatching = () => {
@@ -463,19 +513,21 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
             if (data.fatal) setPlayerError(`The preview could not be played (${data.details}).`);
           });
           hls.on(Hls.Events.MANIFEST_PARSED, playIfWatching);
-          hls.loadSource(src);
+          hls.on(Hls.Events.MANIFEST_PARSED, playIfWasPlaying);
+          hls.loadSource(playerSrc);
           hls.attachMedia(video);
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-          video.src = streamUrl(src, token);
+          video.src = streamUrl(playerSrc, token);
           video.addEventListener('loadedmetadata', seekToStart, { once: true });
           video.addEventListener('loadedmetadata', playIfWatching, { once: true });
+          video.addEventListener('loadedmetadata', playIfWasPlaying, { once: true });
         } else {
           setPlayerError('This browser cannot play the preview of a stream that is recording.');
         }
       });
     } else {
       setSegmentStarts([]);
-      video.src = streamUrl(src, token);
+      video.src = streamUrl(playerSrc, token);
       video.addEventListener('loadedmetadata', seekToStart, { once: true });
     }
 
@@ -484,10 +536,11 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
       hls?.destroy();
       video.removeEventListener('loadedmetadata', seekToStart);
       video.removeEventListener('loadedmetadata', playIfWatching);
+      video.removeEventListener('loadedmetadata', playIfWasPlaying);
       video.removeAttribute('src');
       video.load();
     };
-  }, [mode, src, token]);
+  }, [mode, playerSrc, token]);
 
   // The file's own length once saved; the preview's grows with its playlist
   useEffect(() => {
@@ -786,6 +839,7 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                 style={{ maxHeight: '60vh' }}
                 onTimeUpdate={onTimeUpdate}
                 onDurationChange={onDurationChange}
+                onResize={onResize}
                 onPlay={() => setPaused(false)}
                 onPause={() => setPaused(true)}
               />
@@ -813,6 +867,22 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                 </Button>
               </Tooltip>
               <Box className="flex-1" />
+              {qualities.length > 0 && (
+                <Tooltip title="Lower qualities are made on the server as they play">
+                  <Select
+                    size="small"
+                    value={playingHeight ?? 'source'}
+                    onChange={(e) => pickQuality(e.target.value === 'source' ? null : Number(e.target.value))}
+                    inputProps={{ 'aria-label': 'Preview quality' }}
+                    className="min-w-[110px]"
+                  >
+                    <MenuItem value="source">{sourceHeight ? `Source (${sourceHeight}p)` : 'Source'}</MenuItem>
+                    {qualities.map((height) => (
+                      <MenuItem key={height} value={height}>{`${height}p`}</MenuItem>
+                    ))}
+                  </Select>
+                </Tooltip>
+              )}
               {recording && (
                 <Button
                   size="small"

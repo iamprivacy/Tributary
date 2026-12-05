@@ -1,3 +1,4 @@
+import type { ChannelStorage } from '../components/shared/StorageRing';
 export type ChannelTabType = 'videos' | 'shorts' | 'streams' | 'clips'; // Tributary: clips on Twitch and Kick
 
 // Public-video download stats for one channel tab. total is YouTube's count
@@ -51,4 +52,6 @@ export interface Channel {
   creator_id?: number | null; // Tributary: creators
   // Only on /getchannels entries.
   tab_download_stats?: TabDownloadStatsByTab;
+  // Tributary: bytes on disk by kind, for the storage ring. Only on /getchannels entries.
+  storage?: ChannelStorage;
 }

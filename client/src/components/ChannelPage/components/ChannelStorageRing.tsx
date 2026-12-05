@@ -5,49 +5,25 @@ import { PlatformIcon } from '../../shared/PlatformBadge';
 import { useContainerWidth } from '../../../hooks/useContainerWidth';
 import { useDownloadListingsRefresh } from '../../../hooks/useDownloadListingsRefresh';
 import { cn } from '../../../lib/cn';
+import {
+  ChannelStorage,
+  STORAGE_KINDS,
+  StorageKindKey,
+  StorageRingArcs,
+  formatStorage,
+  prefersReducedMotion,
+  useRingDrawn,
+  visibleKinds,
+} from '../../shared/StorageRing';
 
-export type StorageKindKey = 'videos' | 'shorts' | 'streams' | 'clips' | 'mp3' | 'saved_clips';
+export { formatStorage };
+export type { ChannelStorage, StorageKindKey };
 
-interface StorageKind {
-  key: StorageKindKey;
-  bytes: number;
-  files: number;
-}
-
-export interface ChannelStorage {
-  totalBytes: number;
-  kinds: StorageKind[];
-}
-
-// Each kind's name, what one file of it is called, and its colour in the ring.
-const KINDS: Record<StorageKindKey, { label: string; one: string; many: string; color: string }> = {
-  videos: { label: 'Videos', one: 'video', many: 'videos', color: '#3b82f6' },
-  shorts: { label: 'Shorts', one: 'short', many: 'shorts', color: '#ec4899' },
-  streams: { label: 'Live', one: 'stream', many: 'streams', color: '#f97316' },
-  clips: { label: 'Clips', one: 'clip', many: 'clips', color: '#eab308' },
-  mp3: { label: 'MP3', one: 'MP3 file', many: 'MP3 files', color: '#a855f7' },
-  saved_clips: { label: 'Saved clips', one: 'saved clip', many: 'saved clips', color: '#10b981' },
-};
+const KINDS = STORAGE_KINDS;
 
 // Below this the ring stacks: picture on top, the channel under it.
 const STACK_BELOW = 640;
-// Every kind stays visible: a slice is never drawn under this share of the ring.
-const MIN_SHARE = 0.03;
 const RING_WIDTH = 9;
-const RADIUS = 50 - RING_WIDTH / 2;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
-
-const GB = 1024 ** 3;
-export function formatStorage(bytes: number): string {
-  if (bytes >= 1024 * GB) return `${(bytes / (1024 * GB)).toFixed(2)} TB`;
-  if (bytes >= 100 * GB) return `${Math.round(bytes / GB)} GB`;
-  if (bytes >= GB) return `${(bytes / GB).toFixed(1)} GB`;
-  if (bytes >= 1024 * 1024) return `${Math.round(bytes / (1024 * 1024))} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-const prefersReducedMotion = () =>
-  typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function useChannelStorage(channelId: string | undefined, token: string | null) {
   const [storage, setStorage] = useState<ChannelStorage | null>(null);
@@ -114,33 +90,14 @@ function ChannelStorageRing({ channelId, token, platform, pictureSrc, listTabs, 
   const [measureRef, width] = useContainerWidth<HTMLDivElement>();
   const stacked = width !== null && width < STACK_BELOW;
   const [active, setActive] = useState<StorageKindKey | null>(null);
-  const [drawn, setDrawn] = useState(false);
 
-  const kinds = storage?.kinds.filter((kind) => kind.bytes > 0 && KINDS[kind.key]) ?? [];
-  const total = kinds.reduce((sum, kind) => sum + kind.bytes, 0);
+  const { kinds, total } = visibleKinds(storage);
 
   // The slices draw in once the numbers arrive.
-  useEffect(() => {
-    setDrawn(false);
-    if (total <= 0) return undefined;
-    const frame = requestAnimationFrame(() => setDrawn(true));
-    return () => cancelAnimationFrame(frame);
-  }, [total]);
+  const drawn = useRingDrawn(total);
   const counted = useCountUp(total, drawn);
 
-  const shares = kinds.map((kind) => Math.max(kind.bytes / total, MIN_SHARE));
-  const shareSum = shares.reduce((a, b) => a + b, 0);
-  const gap = kinds.length > 1 ? 1.6 : 0;
-  let at = 0;
-  const slices = kinds.map((kind, index) => {
-    const length = (shares[index] / shareSum) * CIRCUMFERENCE;
-    const slice = { kind, length: Math.max(length - gap, 0.6), offset: at, index };
-    at += length;
-    return slice;
-  });
-
   const activeKind = kinds.find((kind) => kind.key === active);
-  const reduceMotion = prefersReducedMotion();
   const ringSize = stacked ? 190 : 200;
 
   const hoverProps = (key: StorageKindKey) => ({
@@ -152,29 +109,7 @@ function ChannelStorageRing({ channelId, token, platform, pictureSrc, listTabs, 
 
   const ring = (
     <div className="relative shrink-0" style={{ width: ringSize, height: ringSize }} data-testid="channel-storage-ring">
-      <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full -rotate-90 overflow-visible" aria-hidden="true">
-        <circle cx="50" cy="50" r={RADIUS} fill="none" stroke="hsl(var(--muted-raw))" strokeWidth={RING_WIDTH} />
-        {slices.map(({ kind, length, offset, index }) => (
-          <circle
-            key={kind.key}
-            data-kind={kind.key}
-            cx="50"
-            cy="50"
-            r={RADIUS}
-            fill="none"
-            stroke={KINDS[kind.key].color}
-            strokeWidth={RING_WIDTH}
-            strokeDasharray={`${drawn ? length : 0} ${CIRCUMFERENCE}`}
-            strokeDashoffset={-offset}
-            style={{
-              opacity: active && active !== kind.key ? 0.28 : 1,
-              transition: reduceMotion
-                ? 'none'
-                : `stroke-dasharray .7s cubic-bezier(.3,.7,.2,1) ${0.12 + index * 0.13}s, opacity .2s`,
-            }}
-          />
-        ))}
-      </svg>
+      <StorageRingArcs kinds={kinds} total={total} drawn={drawn} ringWidth={RING_WIDTH} active={active} />
       <div
         className="absolute overflow-hidden rounded-full bg-muted"
         // clip-path, since a blurred child escapes a rounded overflow clip in Chromium
