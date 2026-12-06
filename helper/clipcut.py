@@ -34,13 +34,13 @@ usage:
       left alone. Prints {"duration": s, "size": bytes}
 
   clipcut.py levels <source> [--live <work_dir>] [--from <seconds>]
-      How loud the sound is, second by second: one RMS level in dB (-60 to 0,
-      silence and no sound at all are -60) for each second from start. Prints
-        {"step": 1, "start": s, "levels": [dB, ...]}
+      How loud the sound is, a fifth of a second at a time: one RMS level in dB
+      (-60 to 0, silence is -60) for each step from start. Prints
+        {"step": 0.2, "start": s, "levels": [dB, ...]}
       With --live the work folder's preview is read from --from on (<source> is
-      ignored, pass '-'), and only whole seconds of it are given, so a later call
-      from start + len(levels) carries on where this one stopped. A file without
-      sound gives no levels.
+      ignored, pass '-'), and only whole steps of it are given, so a later call
+      from start + len(levels) * step carries on where this one stopped. A file
+      without sound gives no levels.
 
 On failure the exit status is 1 and stdout holds {"error": "..."}; the error is
 "preview-gone" when --live finds no preview segments for the range (the caller
@@ -357,6 +357,9 @@ def audio(source: str, out: str) -> dict:
 
 
 LEVEL_FLOOR = -60
+# Fine enough to draw as a waveform; an 8 hour stream is 144000 levels
+LEVEL_STEP = 0.2
+LEVEL_RATE = 8000
 LEVELS_TIMEOUT_SECONDS = 2 * 3600
 LEVEL_KEY = 'lavfi.astats.Overall.RMS_level'
 
@@ -371,16 +374,17 @@ def has_sound(path: str) -> bool:
 
 
 def _read_levels(source: str) -> list:
-    """One RMS level a second of source's first sound track, read by ffmpeg; none when it has no sound."""
+    """One RMS level a step of source's first sound track, read by ffmpeg; none when it has no sound."""
     if not has_sound(source):
         return []
     handle, path = tempfile.mkstemp(prefix='levels-', suffix='.txt')
     os.close(handle)
     try:
-        # 8 kHz is plenty for loudness; a frame of 8000 samples is one second
+        # 8 kHz is plenty for loudness; a frame of so many samples is one step
         # whatever the timestamps say, so the parts of a preview count on
         _ffmpeg(['-i', source, '-map', '0:a:0?', '-vn', '-af',
-                 'aresample=8000,asetnsamples=n=8000:p=0,astats=metadata=1:reset=1,'
+                 f'aresample={LEVEL_RATE},asetnsamples=n={int(LEVEL_RATE * LEVEL_STEP)}:p=0,'
+                 'astats=metadata=1:reset=1,'
                  f'ametadata=mode=print:key={LEVEL_KEY}:file={path}', '-f', 'null', '-'],
                 LEVELS_TIMEOUT_SECONDS)
         with open(path) as f:
@@ -399,16 +403,19 @@ def _read_levels(source: str) -> list:
 
 
 def levels(source: str, live: Optional[str] = None, start: float = 0.0) -> dict:
-    """How loud each second is, from start (a whole second) on; the answer."""
-    start = max(0, int(start))
+    """How loud each step is, from start (on the grid of steps) on; the answer."""
+    index = max(0, int(start / LEVEL_STEP + 1e-6))
+    start = round(index * LEVEL_STEP, 3)
+    answer = lambda found: {'step': LEVEL_STEP, 'start': start, 'levels': found}  # noqa: E731
     if not live:
         if not os.path.isfile(source):
             raise CutError('The video to read the sound of is not there')
-        return {'step': 1, 'start': 0, 'levels': _read_levels(source)}
+        start = 0
+        return answer(_read_levels(source))
     timeline = preview.read_timeline(live)
     segments = preview.segments_between(timeline, start, float('inf'))
     if not segments:
-        return {'step': 1, 'start': start, 'levels': []}
+        return answer([])
     playlist = os.path.join(preview.preview_dir(live), f'levels-{os.getpid()}.m3u8')
     try:
         with open(playlist, 'w') as f:
@@ -416,13 +423,11 @@ def levels(source: str, live: Optional[str] = None, start: float = 0.0) -> dict:
         found = _read_levels(playlist)
     finally:
         _remove(playlist)
-    if not found:
-        return {'step': 1, 'start': start, 'levels': []}
-    # Frame i is second segments[0].start + i; give from start to the last whole second
+    # Level i is at segments[0].start + i steps; give from start to the last whole step
     first = segments[0].start
-    skip = max(0, int(round(start - first)))
-    whole = int(preview.timeline_seconds(timeline) - first)
-    return {'step': 1, 'start': start, 'levels': found[skip:whole]}
+    skip = max(0, int(round((start - first) / LEVEL_STEP)))
+    whole = int((preview.timeline_seconds(timeline) - first) / LEVEL_STEP + 1e-6)
+    return answer(found[skip:whole])
 
 
 def _stop(_signum, _frame):
