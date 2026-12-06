@@ -29,21 +29,25 @@ function createPreviewQuality({ run } = {}) {
   const waiting = [];
   let running = 0;
 
-  const slot = () => {
+  // Resolves true when an encode may start, or false when nobody wants it any more
+  const slot = (wanted) => {
     if (running < MAX_RUNNING) {
       running += 1;
-      return Promise.resolve();
+      return Promise.resolve(true);
     }
-    return new Promise((resolve) => waiting.push(resolve));
+    return new Promise((resolve) => waiting.push({ resolve, wanted }));
   };
+  // Oldest first, so a second player is not starved by one scrubbing through many
   const release = () => {
-    const next = waiting.shift();
-    if (next) next();
-    else running -= 1;
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      if (next.wanted()) return next.resolve(true);
+      next.resolve(false);
+    }
+    running -= 1;
   };
 
-  async function encode(source, target, height, init) {
-    await slot();
+  async function encode(source, target, height, init, wanted) {
+    if (!(await slot(wanted))) return null;
     try {
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
       await scale(['scale', source, target, String(height), ...(init ? ['--init', init] : [])]);
@@ -55,12 +59,14 @@ function createPreviewQuality({ run } = {}) {
 
   /**
    * The segment name of a preview at height: its path, made now if need be, or
-   * null when the preview has no such segment. Rejects when the encode failed.
+   * null when the preview has no such segment or every asker left before its
+   * encode started. Rejects when the encode failed.
    * @param {string} work - The recording's work folder
    * @param {number} height - One of HEIGHTS
    * @param {string} name - A segment's file name, already checked
+   * @param {AbortSignal} [signal] - Aborts when the asker goes away; without it, always wanted
    */
-  async function segment(work, height, name) {
+  async function segment(work, height, name, signal) {
     let source = path.join(work, 'preview', name);
     const target = path.join(work, 'preview', folderFor(height), name);
     let init = null;
@@ -87,16 +93,23 @@ function createPreviewQuality({ run } = {}) {
     } catch {
       // Not made yet
     }
-    if (!pending.has(target)) {
-      const job = encode(source, target, height, init)
+    if (signal && signal.aborted) return null;
+    let entry = pending.get(target);
+    if (!entry) {
+      entry = { askers: 0 };
+      // A waiting encode every asker left is passed over (null); one already running finishes
+      entry.job = encode(source, target, height, init, () => entry.askers > 0)
         .catch((err) => {
           logger.warn({ err, segment: name, height }, 'Could not make a lower quality of a preview segment');
           throw err;
         })
+        // In the same turn as a pass-over, so the next ask starts a fresh encode
         .finally(() => pending.delete(target));
-      pending.set(target, job);
+      pending.set(target, entry);
     }
-    return pending.get(target);
+    entry.askers += 1;
+    if (signal) signal.addEventListener('abort', () => { entry.askers -= 1; }, { once: true });
+    return entry.job;
   }
 
   return { segment, HEIGHTS };

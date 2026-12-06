@@ -36,12 +36,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - name: Run the server tests
         run: |
-          # the engines field needs npm 11, the same one the Dockerfile installs
-          npm install -g npm@11.15.0 --ignore-scripts
           npm ci --ignore-scripts
           # bcrypt is the one native module; build only it
           npm rebuild bcrypt
@@ -77,13 +75,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: client/package-lock.json
       - name: Check and test the web client
         working-directory: client
         run: |
-          npm install -g npm@11.15.0 --ignore-scripts
           npm ci --ignore-scripts
           npx tsc --noEmit
           npx jest --config jest.config.cjs
@@ -106,14 +103,13 @@ jobs:
       # is not tracked: build it here first, on the image's Node line
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: client/package-lock.json
 
       - name: Build the web client
         working-directory: client
         run: |
-          npm install -g npm@11.15.0 --ignore-scripts
           npm ci --ignore-scripts
           npx vite build
 

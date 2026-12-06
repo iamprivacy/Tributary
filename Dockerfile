@@ -1,10 +1,7 @@
 # ---- Base Node ----
-FROM node:22-bookworm-slim AS base
+# Node 26 ships npm 11, which honors min-release-age/engine-strict from .npmrc
+FROM node:26-bookworm-slim AS base
 WORKDIR /app
-# Pin npm >= 11.10 so it honors min-release-age/engine-strict from .npmrc.
-# Pick a release older than the 5-day cooldown (this global install isn't
-# lockfile-pinned). --ignore-scripts since the project .npmrc isn't in the image yet.
-RUN npm install -g npm@11.15.0 --ignore-scripts
 
 # ---- Dependencies ----
 FROM base AS dependencies
@@ -21,7 +18,7 @@ COPY client/build/ ./client/build/
 COPY migrations/ ./migrations/
 
 # ---- Python deps for the runtime image ----
-# Keep this on the same Python minor as node:22-bookworm-slim's python3 (3.11);
+# Keep this on the same Python minor as node:26-bookworm-slim's python3 (3.11);
 # curl_cffi ships compiled extensions.
 FROM python:3.11-slim AS apprise
 RUN pip install --no-cache-dir --target=/opt/apprise apprise
@@ -38,7 +35,7 @@ COPY helper/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir --target=/opt/helper-py -r /tmp/requirements.txt
 
 # ---- Release ----
-FROM node:22-bookworm-slim AS release
+FROM node:26-bookworm-slim AS release
 WORKDIR /app
 
 # Lets tools like Renovate resolve the source repo (and CHANGELOG) for this image

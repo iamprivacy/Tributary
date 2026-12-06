@@ -104,6 +104,28 @@ describe('sound levels', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  test('only the newest recordings stay in memory; an older one is read back from its levels.json', async () => {
+    const run = jest.fn(async () => ({ step: 0.2, start: 0, left: Array(30).fill(-20), right: Array(30).fill(-25) }));
+    const sound = createSoundLevels({ run });
+    const source = (id) => ({ mode: 'live', work: path.join(base, `work${id}`), seconds: 6 });
+    const first = await settle(sound, 1, source(1), true);
+    for (let id = 2; id <= 21; id += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await settle(sound, id, source(id), true);
+    }
+    const kept = path.join(base, 'work1', 'preview', 'levels.json');
+    const readFile = jest.spyOn(fs.promises, 'readFile');
+    try {
+      const again = await sound.get(1, source(1), true);
+      expect(readFile).toHaveBeenCalledWith(kept, 'utf8');
+      expect(again.left).toEqual(first.left);
+      expect(again.right).toEqual(first.right);
+      expect(run).toHaveBeenCalledTimes(21);
+    } finally {
+      readFile.mockRestore();
+    }
+  });
+
   test('levels kept before the channels were read apart are read again', async () => {
     const file = path.join(base, 'v.mp4');
     fs.writeFileSync(file, 'video');

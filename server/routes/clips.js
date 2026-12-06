@@ -289,9 +289,16 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
     const id = positiveId(req.params.videoId);
     const height = qualityHeight(req.params.height);
     if (!id || !height || !SCALED_NAME.test(req.params.name)) return res.status(404).json({ error: 'No such segment' });
+    // A player scrubbing away drops its requests; an encode still waiting for them is passed over
+    const gone = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) gone.abort();
+    });
+    // Gone already, while its sign-in was checked: that close came before the listener
+    if (res.destroyed) gone.abort();
     let file;
     try {
-      file = await quality().segment(recorder().workDir(id), height, req.params.name);
+      file = await quality().segment(recorder().workDir(id), height, req.params.name, gone.signal);
     } catch {
       return res.status(500).json({ error: 'Could not make this quality' });
     }

@@ -103,6 +103,8 @@ function createSoundLevels({ run, cacheDir, now = () => Date.now() } = {}) {
         ? { work: source.work, left: kept.left, right: kept.right }
         : { work: source.work, left: [], right: null };
       live.set(id, known);
+      // Only the newest stay in memory; an older one is read back from its levels.json
+      if (live.size > 20) live.delete(live.keys().next().value);
     }
     const seconds = source.seconds || 0;
     const behind = seconds - known.left.length * STEP;

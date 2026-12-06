@@ -56,6 +56,11 @@ const settle = async () => {
   for (let i = 0; i < 40; i++) await new Promise((resolve) => setImmediate(resolve));
 };
 
+// The save and its cleanup move real files, which a slow machine finishes after any fixed number of ticks
+const until = async (done) => {
+  for (let i = 0; i < 100 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+};
+
 let base;
 let channels;
 let rows;
@@ -901,6 +906,7 @@ describe('liveRecorder', () => {
       expect(Clip.findAll).toHaveBeenCalledWith({ where: { video_id: row.id } });
       expect(clips.map((c) => [c.start_seconds, c.end_seconds])).toEqual([[1900, 1930], [3700, 3730]]);
       expect(row.live_state).toBe('completed');
+      await until(() => recorder.captures.size === 0);
       expect(recorder.captures.size).toBe(0);
     });
 
@@ -917,6 +923,7 @@ describe('liveRecorder', () => {
       parts[0].finish(exitLine({ stopped: true }));
       captures[0].finish({ code: 1, tail: [] });
       await settle();
+      await until(() => row.live_state === 'completed');
       expect(row.live_state).toBe('completed');
       expect(Clip.findAll).not.toHaveBeenCalled();
       const target = recorderProcess.join.mock.calls[0][1];

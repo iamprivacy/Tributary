@@ -63,26 +63,42 @@ async function build(current = {}) {
   const plans = jobs.map((job) => {
     const urls = isSpecificUrlDownloadJob(job.jobType) && Array.isArray(job.data?.urls) ? job.data.urls : null;
     const channels = (job.data?.groups || []).flatMap((group) => group.channels || []);
-    return { job, urls, channels, isChannelCheck: !urls && (job.jobType || '').includes(CHANNEL_DOWNLOAD_LABEL) };
+    // A running job too big to list shows its links from a few before the one downloading, or the first still to come.
+    let start = 0;
+    if (urls && job.status === 'In Progress' && urls.length > MAX_VIDEOS_PER_JOB) {
+      const activity = videoActivity.statesForJob(job.id);
+      const ids = urls.map(youtubeIdOf);
+      let first = ids.findIndex((id) => activity.get(id) === 'downloading');
+      if (first < 0) first = ids.findIndex((id) => activity.has(id));
+      // A job resumed after a restart holds none of its links: the one yt-dlp is on
+      if (first < 0 && current.jobId === job.id && current.youtubeId) first = ids.indexOf(current.youtubeId);
+      // Every link passed and none held: the job is wrapping up after its last one
+      // shortcut: a resumed job looks the same until yt-dlp names its first video, so it shows its end for those seconds; claim restored jobs' links if that matters
+      if (first < 0 && ids.every(Boolean)) first = urls.length - 1;
+      // shortcut: other platforms' links aren't tracked per video, so a job with only those left shows its first links; track them if that matters
+      start = first < 0 ? 0 : Math.max(0, first - 5);
+    }
+    return { job, urls, start, channels, isChannelCheck: !urls && (job.jobType || '').includes(CHANNEL_DOWNLOAD_LABEL) };
   });
 
   // One read per table for every job together.
   const ids = new Set();
   const otherUrls = new Set();
-  for (const { urls } of plans) {
-    for (const url of (urls || []).slice(0, MAX_VIDEOS_PER_JOB)) {
+  for (const { urls, start } of plans) {
+    for (const url of (urls || []).slice(start, start + MAX_VIDEOS_PER_JOB)) {
       const id = youtubeIdOf(url);
       if (id) ids.add(id); else otherUrls.add(url);
     }
   }
   if (current.youtubeId) ids.add(current.youtubeId);
   const running = plans.find((plan) => plan.job.status === 'In Progress');
+  // The newest found, oldest of them first: the page shows the list in reverse.
   const found = running?.isChannelCheck && running.job.timeInitiated
-    ? await Video.findAll({
+    ? (await Video.findAll({
       where: { last_downloaded_at: { [Op.gte]: new Date(running.job.timeInitiated) } },
-      order: [['last_downloaded_at', 'ASC']],
+      order: [['last_downloaded_at', 'DESC']],
       limit: MAX_FOUND_VIDEOS,
-    })
+    })).reverse()
     : [];
   for (const video of found) ids.add(video.youtubeId);
 
@@ -136,12 +152,13 @@ async function build(current = {}) {
   };
 
   const result = {
-    jobs: plans.map(({ job, urls, channels, isChannelCheck }) => {
+    jobs: plans.map(({ job, urls, start, channels, isChannelCheck }) => {
       const out = { jobId: job.id, jobType: job.jobType, status: job.status, total: 0, channels: [], videos: [] };
       if (urls) {
         const activity = videoActivity.statesForJob(job.id);
         out.total = urls.length;
-        out.videos = urls.slice(0, MAX_VIDEOS_PER_JOB).map((url) => {
+        out.offset = start;
+        out.videos = urls.slice(start, start + MAX_VIDEOS_PER_JOB).map((url) => {
           const youtubeId = youtubeIdOf(url);
           let state = 'queued';
           if (youtubeId) {

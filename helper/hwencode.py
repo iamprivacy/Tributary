@@ -18,7 +18,8 @@ DEVICE_ENV = 'VAAPI_DEVICE'
 ENCODER = 'h264_vaapi'
 # Constant quantiser: about what libx264's crf 20 looks like
 QP = '22'
-PROBE_TIMEOUT_SECONDS = 30
+# Both modes may be tried: the two together stay inside the health page's 30 s for the whole helper
+PROBE_TIMEOUT_SECONDS = 10
 
 
 def render_device() -> Optional[str]:

@@ -394,7 +394,7 @@ describe('mediaServerSync', () => {
     // Must UPDATE the existing row (unique constraint would reject a duplicate create)
     expect(PlaylistSyncState.create).not.toHaveBeenCalled();
     expect(updateMock).toHaveBeenCalledWith(expect.objectContaining({
-      server_playlist_id: 'newpid',
+      server_playlist_id: 'playlist:newpid',
       last_error: null,
     }));
   });
@@ -1145,7 +1145,7 @@ describe('mediaServerSync', () => {
       });
       expect(plex.createPlaylist).not.toHaveBeenCalled();
       expect(PlaylistSyncState.create).toHaveBeenCalledWith(expect.objectContaining({
-        playlist_id: 1, server_type: 'plex', server_playlist_id: 'c900', last_error: null,
+        playlist_id: 1, server_type: 'plex', server_playlist_id: 'collection:c900', last_error: null,
       }));
       // Jellyfin keeps Youtarr's playlist.
       expect(jellyfin.createPlaylist).toHaveBeenCalledWith('YT: Mix', ['rk2', 'rk1'], { public: false, mediaType: 'video' });
@@ -1161,7 +1161,7 @@ describe('mediaServerSync', () => {
 
       expect(plexCollections.sync).toHaveBeenCalledWith(plex, expect.objectContaining({ storedKey: 'c900', order: 'playlist' }));
       expect(plex.replacePlaylistItems).not.toHaveBeenCalled();
-      expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: 'c901', last_error: null }));
+      expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: 'collection:c901', last_error: null }));
     });
 
     test('\'playlist\' keeps Youtarr\'s Plex playlist', async () => {
@@ -1195,6 +1195,117 @@ describe('mediaServerSync', () => {
 
       expect(plexCollections.sync).not.toHaveBeenCalled();
       expect(jellyfin.createPlaylist).toHaveBeenCalled();
+    });
+
+    function storedPlexState(key) {
+      const state = { server_playlist_id: key, update: jest.fn() };
+      PlaylistSyncState.findOne.mockImplementation(async ({ where }) => (where.server_type === 'plex' ? state : null));
+      return state;
+    }
+
+    test('after a switch to collections the old Plex playlist is deleted and the collection key kept with its kind', async () => {
+      const { plex } = arrange('smartCollection');
+      plex._deleteStrandedPlaylist = jest.fn().mockResolvedValue(true);
+      const state = storedPlexState('playlist:p1');
+      plexCollections.sync.mockResolvedValue({ id: 'c900', smart: true });
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plex._deleteStrandedPlaylist).toHaveBeenCalledWith('p1');
+      expect(plexCollections.sync).toHaveBeenCalledTimes(1);
+      expect(plexCollections.sync).toHaveBeenCalledWith(plex, expect.objectContaining({ storedKey: null, order: 'newest' }));
+      expect(plex.replacePlaylistItems).not.toHaveBeenCalled();
+      expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: 'collection:c900', last_error: null }));
+      // Removed only once the new key is kept
+      expect(state.update.mock.invocationCallOrder[0]).toBeLessThan(plex._deleteStrandedPlaylist.mock.invocationCallOrder[0]);
+    });
+
+    test('a switch whose new collection fails keeps the old playlist and its key', async () => {
+      const { plex } = arrange('smartCollection');
+      plex._deleteStrandedPlaylist = jest.fn().mockResolvedValue(true);
+      const state = storedPlexState('playlist:p1');
+      plexCollections.sync.mockRejectedValue(new Error('Select a Plex library in Settings so Tributary can make collections.'));
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plex._deleteStrandedPlaylist).not.toHaveBeenCalled();
+      expect(state.update).not.toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: expect.anything() }));
+    });
+
+    test('an MP3 Only playlist in a collection mode is a Plex audio playlist, and leaves an old collection', async () => {
+      const { plex } = arrange('smartCollection');
+      Playlist.findByPk.mockResolvedValue({ ...playlist, audio_format: 'mp3_only' });
+      Video.findAll.mockResolvedValue([
+        { youtubeId: 'v1', filePath: null, audioFilePath: '/out/Ch/Season 2025/v1.mp4' },
+        { youtubeId: 'v2', filePath: null, audioFilePath: '/out/Ch/Season 2026/v2.mp4' },
+      ]);
+      const state = storedPlexState('collection:c900');
+      plexCollections.sync.mockResolvedValue({ id: null, smart: false });
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plexCollections.sync).toHaveBeenCalledTimes(1);
+      expect(plexCollections.sync).toHaveBeenCalledWith(plex, expect.objectContaining({ storedKey: 'c900', items: [], order: 'playlist' }));
+      expect(plex.createPlaylist).toHaveBeenCalledWith('YT: Mix', ['rk2', 'rk1'], { public: false, mediaType: 'audio' });
+      expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: 'playlist:pl' }));
+    });
+
+    test('after a switch to playlists the old collection is emptied and deleted and the playlist key kept with its kind', async () => {
+      const { plex } = arrange('playlist');
+      const state = storedPlexState('collection:c900');
+      plexCollections.sync.mockResolvedValue({ id: null, smart: false });
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plexCollections.sync).toHaveBeenCalledTimes(1);
+      expect(plexCollections.sync).toHaveBeenCalledWith(plex, {
+        title: 'YT: Mix', label: 'tributary-playlist-plmix', storedKey: 'c900', items: [], order: 'playlist',
+      });
+      expect(plex.replacePlaylistItems).not.toHaveBeenCalled();
+      expect(plex.createPlaylist).toHaveBeenCalledWith('YT: Mix', ['rk2', 'rk1'], { public: false, mediaType: 'video' });
+      expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: 'playlist:pl', last_error: null }));
+    });
+
+    test('a failed cleanup of the old kind is logged and the sync goes on', async () => {
+      const { plex } = arrange('playlist');
+      const state = storedPlexState('collection:c900');
+      plexCollections.sync.mockRejectedValue(new Error('Select a Plex library in Settings so Tributary can make collections.'));
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(require('../../../logger').warn).toHaveBeenCalledWith(
+        expect.anything(), expect.stringContaining('Could not remove the old Plex collection of playlist "Mix"'),
+      );
+      expect(plex.createPlaylist).toHaveBeenCalled();
+      expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: 'playlist:pl', last_error: null }));
+    });
+
+    test('a playlist emptied while switching kind makes nothing new and forgets the old key', async () => {
+      const { plex } = arrange('playlist');
+      PlaylistVideo.findAll.mockResolvedValue([]);
+      const state = storedPlexState('collection:c900');
+      plexCollections.sync.mockResolvedValue({ id: null, smart: false });
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plexCollections.sync).toHaveBeenCalledWith(plex, expect.objectContaining({ storedKey: 'c900', items: [] }));
+      expect(plex.createPlaylist).not.toHaveBeenCalled();
+      expect(plex.replacePlaylistItems).not.toHaveBeenCalled();
+      expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: null, last_error: null }));
+    });
+
+    test.each([['p1'], ['playlist:p1']])('a stored key %s of the current kind is reused and kept with its kind', async (key) => {
+      const { plex } = arrange('playlist');
+      plex._deleteStrandedPlaylist = jest.fn();
+      const state = storedPlexState(key);
+      plex.replacePlaylistItems.mockResolvedValue({ id: 'p1' });
+
+      await mediaServerSync.syncPlaylist(1);
+
+      expect(plex._deleteStrandedPlaylist).not.toHaveBeenCalled();
+      expect(plexCollections.sync).not.toHaveBeenCalled();
+      expect(plex.replacePlaylistItems).toHaveBeenCalledWith('p1', ['rk2', 'rk1'], expect.anything());
+      expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ server_playlist_id: 'playlist:p1' }));
     });
 
     test('the sync status names the Plex output when it is set', async () => {

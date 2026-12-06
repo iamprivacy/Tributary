@@ -28,6 +28,12 @@ Tributary started as a fork of [rumble-downloader](https://github.com/nullEFFORT
 - The database keeps its files in a Docker volume in every compose file, since a shared folder on Synology refuses MariaDB's account. It also starts with Youtarr's InnoDB options.
 - Messages name the site a channel, video or link is on, instead of saying YouTube for every platform.
 - Security updates for the server's dependencies (ws, qs, ip-address, fast-copy).
+- A download job with more than 200 links lists the links around the one downloading in the queue. It used to list only its first 200, so a long job looked stuck at "200 of 1000 done". A channel check lists the newest 60 videos it found, not the first 60.
+- A video no longer shows as stalled while its audio downloads after its video: each file yt-dlp starts now restarts the stall check.
+- A playlist switched between a Plex playlist and a Plex collection (in Settings, or by its Download Type) no longer leaves the old one behind in Plex. The new one is made first, then the old one is removed.
+- A video with a brace in its title, such as "Live {Replay}", counts once when yt-dlp skips it, not twice.
+- A video whose title contains "poster" or "thumbnail" (say "The imposter") shows as downloading its video, not its thumbnail.
+- The Health page no longer times out on the helper when the graphics chip hangs on its test encode: each test now stops after 10 seconds, so both fit in the page's 30.
 
 ### Changed
 - Live recordings take the best quality a stream offers, unless the channel has a quality of its own. The default resolution for downloads (1080p unless changed) no longer caps them. A YouTube stream captured from its start can now be saved at 1440p or 4K, since those are only offered in VP9; the live recording and its preview now go that high too.

@@ -176,7 +176,7 @@ describe('clip routes', () => {
     const segment = await supertest(app).get('/api/live/5/preview/q/480/p001_00000.ts?token=good');
     expect(segment.status).toBe(200);
     expect(segment.headers['content-type']).toBe('video/mp2t');
-    expect(previewQuality.segment).toHaveBeenCalledWith(path.join(base, '.recordings', '5'), 480, 'p001_00000.ts');
+    expect(previewQuality.segment).toHaveBeenCalledWith(path.join(base, '.recordings', '5'), 480, 'p001_00000.ts', expect.any(AbortSignal));
 
     expect((await supertest(app).get('/api/live/5/preview/q/480/p001_00001.ts?token=good')).status).toBe(404);
     expect((await supertest(app).get('/api/live/5/preview/q/481/p001_00000.ts?token=good')).status).toBe(404);

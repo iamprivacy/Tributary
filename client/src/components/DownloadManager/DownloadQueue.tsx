@@ -217,8 +217,9 @@ const QueueJobSection: React.FC<{ job: QueueJob; view: QueueView; percent: numbe
   const finished = job.videos.filter((video) => !isAhead(video)).reverse();
   const positions = new Map<QueueVideo, number>();
   ahead.forEach((video, index) => positions.set(video, index + 1));
-  const done = job.videos.filter((video) => video.state === 'done').length;
-  const notShown = job.total - job.videos.length;
+  const offset = job.offset ?? 0;
+  const done = offset + job.videos.filter((video) => video.state === 'done').length;
+  const notShown = job.total - offset - job.videos.length;
   const isCheck = job.channels.length > 0;
   return (
     <section className="dq-job" data-testid="queue-job">
@@ -269,11 +270,11 @@ const DownloadQueue: React.FC<DownloadQueueProps> = ({ queue, jobCount, percent 
   const jobs = queue?.jobs ?? [];
   const counts = useMemo(() => {
     const videos = jobs.flatMap((job) => job.videos);
-    const unseen = jobs.reduce((sum, job) => sum + Math.max(0, job.total - job.videos.length), 0);
+    const unseen = jobs.reduce((sum, job) => sum + Math.max(0, job.total - (job.offset ?? 0) - job.videos.length), 0);
     return {
       downloading: videos.filter((video) => video.state === 'downloading').length,
       waiting: videos.filter((video) => video.state === 'queued').length + unseen,
-      done: videos.filter((video) => video.state === 'done').length,
+      done: videos.filter((video) => video.state === 'done').length + jobs.reduce((sum, job) => sum + (job.offset ?? 0), 0),
       checks: jobs.filter((job) => job.channels.length > 0).length,
       peek: videos.filter((video) => video.state === 'queued' || video.state === 'downloading'),
     };

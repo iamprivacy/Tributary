@@ -12,8 +12,9 @@ the formats only (yt-dlp -J, the YouTube binary with its JavaScript runtime);
 the segments are fetched here, from the live edge (the X-Head-Seqnum header)
 on, video and sound side by side, and an ffmpeg joins the two into Matroska
 without re-encoding. The URLs are looked up again when they run out (403) and
-every few hours. The stream's end (yt-dlp says it is no longer live, or no new
-segment comes for a while) ends the run with 0.
+every few hours. The stream's end (yt-dlp says it is no longer live, or can no
+longer look it up) ends the run with 0; a format that is no longer listed while
+the stream is live ends it with 1, so the next part chooses again.
 
 When yt-dlp lists nothing above 1080p (or within quality), or cannot be read,
 this process becomes streamlink with recorder.py's command (os.execv), which
@@ -57,7 +58,7 @@ WAIT_SECONDS = 1.0
 STALL_SECONDS = 60
 # Tries of a segment that keeps failing (not one still to come) before skipping it
 SEGMENT_ATTEMPTS = 10
-# Lookups after a stall that fail (the page gone, private) before the stream counts as ended
+# Lookups in a row that fail (the page gone, private) before the stream counts as ended
 STALL_LOOKUPS = 5
 # Looked up again at most this often, however many streams ask
 LOOKUP_GAP_SECONDS = 5
@@ -388,11 +389,11 @@ class Recorder:
             except LiveError as e:
                 print(f'[ytlive][warning] {e}', flush=True)
                 self.looked_up = self.now()
-                if reason == 'stalled':
-                    self.failed_lookups += 1
-                    if self.failed_lookups >= STALL_LOOKUPS:
-                        print('[ytlive][info] The stream can no longer be looked up: taking it as ended', flush=True)
-                        self.ended.set()
+                # Whatever asked: a 403's lookup resets the gap, so a stall's own lookup may never run
+                self.failed_lookups += 1
+                if self.failed_lookups >= STALL_LOOKUPS:
+                    print('[ytlive][info] The stream can no longer be looked up: taking it as ended', flush=True)
+                    self.ended.set()
                 return
             self.looked_up = self.now()
             self.failed_lookups = 0
@@ -404,6 +405,10 @@ class Recorder:
                     self.bases[kind] = fresh['url']
                     if fresh.get('http_headers'):
                         current['http_headers'] = fresh['http_headers']
+                elif self.live:
+                    # The stream's formats changed (a lower height, say): this part ends, the next one chooses again
+                    self.failure = f'{kind}: format {current.get("format_id")} is no longer listed'
+                    self.ended.set()
             if not self.live:
                 print('[ytlive][info] The stream is no longer live', flush=True)
                 self.ended.set()

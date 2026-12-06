@@ -357,13 +357,14 @@ class DownloadProgressMonitor {
         const streamState = this.streamStateFor(streamMatch[1], streamMatch[2]);
         if (streamState) return streamState;
       }
-      if (path.includes('poster') || path.includes('thumbnail')) return 'downloading_thumbnail';
       // Tributary: a single-file format (Rumble, Twitch, Kick) has no .f<id> in its name
       const extMatch = path.match(/\.(\w+)$/);
       if (extMatch && !streamMatch) {
         const singleState = this.streamStateFor('', extMatch[1]);
         if (singleState) return singleState;
       }
+      // After the media checks, so a title like "The imposter" stays a video.
+      if (path.includes('poster') || path.includes('thumbnail')) return 'downloading_thumbnail';
     }
 
     // Detect thumbnail and metadata operations
@@ -611,6 +612,10 @@ class DownloadProgressMonitor {
     const newState = this.determineState(rawLine);
     if (newState) {
       this.currentState = newState;
+    }
+    // Each new file climbs from 0%, e.g. a video's audio stream after its video stream ended at 100%.
+    if (rawLine.includes('[download] Destination:')) {
+      this.resetProgressTracking();
     }
 
     // Fix race condition: If we're receiving actual download progress while in 'initiating' state,

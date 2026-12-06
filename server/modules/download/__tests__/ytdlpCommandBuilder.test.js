@@ -1331,6 +1331,19 @@ describe('YtdlpCommandBuilder', () => {
       delete mockConfig.downloadConcurrentFragments;
     });
 
+    test('drops --throttled-rate when the per-connection limit is at or below it, so yt-dlp does not re-extract every few seconds', () => {
+      Object.assign(mockConfig, { ytdlpDownloadRateLimit: '300K', downloadConcurrentFragments: 4 });
+      let args = YtdlpCommandBuilder.getBaseCommandArgs();
+      expect(args[args.indexOf('--limit-rate') + 1]).toBe('76800');
+      expect(args).not.toContain('--throttled-rate');
+
+      mockConfig.ytdlpDownloadRateLimit = '4M';
+      args = YtdlpCommandBuilder.getBaseCommandArgs();
+      expect(args[args.indexOf('--throttled-rate') + 1]).toBe('100K');
+      mockConfig.ytdlpDownloadRateLimit = '';
+      delete mockConfig.downloadConcurrentFragments;
+    });
+
     test('omits --limit-rate when ytdlpDownloadRateLimit is empty', () => {
       configModule.getConfig.mockReturnValue({ ...mockConfig, ytdlpDownloadRateLimit: '' });
       const args = YtdlpCommandBuilder.buildCommonArgs(configModule.getConfig());

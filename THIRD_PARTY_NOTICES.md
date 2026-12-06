@@ -31,7 +31,7 @@ unchanged. Each keeps its own license.
 
 | Program | License | Source |
 |---------|---------|--------|
-| Node.js, from the node:22-bookworm-slim base image | MIT | https://github.com/nodejs/node |
+| Node.js, from the node:26-bookworm-slim base image | MIT | https://github.com/nodejs/node |
 | npm | Artistic-2.0 | https://github.com/npm/cli |
 | yt-dlp (the program in /opt/yt-dlp, and the Python package the helper uses) | Unlicense | https://github.com/yt-dlp/yt-dlp |
 | Deno | MIT | https://github.com/denoland/deno |

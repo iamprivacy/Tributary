@@ -278,6 +278,17 @@ describe('YtdlpOutputRouter', () => {
       expect(timeoutController.noteActivity).toHaveBeenCalled();
     });
 
+    it('passes a line with a brace in its title to the monitor once, so its skip counts once', () => {
+      router.handleStdoutChunk('[download] aaaaaaaaaaa: Live {Replay} has already been recorded in the archive\n');
+
+      expect(monitor.processProgress).toHaveBeenCalledTimes(1);
+      expect(monitor.processProgress).toHaveBeenCalledWith(
+        '{Replay} has already been recorded in the archive',
+        '[download] aaaaaaaaaaa: Live {Replay} has already been recorded in the archive',
+        expect.anything()
+      );
+    });
+
     it('sets httpForbiddenDetected and emits the cookies suggestion once for 403 lines', () => {
       router.handleStdoutChunk('HTTP Error 403: Forbidden\n');
       router.handleStdoutChunk('HTTP Error 403: Forbidden\n');

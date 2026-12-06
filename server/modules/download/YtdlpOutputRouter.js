@@ -245,19 +245,18 @@ class YtdlpOutputRouter {
           this.errorTracker.handleWarningLine(line, 'stdout');
         }
 
-        // Always try to process for state updates
-        let structuredProgress = this.monitor.processProgress('{}', line, this.config);
-
-        // Parse JSON progress if available
+        // One call per line: each call counts the line's skips and videos.
+        // A brace that is not JSON progress (a title like "Live {Replay}")
+        // fails to parse and is handled like a plain line.
         const jsonStart = line.indexOf('{');
-        if (jsonStart !== -1) {
-          const jsonPortion = line.slice(jsonStart);
-          const jsonProgress = this.monitor.processProgress(jsonPortion, line, this.config);
-          if (jsonProgress) {
-            structuredProgress = jsonProgress;
-            // Reset timer on actual progress updates
-            this.timeoutController.noteActivity();
-          }
+        const structuredProgress = this.monitor.processProgress(
+          jsonStart === -1 ? '{}' : line.slice(jsonStart),
+          line,
+          this.config
+        );
+        if (jsonStart !== -1 && structuredProgress) {
+          // Reset timer on actual progress updates
+          this.timeoutController.noteActivity();
         }
 
         // Use throttled message emission (250ms for progress, immediate for important messages)

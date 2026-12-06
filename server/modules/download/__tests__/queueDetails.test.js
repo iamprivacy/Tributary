@@ -7,6 +7,7 @@ jest.mock('../../../models/channel', () => ({ findAll: jest.fn() }));
 jest.mock('../../../models/channelvideo', () => ({ findAll: jest.fn() }));
 jest.mock('../../videoOembedEnricher', () => ({ enrichByIds: jest.fn() }));
 
+const { Op } = require('sequelize');
 const Video = require('../../../models/video');
 const Channel = require('../../../models/channel');
 const ChannelVideo = require('../../../models/channelvideo');
@@ -95,12 +96,68 @@ describe('queueDetails.build', () => {
     expect(jobs[0].videos.map((video) => [video.id, video.state])).toEqual([[A, 'done'], [B, 'downloading']]);
   });
 
+  test('a channel check that found many videos lists the newest, oldest of them first', async () => {
+    jobRegistry.replaceAll({
+      check: { jobType: 'Channel Downloads - 1 group(s)', status: 'In Progress', timeInitiated: STARTED, data: { groups: [] } },
+    });
+    found = Array.from({ length: 70 }, (_, i) => ({ youtubeId: String(i).padStart(11, 'f'), last_downloaded_at: new Date(STARTED + i) }));
+    Video.findAll.mockImplementation(async ({ where, order, limit }) => {
+      if (!where.last_downloaded_at) return downloaded;
+      const sorted = [...found].sort((a, b) => a.last_downloaded_at - b.last_downloaded_at);
+      return (order[0][1] === 'DESC' ? sorted.reverse() : sorted).slice(0, limit);
+    });
+
+    const { jobs } = await build();
+
+    expect(jobs[0].videos.map((video) => video.id)).toEqual(found.slice(10).map((video) => video.youtubeId));
+  });
+
   test('caps the videos of a big job but keeps the full count', async () => {
     const urls = Array.from({ length: MAX_VIDEOS_PER_JOB + 50 }, (_, i) => yt(String(i).padStart(11, 'x')));
     jobRegistry.replaceAll({ big: { jobType: 'Manually Added Urls', status: 'Pending', data: { urls } } });
     const { jobs } = await build();
     expect(jobs[0].total).toBe(MAX_VIDEOS_PER_JOB + 50);
     expect(jobs[0].videos).toHaveLength(MAX_VIDEOS_PER_JOB);
+    expect(jobs[0].offset).toBe(0);
+  });
+
+  test('a running big job shows its links from just before the one downloading', async () => {
+    const id = (i) => String(i).padStart(11, 'x');
+    const urls = Array.from({ length: 250 }, (_, i) => yt(id(i)));
+    jobRegistry.replaceAll({ big: { jobType: 'Manually Added Urls', status: 'In Progress', timeInitiated: STARTED, data: { urls } } });
+    videoActivity.claim('big', urls.slice(220));
+    videoActivity.start('big', id(220));
+
+    const { jobs } = await build();
+
+    expect(jobs[0]).toMatchObject({ total: 250, offset: 215 });
+    expect(jobs[0].videos).toHaveLength(35);
+    expect(jobs[0].videos[5]).toMatchObject({ id: id(220), state: 'downloading' });
+    const asked = ChannelVideo.findAll.mock.calls[0][0].where[Op.or][0].youtube_id;
+    expect(asked).toContain(id(249));
+    expect(asked).not.toContain(id(0));
+
+    // Between two videos: from the next one it holds
+    videoActivity.finish('big', id(220));
+    expect((await build()).jobs[0].offset).toBe(216);
+    // A job resumed after a restart holds nothing: from the one yt-dlp is on
+    videoActivity.entries.clear();
+    expect((await build({ jobId: 'big', youtubeId: id(230) })).jobs[0].offset).toBe(225);
+    // All passed while the job wraps up: its end
+    expect((await build()).jobs[0].offset).toBe(244);
+  });
+
+  test('a running job small enough to list shows all its links', async () => {
+    const id = (i) => String(i).padStart(11, 'x');
+    const urls = Array.from({ length: 30 }, (_, i) => yt(id(i)));
+    jobRegistry.replaceAll({ small: { jobType: 'Manually Added Urls', status: 'In Progress', timeInitiated: STARTED, data: { urls } } });
+    videoActivity.claim('small', urls.slice(20));
+    videoActivity.start('small', id(20));
+
+    const { jobs } = await build();
+
+    expect(jobs[0].offset).toBe(0);
+    expect(jobs[0].videos).toHaveLength(30);
   });
 
   test('looks up unknown YouTube titles once, in the background, for the next read', async () => {

@@ -323,6 +323,51 @@ def test_the_script_records_and_stops_on_sigint(youtube, tmp_path):
     assert sorted(s['codec_name'] for s in probe(output)['streams']) == ['aac', 'vp9']
 
 
+# ==================== Links that stop working ====================
+
+def stuck_recorder(monkeypatch, lookup):
+    """A recorder whose every segment answers 403, on a clock that each wait and lookup moves on."""
+    clock = [0.0]
+
+    def looked_up(url):
+        clock[0] += 10
+        return lookup(url)
+
+    def gone(*_args, **_kwargs):
+        raise ytlive.Gone('HTTP 403')
+
+    def sleep(seconds):
+        clock[0] += seconds
+        if clock[0] > 3600:
+            rec.stop.set()
+    monkeypatch.setattr(ytlive, 'fetch_segment', gone)
+    monkeypatch.setattr(ytlive, 'head_seq', gone)
+    monkeypatch.setattr(ytlive.time, 'sleep', sleep)
+    info = {'is_live': True, 'formats': LIVE['formats']}
+    rec = ytlive.Recorder('https://www.youtube.com/watch?v=x', '', '/w/part001', info, ytlive.choose(info, ''),
+                          lookup_fn=looked_up, now=lambda: clock[0])
+    return rec
+
+
+def test_links_that_403_while_lookups_fail_end_the_stream(monkeypatch):
+    def lookup(_url):
+        raise ytlive.LiveError('Private video')
+    rec = stuck_recorder(monkeypatch, lookup)
+    rec.pump('video', 100, open(os.devnull, 'wb'))
+    # Ended by the failed lookups, not left to run (and look up) until stopped
+    assert not rec.stop.is_set()
+    assert rec.failed_lookups == ytlive.STALL_LOOKUPS
+    assert rec.failure is None
+
+
+def test_a_format_no_longer_listed_ends_the_part_as_a_failure(monkeypatch):
+    # The stream went down to 1080p: 315 (2160p) is gone from the lookup
+    rec = stuck_recorder(monkeypatch, lambda _url: {'is_live': True, 'formats': LIVE['formats'][:5] + LIVE['formats'][7:]})
+    rec.pump('video', 100, open(os.devnull, 'wb'))
+    assert not rec.stop.is_set()
+    assert rec.failure == 'video: format 315 is no longer listed'
+
+
 # ==================== Falling back to streamlink ====================
 
 @pytest.mark.parametrize('lookup_answer', [ytlive.LiveError('no'), {'is_live': True, 'formats': LIVE['formats'][:2]}])

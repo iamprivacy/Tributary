@@ -247,44 +247,66 @@ class MediaServerSync {
     // (design 5.8). Music playlists keep Youtarr's path: a collection lives
     // in the configured video library.
     const plexOutput = configModule.getConfig().plexPlaylistOutput;
-    if (serverType === 'plex' && mediaType === 'video' && (plexOutput === 'smartCollection' || plexOutput === 'collection')) {
+    const kind = serverType !== 'plex' ? null
+      : (mediaType === 'video' && (plexOutput === 'smartCollection' || plexOutput === 'collection') ? 'collection' : 'playlist');
+    // A Plex row stores 'collection:<key>' or 'playlist:<key>', since Settings
+    // and the Download Type can switch the kind. A bare key is from before and
+    // counts as the kind wanted now.
+    const withKind = (id) => (kind && id ? `${kind}:${id}` : (id || null));
+    let storedKey = state?.server_playlist_id || null;
+    const stored = kind && /^(collection|playlist):(.+)$/.exec(storedKey || '');
+    if (stored) storedKey = stored[2];
+    // The other kind: a new one is made, and the old one removed once the new key is kept
+    const old = stored && stored[1] !== kind ? { kind: stored[1], key: storedKey } : null;
+    if (old) {
+      storedKey = null;
+      // Emptied while switching kind: nothing to make, and Plex cannot hold an empty playlist.
+      if (itemIds.length === 0) {
+        await this._removeOldPlexKind(adapter, playlist, name, old);
+        if (state.update) await state.update({ server_playlist_id: null, last_synced_at: new Date(), last_error: null });
+        return;
+      }
+    }
+
+    if (kind === 'collection') {
       const collection = await plexCollections.sync(adapter, {
         title: name,
         label: plexCollections.labelFor(playlist.playlist_id),
-        storedKey: state?.server_playlist_id || null,
+        storedKey,
         items: collectionItems,
         order: plexOutput === 'smartCollection' ? 'newest' : 'playlist',
       });
-      const synced = { server_playlist_id: collection.id, last_synced_at: new Date(), last_error: null };
+      const synced = { server_playlist_id: withKind(collection.id), last_synced_at: new Date(), last_error: null };
       if (!state) await PlaylistSyncState.create({ playlist_id: playlist.id, server_type: serverType, ...synced });
       else if (state.update) await state.update(synced);
+      if (old) await this._removeOldPlexKind(adapter, playlist, name, old);
       return;
     }
 
-    if (state?.server_playlist_id) {
+    if (storedKey) { // Tributary: the key without its kind, written back with it
       // Pass name+public so adapters that implement replace as delete+recreate
       // (Jellyfin, Emby) can construct the new playlist. Plex replaces in place
       // and ignores opts. Capture the returned id in case the adapter recreated
       //: the sync-state row must track the new id.
-      const replaced = await adapter.replacePlaylistItems(state.server_playlist_id, itemIds, {
+      const replaced = await adapter.replacePlaylistItems(storedKey, itemIds, {
         name, public: !!playlist.public_on_servers, mediaType,
       });
       // id null: emptying it left no playlist on the server (it cannot hold an
       // empty one); the next sync with items creates a fresh one.
-      const effectiveId = replaced?.id === null ? null : (replaced?.id || state.server_playlist_id);
+      const effectiveId = replaced?.id === null ? null : (replaced?.id || storedKey);
       if (state.update) await state.update({
-        server_playlist_id: effectiveId,
+        server_playlist_id: withKind(effectiveId),
         last_synced_at: new Date(),
         last_error: null,
       });
     } else {
       const created = await adapter.createPlaylist(name, itemIds, { public: !!playlist.public_on_servers, mediaType });
       if (state) {
-        // State row exists from a prior failure (last_error set, server_playlist_id null).
-        // Update it in place rather than creating a duplicate: the unique constraint
-        // (playlist_id, server_type) would reject a second create.
+        // State row exists from a prior failure (last_error set, server_playlist_id null)
+        // or held a Plex collection. Update it in place rather than creating a duplicate:
+        // the unique constraint (playlist_id, server_type) would reject a second create.
         if (state.update) await state.update({
-          server_playlist_id: created.id,
+          server_playlist_id: withKind(created.id),
           last_synced_at: new Date(),
           last_error: null,
         });
@@ -292,10 +314,32 @@ class MediaServerSync {
         await PlaylistSyncState.create({
           playlist_id: playlist.id,
           server_type: serverType,
-          server_playlist_id: created.id,
+          server_playlist_id: withKind(created.id),
           last_synced_at: new Date(),
         });
       }
+      if (old) await this._removeOldPlexKind(adapter, playlist, name, old);
+    }
+  }
+
+  // Tributary: removes what the playlist synced as in Plex before its kind
+  // changed. Never throws: a failed cleanup leaves the old one behind, and
+  // the sync goes on.
+  async _removeOldPlexKind(adapter, playlist, name, { kind: oldKind, key }) {
+    try {
+      if (oldKind === 'collection') {
+        // No items strips every label; the 'playlist' order also deletes a smart collection.
+        await plexCollections.sync(adapter, {
+          title: name, label: plexCollections.labelFor(playlist.playlist_id), storedKey: key, items: [], order: 'playlist',
+        });
+      } else {
+        await adapter._deleteStrandedPlaylist(key);
+      }
+    } catch (err) {
+      logger.warn(
+        { playlist_id: playlist.playlist_id, key },
+        `Could not remove the old Plex ${oldKind} of playlist "${playlist.title}": ${describeSyncFailure(err, 'Plex')}`
+      );
     }
   }
 

@@ -259,10 +259,20 @@ class YtdlpCommandBuilder {
    * @returns {string}
    */
   static perConnectionRateLimit(limit, connections) {
-    const match = /^(\d+(?:\.\d+)?)([KkMmGg]?)$/.exec(limit);
-    if (!match || connections <= 1) return limit;
-    const multiplier = { '': 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 }[match[2].toLowerCase()];
-    return String(Math.max(1, Math.floor((Number(match[1]) * multiplier) / connections)));
+    const bytes = this.rateBytes(limit);
+    if (Number.isNaN(bytes) || connections <= 1) return limit;
+    return String(Math.max(1, Math.floor(bytes / connections)));
+  }
+
+  /**
+   * Bytes per second of a yt-dlp rate such as "100K" (binary units, as yt-dlp reads them).
+   * @param {string} rate
+   * @returns {number} NaN when the rate is not in that form
+   */
+  static rateBytes(rate) {
+    const match = /^(\d+(?:\.\d+)?)([KkMmGg]?)$/.exec(String(rate).trim());
+    if (!match) return NaN;
+    return Number(match[1]) * { '': 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 }[match[2].toLowerCase()];
   }
 
   static buildCommonArgs(config, options = {}) {
@@ -669,6 +679,12 @@ class YtdlpCommandBuilder {
     const thumbnailPath = this.buildThumbnailPath(subFolder, skipVideoFolder);
 
     const fragments = this.concurrentFragments(config);
+    const throttledRate = config.downloadThrottledRate || '100K';
+    const rateLimit = (config.ytdlpDownloadRateLimit || '').trim();
+    // yt-dlp re-extracts the page whenever one connection stays below --throttled-rate, so a
+    // per-connection limit at or below it would re-extract every few seconds and get the IP bot-flagged.
+    const throttleCheck = !rateLimit
+      || !(this.rateBytes(this.perConnectionRateLimit(rateLimit, fragments)) <= this.rateBytes(throttledRate));
 
     // Start with common args (includes -4, proxy, sleep-requests, cookies)
     const args = [
@@ -676,7 +692,7 @@ class YtdlpCommandBuilder {
       '--windows-filenames',  // Sanitize filenames for Windows/Plex compatibility
       '--ffmpeg-location', configModule.ffmpegPath,
       '--socket-timeout', String(config.downloadSocketTimeoutSeconds || 30),
-      '--throttled-rate', config.downloadThrottledRate || '100K',
+      ...(throttleCheck ? ['--throttled-rate', throttledRate] : []),
       '--retries', String(config.downloadRetryCount || 2),
       '--fragment-retries', String(config.downloadRetryCount || 2),
       // Pieces of one stream fetched at once; a no-op for single-file formats.

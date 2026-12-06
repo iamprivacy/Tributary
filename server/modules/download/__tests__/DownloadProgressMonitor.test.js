@@ -474,6 +474,11 @@ describe('DownloadProgressMonitor', () => {
         expect(monitor.determineState('[download] Destination: poster.jpg')).toBe('downloading_thumbnail');
         expect(monitor.determineState('[download] Destination: thumbnail.png')).toBe('downloading_thumbnail');
       });
+
+      it('should read a single-file video whose title says poster or thumbnail as a video', () => {
+        expect(monitor.determineState('[download] Destination: /downloads/Creator/Creator - The imposter [v5abcde].mp4')).toBe('downloading_video');
+        expect(monitor.determineState('[download] Destination: /downloads/Creator/Creator - Fixing my thumbnails [v5abcde].mp4')).toBe('downloading_video');
+      });
     });
 
     describe('post-processing state detection', () => {
@@ -969,6 +974,20 @@ describe('DownloadProgressMonitor', () => {
 
       expect(result.stalled).toBe(true);
       expect(result.state).toBe('stalled');
+    });
+
+    it('should not call the audio stream stalled because the video stream ended at 100%', () => {
+      const now = Date.now();
+      const json = (p, speed) => JSON.stringify({ percent: `${p}%`, downloaded: p, total: 100, speed, eta: 0 });
+      monitor.processProgress('', '[download] Destination: /path/a [abc].f137.mp4', mockConfig);
+      monitor.processProgress(json(100, 200000), '[download] 100%', mockConfig);
+      monitor.processProgress('', '[download] Destination: /path/a [abc].f140.m4a', mockConfig);
+      expect(monitor.lastPercent).toBe(0);
+
+      jest.spyOn(Date, 'now').mockReturnValue(now + 40000);
+      const result = monitor.processProgress(json(30, 1000), '', mockConfig);
+
+      expect(result.state).toBe('downloading_audio');
     });
 
     it('should update state from raw line', () => {

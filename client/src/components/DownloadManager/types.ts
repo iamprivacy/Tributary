@@ -114,8 +114,10 @@ export interface QueueJob {
   jobId: string;
   jobType: string;
   status: 'In Progress' | 'Pending';
-  // Every video the job holds; videos lists at most 200 of them
+  // Every video the job holds; videos lists at most 200 of them, from offset on
   total: number;
+  // Links before the listed ones, all finished; 0 when absent
+  offset?: number;
   channels: QueueChannel[];
   videos: QueueVideo[];
 }

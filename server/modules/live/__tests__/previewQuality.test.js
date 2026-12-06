@@ -114,6 +114,60 @@ describe('previewQuality', () => {
     await Promise.all(asked);
   });
 
+  test('a waiting encode whose player went away is passed over, and made when asked again', async () => {
+    for (const n of [1, 2, 3]) fs.writeFileSync(path.join(work, 'preview', `p001_0000${n}.ts`), 'source');
+    const { run, calls } = fakeScale();
+    const quality = createPreviewQuality({ run });
+    const first = quality.segment(work, 360, 'p001_00000.ts');
+    await until(() => calls.length === 1);
+    quality.segment(work, 360, 'p001_00001.ts');
+    await until(() => calls.length === 2);
+    const gone = new AbortController();
+    const third = quality.segment(work, 360, 'p001_00002.ts', gone.signal);
+    await settle();
+    gone.abort();
+    calls[0].finish();
+    await first;
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(await third).toBeNull();
+    // Its slot came back once and it left pending: asked again beside a fourth, one starts next to the second and one waits
+    const again = quality.segment(work, 360, 'p001_00002.ts');
+    const fourth = quality.segment(work, 360, 'p001_00003.ts');
+    await until(() => calls.length === 3);
+    await settle();
+    expect(calls).toHaveLength(3);
+    calls[2].finish();
+    await until(() => calls.length === 4);
+    calls[3].finish();
+    calls[1].finish();
+    expect(await again).toBe(path.join(work, 'preview', 'h360', 'p001_00002.ts'));
+    expect(await fourth).toBe(path.join(work, 'preview', 'h360', 'p001_00003.ts'));
+  });
+
+  test('a waiting encode two players asked for is still made when one of them leaves', async () => {
+    for (const n of [1, 2]) fs.writeFileSync(path.join(work, 'preview', `p001_0000${n}.ts`), 'source');
+    const { run, calls } = fakeScale();
+    const quality = createPreviewQuality({ run });
+    const first = quality.segment(work, 360, 'p001_00000.ts');
+    await until(() => calls.length === 1);
+    quality.segment(work, 360, 'p001_00001.ts');
+    await until(() => calls.length === 2);
+    const left = new AbortController();
+    const one = quality.segment(work, 360, 'p001_00002.ts', left.signal);
+    const two = quality.segment(work, 360, 'p001_00002.ts', new AbortController().signal);
+    await settle();
+    left.abort();
+    calls[0].finish();
+    await until(() => calls.length === 3);
+    calls[2].finish();
+    calls[1].finish();
+    const target = path.join(work, 'preview', 'h360', 'p001_00002.ts');
+    expect(await one).toBe(target);
+    expect(await two).toBe(target);
+    await first;
+  });
+
   test('a failed encode rejects, and the next ask tries again', async () => {
     const { run, calls } = fakeScale();
     const quality = createPreviewQuality({ run });
