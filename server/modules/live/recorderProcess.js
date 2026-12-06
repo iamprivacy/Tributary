@@ -21,9 +21,9 @@ function recorderPath(script = 'recorder.py') {
  *   done resolves when the child has closed: its exit code and its last JSON
  *   line, or exit null when it died without one (SIGKILL, OOM, python3 missing)
  */
-function start(args, { onLine, script = 'recorder.py' } = {}) {
+function start(args, { onLine, script = 'recorder.py', env = {} } = {}) {
   const child = spawn('python3', [recorderPath(script), ...args], {
-    env: helperEnv(),
+    env: { ...helperEnv(), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let last = null;
@@ -75,14 +75,21 @@ function stop(child) {
 }
 
 /**
- * Record one part. The last line is {event: 'exit', code, seconds, bytes, stopped, tail}.
+ * Record one part. The last line is {event: 'exit', code, seconds, bytes, stopped, tail, authRefused?}.
  * With preview, recorder.py also builds the seekable preview under <work>/preview/.
+ * twitchAuth is a Twitch sign-in token, for its 1440p streams. ytdlpArgs are
+ * the yt-dlp options (IP family, proxy) YouTube's 1440p and 2160p are looked up with.
  * @returns {{child, done}} See start
  */
-function record(work, url, quality, onProgress, { preview = false } = {}) {
+function record(work, url, quality, onProgress, { preview = false, twitchAuth = null, ytdlpArgs = null } = {}) {
   const args = ['record', work, url, quality || ''];
   if (preview) args.push('--preview');
   const { child, done } = start(args, {
+    // In the environment, not the arguments: a process list shows those
+    env: {
+      ...(twitchAuth ? { TRIBUTARY_TWITCH_AUTH: twitchAuth } : {}),
+      ...(ytdlpArgs ? { TRIBUTARY_YTDLP_ARGS: JSON.stringify(ytdlpArgs) } : {}),
+    },
     onLine: (line) => {
       if (line.event === 'progress' && onProgress) onProgress(line);
     },

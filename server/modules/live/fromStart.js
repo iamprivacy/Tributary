@@ -21,10 +21,14 @@ const TAIL_LINES = 20;
 
 const folder = (work) => path.join(work, FOLDER);
 
-// The downloads' choice of separate video and audio, then (Twitch serves only
-// combined formats) the best combined one up to the resolution, never above it
+// With no resolution (a live recording's default): the tallest video there is,
+// whatever its codec (YouTube's 1440p and 2160p live are VP9 only), with M4A
+// sound when there is some, then the best combined format (Twitch's).
+// With one: the downloads' choice of separate video and audio, then the best
+// combined one up to the resolution, never above it
 function format(resolution, codec) {
-  const res = resolution || '1080';
+  if (!resolution) return 'bestvideo+bestaudio[ext=m4a]/bestvideo+bestaudio/best';
+  const res = resolution;
   const separate = ytdlpCommandBuilder.buildFormatString(res, codec).split('/').filter((choice) => choice.startsWith('bestvideo'));
   return [...separate, `best[height<=${res}]`, 'worst'].join('/');
 }

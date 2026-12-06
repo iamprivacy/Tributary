@@ -75,6 +75,7 @@ const pinoConfig = {
       'plexAuthToken',
       'session_token',
       'plexApiKey',
+      'twitchAuthToken',
       'plexPlaylistToken',
       'jellyfinApiKey',
       'embyApiKey',

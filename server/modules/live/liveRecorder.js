@@ -34,6 +34,7 @@ const { isPlexShowMode } = require('../plexShow/layout');
 const { runHelper, platformForUrl, GENERIC } = require('../platforms');
 const recorderProcess = require('./recorderProcess');
 const fromStart = require('./fromStart');
+const ytdlpCommandBuilder = require('../download/ytdlpCommandBuilder');
 const logger = require('../../logger');
 
 const LIVE_PLATFORMS = ['youtube', 'rumble', 'twitch', 'kick'];
@@ -215,8 +216,10 @@ class LiveRecorder {
     return [...this.active].filter(([videoId, entry]) => entry.state === 'recording' && !this.watches.has(videoId)).length;
   }
 
+  // The channel's own quality when it has one, else the best the stream offers
+  // ('' = best). The default resolution for downloads does not cap a live recording.
   quality(channel) {
-    return (channel && channel.video_quality) || (configModule.getConfig() || {}).preferredResolution || '';
+    return (channel && channel.video_quality) || '';
   }
 
   emitProgress(videoId, entry) {
@@ -796,10 +799,16 @@ class LiveRecorder {
     this.emitUpdated();
     // A watch is its preview, whatever the setting says
     const preview = this.watches.has(videoId) || (configModule.getConfig() || {}).livePreview !== false;
+    // Twitch lists 1440p only to a signed-in viewer
+    const twitchAuth = channel.platform === 'twitch' ? (configModule.getConfig() || {}).twitchAuthToken || null : null;
+    // YouTube above 1080p is looked up with yt-dlp, through the same network settings as downloads
+    const ytdlpArgs = (channel.platform || 'youtube') === 'youtube'
+      ? ytdlpCommandBuilder.buildCommonArgs(configModule.getConfig() || {}, { skipSleepRequests: true, cookiesEnabled: false })
+      : null;
     const { child, done } = recorderProcess.record(work, info.url, this.quality(channel), (line) => {
       entry.bytes = line.bytes || entry.bytes;
       this.emitProgress(videoId, entry);
-    }, { preview });
+    }, { preview, twitchAuth, ytdlpArgs });
     entry.child = child;
     entry.done = done;
     entry.finished = done
@@ -815,6 +824,9 @@ class LiveRecorder {
   async afterPart(videoId, entry, { exit }) {
     entry.child = null;
     if (exit && Number.isFinite(exit.bytes)) entry.bytes = exit.bytes;
+    if (exit && exit.authRefused) {
+      logger.warn({ videoId }, 'Twitch refused the sign-in token in Settings; this recording goes on without it, at up to 1080p');
+    }
     // Left as recording: the next start resumes or saves it
     if (this.stopping) return;
     if (this.stopAsked.has(videoId)) return this.save(videoId);

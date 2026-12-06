@@ -1,9 +1,11 @@
 // Tributary: lower qualities of a live preview, for a player that asks for one.
 // The preview (helper/preview.py) is a copy of the recording at the quality it
 // records at. A player that picks a lower height gets the same playlist, with
-// each segment re-encoded down to that height by clipcut.py scale when it is
-// first asked for, and kept beside the preview under preview/h<height>/ until
-// the work folder goes. Nothing is encoded unless someone watches that quality.
+// each segment re-encoded down to that height (H.264 in MPEG-TS) by clipcut.py
+// scale when it is first asked for, and kept beside the preview under
+// preview/h<height>/ until the work folder goes. Nothing is encoded unless
+// someone watches that quality. A fragmented-MP4 segment (pNNN_NNNNN.m4s, after
+// its part's pNNN_init.mp4) is listed at a lower quality as pNNN_NNNNN.ts.
 const fs = require('fs');
 const path = require('path');
 const logger = require('../../logger');
@@ -40,11 +42,11 @@ function createPreviewQuality({ run } = {}) {
     else running -= 1;
   };
 
-  async function encode(source, target, height) {
+  async function encode(source, target, height, init) {
     await slot();
     try {
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
-      await scale(['scale', source, target, String(height)]);
+      await scale(['scale', source, target, String(height), ...(init ? ['--init', init] : [])]);
       return target;
     } finally {
       release();
@@ -59,13 +61,24 @@ function createPreviewQuality({ run } = {}) {
    * @param {string} name - A segment's file name, already checked
    */
   async function segment(work, height, name) {
-    const source = path.join(work, 'preview', name);
+    let source = path.join(work, 'preview', name);
     const target = path.join(work, 'preview', folderFor(height), name);
+    let init = null;
     let sourceStat;
     try {
       sourceStat = await fs.promises.stat(source);
     } catch {
-      return null;
+      // A fragmented-MP4 segment, listed here under its MPEG-TS name
+      const fragment = /^(p\d{3})_\d{5}\.ts$/.exec(name);
+      if (!fragment) return null;
+      source = path.join(work, 'preview', name.replace(/\.ts$/, '.m4s'));
+      init = path.join(work, 'preview', `${fragment[1]}_init.mp4`);
+      try {
+        sourceStat = await fs.promises.stat(source);
+        await fs.promises.stat(init);
+      } catch {
+        return null;
+      }
     }
     try {
       // A part built again after a crash reuses its names: an older copy is stale
@@ -75,7 +88,7 @@ function createPreviewQuality({ run } = {}) {
       // Not made yet
     }
     if (!pending.has(target)) {
-      const job = encode(source, target, height)
+      const job = encode(source, target, height, init)
         .catch((err) => {
           logger.warn({ err, segment: name, height }, 'Could not make a lower quality of a preview segment');
           throw err;

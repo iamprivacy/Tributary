@@ -6,7 +6,13 @@ const { Channel, Clip, Video } = require('../models');
 const configModule = require('../modules/configModule');
 const logger = require('../logger');
 
-const SEGMENT_NAME = /^p\d{3}_\d{5}\.ts$/;
+// A preview's segments: MPEG-TS, or fragmented MP4 after its part's init file
+const SEGMENT_NAME = /^p\d{3}_(?:\d{5}\.(?:ts|m4s)|init\.mp4)$/;
+// A lower quality's segments are always MPEG-TS
+const SCALED_NAME = /^p\d{3}_\d{5}\.ts$/;
+const SEGMENT_TYPES = { '.ts': 'video/mp2t', '.m4s': 'video/iso.segment', '.mp4': 'video/mp4' };
+// A part's video codec (preview.py's pNNN.codec)
+const CODEC_FILE = /^p\d{3}\.codec$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -51,6 +57,27 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
     });
   };
 
+  // The video codecs a recording's preview holds, other than H.264 (which every browser plays)
+  const previewCodecs = async (videoId) => {
+    const folder = path.join(recorder().workDir(videoId), 'preview');
+    let names;
+    try {
+      names = await fs.promises.readdir(folder);
+    } catch {
+      return [];
+    }
+    const codecs = new Set();
+    await Promise.all(names.filter((name) => CODEC_FILE.test(name)).map(async (name) => {
+      try {
+        const codec = (await fs.promises.readFile(path.join(folder, name), 'utf8')).trim();
+        if (codec && codec !== 'h264') codecs.add(codec);
+      } catch {
+        // Being written
+      }
+    }));
+    return [...codecs].sort();
+  };
+
   router.get('/api/videos/:id/clip-source', verifyToken, async (req, res) => {
     try {
       const id = positiveId(req.params.id);
@@ -85,6 +112,8 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
         src,
         // Lower heights the preview can play at (src's q/<height>/index.m3u8), for the player's quality menu
         qualities: mode === 'live' ? quality().HEIGHTS : [],
+        // The preview's video codecs besides H.264 (hevc, av1, vp9): a browser that can't play one plays a lower quality
+        previewCodecs: mode === 'live' ? await previewCodecs(video.id) : [],
         livePreview: (configModule.getConfig() || {}).livePreview !== false,
       });
     } catch (error) {
@@ -218,12 +247,18 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
       }
       // A player reloads this every few seconds: a watch counts that as being looked at
       if (video.live_watch) recorder().seen(id);
+      // A lower quality's segments are MPEG-TS, under the source's names: no init files
+      if (req.params.height !== undefined) {
+        text = text.replace(/^#EXT-X-MAP:.*\n/gm, '').replace(/^(p\d{3}_\d{5})\.m4s$/gm, '$1.ts');
+      }
       // recorder.py never ends the playlist; it ends once the stream is no longer recording
       if (video.live_state !== 'recording') text += `${text.endsWith('\n') ? '' : '\n'}#EXT-X-ENDLIST\n`;
       // Safari's own player (iOS before 17.1) asks for segments without the page's token
       if (typeof req.query.token === 'string') {
         const token = `token=${encodeURIComponent(req.query.token)}`;
-        text = text.replace(/^(?!#)(\S+)$/gm, (line) => `${line}${line.includes('?') ? '&' : '?'}${token}`);
+        const withToken = (uri) => `${uri}${uri.includes('?') ? '&' : '?'}${token}`;
+        text = text.replace(/^(?!#)(\S+)$/gm, withToken)
+          .replace(/^(#EXT-X-MAP:URI=")([^"]+)"/gm, (_line, tag, uri) => `${tag}${withToken(uri)}"`);
       }
       res.set({ 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-cache' });
       // An eight hour stream lists thousands of segments, reloaded every few seconds
@@ -245,14 +280,15 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
     if (!id || !SEGMENT_NAME.test(req.params.name)) return res.status(404).json({ error: 'No such segment' });
     const file = path.join(recorder().workDir(id), 'preview', req.params.name);
     // A segment never changes once it is listed
-    return sendOr404(res, file, { maxAge: DAY_MS, headers: { 'Content-Type': 'video/mp2t' } }, 'No such segment');
+    const type = SEGMENT_TYPES[path.extname(req.params.name)];
+    return sendOr404(res, file, { maxAge: DAY_MS, headers: { 'Content-Type': type } }, 'No such segment');
   });
 
   // A segment at a lower quality, encoded the first time it is asked for
   router.get('/api/live/:videoId/preview/q/:height/:name', queryTokenToHeader, verifyToken, async (req, res) => {
     const id = positiveId(req.params.videoId);
     const height = qualityHeight(req.params.height);
-    if (!id || !height || !SEGMENT_NAME.test(req.params.name)) return res.status(404).json({ error: 'No such segment' });
+    if (!id || !height || !SCALED_NAME.test(req.params.name)) return res.status(404).json({ error: 'No such segment' });
     let file;
     try {
       file = await quality().segment(recorder().workDir(id), height, req.params.name);

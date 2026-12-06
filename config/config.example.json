@@ -22,6 +22,7 @@
   "liveCheckMinutes": 2,
   "liveMaxRecordings": 3,
   "livePreview": true,
+  "twitchAuthToken": "",
   "liveFromStart": "manual",
   "liveFromStartHours": 12,
   "hardwareEncoding": false,
