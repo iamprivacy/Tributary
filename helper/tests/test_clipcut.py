@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from helper import clipcut
+from helper import clipcut, preview
 from helper.recorder import recorded_parts
 
 needs_ffmpeg = pytest.mark.skipif(shutil.which('ffmpeg') is None, reason='needs ffmpeg')
@@ -53,14 +53,22 @@ def cut_main(monkeypatch, capsys, *argv):
     return code, json.loads(capsys.readouterr().out)
 
 
-def live_work(tmp_path):
-    """A recording's preview of two parts: 6 s, then 4 s, one timeline of 10 s."""
-    from helper import preview
+def live_work(tmp_path, ts=False):
+    """
+    A recording's preview of two parts: 6 s, then 4 s, one timeline of 10 s. In
+    fragmented MP4, or with ts in MPEG-TS, as previews begun before it are.
+    """
     work = str(tmp_path / 'work')
     os.makedirs(work)
     make_timed(os.path.join(work, 'part001'), 6, container='mpegts')
     make_timed(os.path.join(work, 'part002'), 4, offset=6, container='mpegts')
-    preview.build_closed_parts(work, recorded_parts(work))
+    real = preview.earlier_ts
+    if ts:
+        preview.earlier_ts = lambda folder, number: True
+    try:
+        preview.build_closed_parts(work, recorded_parts(work))
+    finally:
+        preview.earlier_ts = real
     return work
 
 
@@ -138,9 +146,10 @@ def test_a_cut_past_the_end_of_the_video_comes_out_empty_and_leaves_nothing(tmp_
 # ==================== From a recording's preview ====================
 
 @needs_ffmpeg
+@pytest.mark.parametrize('ts', [False, True])
 @pytest.mark.parametrize('exact', [False, True])
-def test_a_clip_of_a_stream_while_it_records_spans_its_parts(tmp_path, monkeypatch, capsys, exact):
-    work = live_work(tmp_path)
+def test_a_clip_of_a_stream_while_it_records_spans_its_parts(tmp_path, monkeypatch, capsys, exact, ts):
+    work = live_work(tmp_path, ts=ts)
     out = tmp_path / 'clips' / 'clip.mp4'
     args = ['-', str(out), '4.5', '7.5', '--live', work] + (['--exact'] if exact else [])
     code, answer = cut_main(monkeypatch, capsys, *args)
@@ -153,14 +162,14 @@ def test_a_clip_of_a_stream_while_it_records_spans_its_parts(tmp_path, monkeypat
         assert start + seconds >= 7.5 - 0.05
         # Part two starts at 6 s: the clip holds frames from both sides of it
         assert seconds > 6.0 - start
-    # The cut's own playlist and copy are gone; the preview is as it was
+    # The cut's own playlist and copies are gone; the preview is as it was
     assert not [n for n in os.listdir(os.path.join(work, 'preview')) if n.startswith('clip-')]
     assert os.listdir(out.parent) == ['clip.mp4']
 
 
 @needs_ffmpeg
 def test_the_playlist_of_a_live_cut_names_both_segments_across_the_break(tmp_path, monkeypatch, capsys):
-    work = live_work(tmp_path)
+    work = live_work(tmp_path, ts=True)
     seen = []
     real = clipcut._ffmpeg
 
@@ -511,7 +520,7 @@ def start_times(path) -> list:
 
 @needs_ffmpeg
 def test_a_preview_segment_is_scaled_down_with_its_times_and_sound_kept(tmp_path, monkeypatch, capsys):
-    work = live_work(tmp_path)
+    work = live_work(tmp_path, ts=True)
     folder = os.path.join(work, 'preview')
     source = os.path.join(folder, sorted(n for n in os.listdir(folder) if n.endswith('.ts'))[1])
     out = str(tmp_path / 'scaled.ts')
@@ -532,7 +541,30 @@ def test_a_segment_is_never_scaled_up(tmp_path, monkeypatch, capsys):
     assert code == 0 and ts_height(tmp_path / 'o.ts') == 64
 
 
-@pytest.mark.parametrize('argv', [['/no/such.ts', 'o.ts', '480'], ['s.ts', 'o.ts', 'tall'], ['s.ts', 'o.ts']])
+@needs_ffmpeg
+def test_a_fragmented_mp4_segment_is_scaled_after_its_init_file(tmp_path, monkeypatch, capsys):
+    # A Twitch 1440p part: HEVC in fragmented MP4, built into .m4s segments
+    work = tmp_path / 'work'
+    work.mkdir()
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=128x64:r=30:d=6',
+                    '-f', 'lavfi', '-i', 'sine=d=6', '-c:v', 'libx265', '-x265-params', 'log-level=error', '-g', '60',
+                    '-keyint_min', '60', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest',
+                    '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov', str(work / 'part001')],
+                   check=True, capture_output=True)
+    preview.build_closed_parts(str(work), [str(work / 'part001')])
+    folder = work / 'preview'
+    source = str(folder / 'p001_00001.m4s')
+    out = str(tmp_path / 'scaled.ts')
+    code, answer = scale_main(monkeypatch, capsys, source, out, '32', '--init', str(folder / 'p001_init.mp4'))
+    assert code == 0 and answer['size'] > 0
+    assert ts_height(out) == 32 and len(start_times(out)) == 2
+    # Played where the source segment plays: two seconds in
+    assert min(start_times(out)) == pytest.approx(2.0, abs=0.1)
+    assert sorted(os.listdir(tmp_path)) == ['scaled.ts', 'work']
+
+
+@pytest.mark.parametrize('argv', [['/no/such.ts', 'o.ts', '480'], ['s.ts', 'o.ts', 'tall'], ['s.ts', 'o.ts'],
+                                  ['s.m4s', 'o.ts', '480', '--init'], ['s.m4s', 'o.ts', '480', '--other', 'i.mp4']])
 def test_a_bad_scale_is_a_json_error_and_leaves_nothing(monkeypatch, capsys, tmp_path, argv):
     monkeypatch.chdir(tmp_path)
     code, answer = scale_main(monkeypatch, capsys, *argv)
@@ -590,8 +622,9 @@ def test_levels_of_a_video_without_sound_are_empty(tmp_path, monkeypatch, capsys
 
 
 @needs_ffmpeg
-def test_live_levels_run_across_the_parts_and_carry_on_from_where_they_stopped(tmp_path, monkeypatch, capsys):
-    work = live_work(tmp_path)
+@pytest.mark.parametrize('ts', [False, True])
+def test_live_levels_run_across_the_parts_and_carry_on_from_where_they_stopped(tmp_path, monkeypatch, capsys, ts):
+    work = live_work(tmp_path, ts=ts)
     code, whole = levels_main(monkeypatch, capsys, '-', '--live', work)
     assert code == 0, whole
     assert whole['start'] == 0 and len(whole['left']) == 50

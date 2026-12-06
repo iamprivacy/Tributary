@@ -285,6 +285,48 @@ describe('ClipEditor', () => {
       expect(localStorage.getItem('clipPreviewQuality')).toBe('720');
     });
 
+    describe('a source this browser cannot decode', () => {
+      const original = (window as any).MediaSource;
+      afterEach(() => {
+        (window as any).MediaSource = original;
+      });
+      const refuse = (refused: string) => {
+        (window as any).MediaSource = { isTypeSupported: jest.fn((type: string) => !type.includes(refused)) };
+      };
+
+      test('plays the top quality made on the server, with no Source in the menu, and shows frames from the lowest', async () => {
+        refuse('hvc1');
+        answer({ ...withQualities, previewCodecs: ['hevc'] });
+        renderEditor();
+        await waitFor(() => expect(hlsInstances.length).toBeGreaterThan(0));
+        expect(hlsInstances[0].loadSource).toHaveBeenCalledWith('/api/live/4/preview/q/1080/index.m3u8');
+        fireEvent.mouseDown(screen.getByLabelText('Preview quality'));
+        expect(await screen.findByRole('option', { name: '1080p' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: /^Source/ })).not.toBeInTheDocument();
+        const sources = hlsInstances.flatMap((hls) => hls.loadSource.mock.calls.map(([src]: [string]) => src));
+        expect(sources).not.toContain('/api/live/4/preview/index.m3u8');
+      });
+
+      test('a codec the browser can play keeps the source', async () => {
+        refuse('av01');
+        answer({ ...withQualities, previewCodecs: ['hevc'] });
+        renderEditor();
+        await waitFor(() => expect(hlsInstances).toHaveLength(1));
+        expect(hlsInstances[0].loadSource).toHaveBeenCalledWith('/api/live/4/preview/index.m3u8');
+      });
+
+      test('a player that fails on the codec moves to a quality made on the server', async () => {
+        answer(withQualities);
+        renderEditor();
+        await waitFor(() => expect(hlsInstances).toHaveLength(1));
+        const onError = hlsInstances[0].on.mock.calls.find(([name]: [string]) => name === 'error')[1];
+        act(() => onError('error', { fatal: true, details: 'bufferAddCodecError' }));
+        await waitFor(() => expect(hlsInstances).toHaveLength(2));
+        expect(hlsInstances[1].loadSource).toHaveBeenCalledWith('/api/live/4/preview/q/1080/index.m3u8');
+        expect(screen.queryByText(/could not be played/)).not.toBeInTheDocument();
+      });
+    });
+
     test('a saved file has no quality menu', async () => {
       answer({ ...fileSource, qualities: [] });
       renderEditor();

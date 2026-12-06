@@ -40,6 +40,23 @@ describe('previewQuality', () => {
     expect(HEIGHTS).toEqual([1080, 720, 480, 360]);
   });
 
+  test('a fragmented-MP4 segment, asked for by its MPEG-TS name, is scaled after its init file', async () => {
+    fs.writeFileSync(path.join(work, 'preview', 'p002_00003.m4s'), 'fragment');
+    fs.writeFileSync(path.join(work, 'preview', 'p002_init.mp4'), 'init');
+    const { run, calls } = fakeScale();
+    const quality = createPreviewQuality({ run });
+    const made = quality.segment(work, 720, 'p002_00003.ts');
+    await until(() => calls.length === 1);
+    expect(calls[0].args).toEqual(['scale', path.join(work, 'preview', 'p002_00003.m4s'),
+      path.join(work, 'preview', 'h720', 'p002_00003.ts'), '720', '--init', path.join(work, 'preview', 'p002_init.mp4')]);
+    calls[0].finish();
+    expect(await made).toBe(path.join(work, 'preview', 'h720', 'p002_00003.ts'));
+    // No such fragment, or no init file: no segment
+    expect(await quality.segment(work, 720, 'p002_00009.ts')).toBeNull();
+    fs.writeFileSync(path.join(work, 'preview', 'p003_00000.m4s'), 'fragment');
+    expect(await quality.segment(work, 720, 'p003_00000.ts')).toBeNull();
+  });
+
   test('a segment is encoded once, then served from where it was kept', async () => {
     const { run, calls } = fakeScale();
     const quality = createPreviewQuality({ run });

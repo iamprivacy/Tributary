@@ -62,6 +62,69 @@ def test_recorder_command_sends_a_plain_user_agent_for_rumble_hls():
     assert command[-2] == 'hls://https://rumble.com/live-hls-dvr/x/playlist.m3u8'
 
 
+def test_recorder_command_asks_twitch_for_hevc_and_av1_and_reads_a_config():
+    command = recorder.recorder_command('https://www.twitch.tv/chan', '', '/w/part001', '/w/streamlink.config')
+    assert command[command.index('--twitch-supported-codecs') + 1] == 'h264,h265,av1'
+    assert command[command.index('--config') + 1] == '/w/streamlink.config'
+    assert command[-2:] == ['https://www.twitch.tv/chan', 'best']
+    for url in ('https://kick.com/chan', 'https://www.youtube.com/@x/live', 'https://twitch.tv.evil.example/x'):
+        command = recorder.recorder_command(url, '', '/w/part001')
+        assert '--twitch-supported-codecs' not in command and '--config' not in command
+
+
+def test_the_twitch_sign_in_goes_into_a_private_config_file(tmp_path, monkeypatch):
+    work = str(tmp_path)
+    twitch = 'https://www.twitch.tv/chan'
+    monkeypatch.delenv(recorder.TWITCH_AUTH_ENV, raising=False)
+    assert recorder.twitch_config(work, twitch) is None
+
+    monkeypatch.setenv(recorder.TWITCH_AUTH_ENV, 'OAuth abc123XYZ')
+    path = recorder.twitch_config(work, twitch)
+    assert path == str(tmp_path / 'streamlink.config')
+    assert open(path).read() == 'twitch-api-header=Authorization=OAuth abc123XYZ\n'
+    assert os.stat(path).st_mode & 0o777 == 0o600
+    # Not for other sites, and never a token that could add options of its own
+    assert recorder.twitch_config(work, 'https://kick.com/chan') is None and not os.path.exists(path)
+    monkeypatch.setenv(recorder.TWITCH_AUTH_ENV, 'abc\nplayer=evil')
+    assert recorder.twitch_config(work, twitch) is None
+    # Once Twitch refused it, the recording goes on without it
+    monkeypatch.setenv(recorder.TWITCH_AUTH_ENV, 'abc123')
+    (tmp_path / 'twitch-auth-refused').write_text('')
+    assert recorder.twitch_config(work, twitch) is None
+
+
+# Stands in for streamlink signing in to Twitch: a config file means a token, which it refuses
+FAKE_REFUSING_STREAMLINK = '''
+import sys
+if '--config' in sys.argv:
+    print('error: Unable to open URL: https://gql.twitch.tv/gql (401 Client Error: Unauthorized)', flush=True)
+    sys.exit(1)
+print('recording without a token', flush=True)
+out = sys.argv[sys.argv.index('--output') + 1]
+open(out, 'ab').write(b'x' * 100)
+'''
+
+
+def test_a_refused_twitch_token_ends_the_part_and_the_next_records_without_it(tmp_path):
+    (tmp_path / 'streamlink.py').write_text(FAKE_REFUSING_STREAMLINK)
+    work = tmp_path / 'work'
+    env = {**os.environ, 'PYTHONPATH': str(tmp_path), recorder.TWITCH_AUTH_ENV: 'abc123'}
+
+    def run():
+        done = subprocess.run([sys.executable, RECORDER, 'record', str(work), 'https://www.twitch.tv/chan', ''],
+                              capture_output=True, text=True, env=env, timeout=60)
+        return json.loads(done.stdout.splitlines()[-1])
+
+    first = run()
+    assert first['code'] == 1 and first['authRefused'] is True
+    assert (work / 'twitch-auth-refused').exists() and not (work / 'streamlink.config').exists()
+    second = run()
+    assert second['code'] == 0 and 'authRefused' not in second
+    assert second['tail'][-1] == 'recording without a token'
+    # The token never reaches the log
+    assert 'abc123' not in (work / 'streamlink.log').read_text()
+
+
 def test_recording_parts_count_past_ninety_nine(tmp_path):
     work = str(tmp_path)
     assert recorder.next_part(work) == os.path.join(work, 'part001')
@@ -101,6 +164,41 @@ def test_join_of_one_part_remuxes_it_into_the_target(tmp_path, monkeypatch, caps
     assert len(calls) == 1 and calls[0][:2] == ['-i', str(work / 'part001')]
     assert '-metadata' not in calls[0] and calls[0][-3:-1] == ['-movflags', '+faststart']
     assert (work / 'part001').exists()  # the work folder is the caller's to remove
+
+
+def test_join_tags_hevc_video_hvc1_for_apple_and_plex(tmp_path, monkeypatch, capsys):
+    calls = fake_ffmpeg(monkeypatch)
+    monkeypatch.setattr(recorder, 'video_codec', lambda path: 'hevc')
+    work = tmp_path / 'work'
+    work.mkdir()
+    (work / 'part001').write_bytes(b'mp4')
+    code, _ = call(monkeypatch, capsys, 'join', str(work), str(tmp_path / 'ep.mp4'))
+    assert code == 0
+    assert calls[0][calls[0].index('-tag:v') + 1] == 'hvc1'
+
+
+def test_join_of_several_hevc_parts_tags_each_piece_and_the_episode(tmp_path, monkeypatch, capsys):
+    calls = fake_ffmpeg(monkeypatch)
+    monkeypatch.setattr(recorder, 'video_codec', lambda path: 'hevc')
+    work = tmp_path / 'work'
+    work.mkdir()
+    for name in ('part001', 'part002'):
+        (work / name).write_bytes(b'mp4')
+    code, _ = call(monkeypatch, capsys, 'join', str(work), str(tmp_path / 'ep.mp4'))
+    assert code == 0 and len(calls) == 3
+    assert all(['-tag:v', 'hvc1'] == c[c.index('-tag:v'):c.index('-tag:v') + 2] for c in calls)
+
+
+@pytest.mark.parametrize('codec', ['h264', 'vp9', 'av1', None])
+def test_other_video_keeps_its_tag(monkeypatch, codec):
+    monkeypatch.setattr(recorder, 'video_codec', lambda path: codec)
+    assert recorder.video_tag('x') == []
+
+
+def test_video_codec_of_an_unreadable_file_is_none(tmp_path):
+    bad = tmp_path / 'part001'
+    bad.write_bytes(b'not media')
+    assert recorder.video_codec(str(bad)) is None
 
 
 def test_join_of_three_parts_lists_them_quoted_with_tags(tmp_path, monkeypatch, capsys):

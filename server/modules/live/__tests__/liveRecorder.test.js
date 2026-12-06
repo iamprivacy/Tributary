@@ -13,6 +13,7 @@ jest.mock('../../platforms', () => ({
 jest.mock('../../channelModule', () => ({ getChannelInfo: jest.fn() }));
 jest.mock('../../videoValidationModule', () => ({ fetchVideoMetadata: jest.fn() }));
 jest.mock('../recorderProcess', () => ({ record: jest.fn(), stop: jest.fn(), join: jest.fn() }));
+jest.mock('../../download/ytdlpCommandBuilder', () => ({ buildCommonArgs: jest.fn(() => ['-4', '--proxy', 'http://p:8080']) }));
 jest.mock('../fromStart', () => ({
   PLATFORMS: ['youtube', 'twitch'], start: jest.fn(), stop: jest.fn(), captureFile: jest.fn(() => null), streamStart: jest.fn(),
   clear: jest.fn(),
@@ -172,6 +173,14 @@ describe('liveRecorder', () => {
     await recorder.check();
     expect(Video.create).toHaveBeenCalledTimes(1);
     expect(parts).toHaveLength(1);
+  });
+
+  test('a channel with no quality of its own records the best there is, past the default resolution', async () => {
+    channels = [channel({ video_quality: null })];
+    live[1] = kickLive();
+    await recorder.check();
+    // The 1080 default for downloads does not cap a live recording
+    expect(parts[0].quality).toBe('');
   });
 
   test('other platforms with record_live are not asked about', async () => {
@@ -449,12 +458,34 @@ describe('liveRecorder', () => {
   test('parts ask for the preview unless livePreview is off', async () => {
     live[1] = kickLive();
     await recorder.check();
-    expect(parts[0].options).toEqual({ preview: true });
+    expect(parts[0].options).toEqual({ preview: true, twitchAuth: null, ytdlpArgs: null });
     configModule.config.livePreview = false;
     ranLong(1);
     parts[0].finish(exitLine());
     await settle();
-    expect(parts[1].options).toEqual({ preview: false });
+    expect(parts[1].options).toEqual({ preview: false, twitchAuth: null, ytdlpArgs: null });
+  });
+
+  test('a Twitch part gets the sign-in token from Settings; other sites never do', async () => {
+    configModule.config.twitchAuthToken = 'abc123';
+    live[1] = kickLive();
+    await recorder.check();
+    expect(parts[0].options.twitchAuth).toBeNull();
+    channels = [channel({ id: 2, channel_id: 'tw-1', platform: 'twitch', url: 'https://www.twitch.tv/guy', video_quality: null })];
+    live = { 2: { ...kickLive(), stream_id: 's2', url: 'https://www.twitch.tv/guy' } };
+    await recorder.check();
+    const twitch = parts.find((part) => part.url === 'https://www.twitch.tv/guy');
+    expect(twitch.options).toEqual({ preview: true, twitchAuth: 'abc123', ytdlpArgs: null });
+    expect(twitch.quality).toBe('');
+  });
+
+  test('a YouTube part gets the yt-dlp network options for its 1440p lookup; other sites never do', async () => {
+    channels = [channel({ id: 3, channel_id: 'yt-1', platform: 'youtube', url: 'https://www.youtube.com/@guy', video_quality: null })];
+    live = { 3: { ...kickLive(), stream_id: 's3', url: 'https://www.youtube.com/watch?v=abc' } };
+    await recorder.check();
+    const youtube = parts.find((part) => part.url === 'https://www.youtube.com/watch?v=abc');
+    expect(youtube.options.ytdlpArgs).toEqual(['-4', '--proxy', 'http://p:8080']);
+    expect(youtube.options.twitchAuth).toBeNull();
   });
 
   test('a save waits for a clip cutting from the preview, then joins', async () => {
@@ -1036,7 +1067,7 @@ describe('liveRecorder', () => {
       });
       expect(row.youtubeId).toMatch(/^watch-s1-/);
       expect(parts).toHaveLength(1);
-      expect(parts[0].options).toEqual({ preview: true });
+      expect(parts[0].options).toEqual({ preview: true, twitchAuth: null, ytdlpArgs: null });
       expect(recorder.recordingCount()).toBe(0);
       const status = await recorder.status();
       expect(status.recordings[0]).toMatchObject({ videoId: row.id, watch: true, state: 'recording' });

@@ -188,6 +188,51 @@ describe('clip routes', () => {
     expect((await supertest(app).get('/api/live/5/preview/q/360/p001_00000.ts?token=good')).status).toBe(500);
   });
 
+  test('a fragmented-MP4 preview: its init file and segments are served, and a lower quality lists them as MPEG-TS', async () => {
+    const folder = path.join(base, '.recordings', '7', 'preview');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'index.m3u8'), ['#EXTM3U', '#EXT-X-VERSION:6', '#EXT-X-TARGETDURATION:2',
+      '#EXTINF:2.000,', 'p001_00000.ts', '#EXT-X-DISCONTINUITY', '#EXT-X-MAP:URI="p002_init.mp4"', '#EXTINF:2.000,',
+      'p002_00000.m4s', ''].join('\n'));
+    fs.writeFileSync(path.join(folder, 'p002_init.mp4'), 'init');
+    fs.writeFileSync(path.join(folder, 'p002_00000.m4s'), 'fragment');
+    fs.writeFileSync(path.join(folder, 'p001.codec'), 'h264\n');
+    fs.writeFileSync(path.join(folder, 'p002.codec'), 'hevc\n');
+    videos.push({ ...videos[1], id: 7, youtubeId: 'live-7' });
+    const sourceOf = clipMaker.sourceOf.getMockImplementation();
+    clipMaker.sourceOf.mockImplementation(async (video) => (video.id === 7 ? { mode: 'live', work: '/w', seconds: 4 } : sourceOf(video)));
+    const app = makeApp();
+    try {
+      // Only what a browser might not play is named
+      expect((await supertest(app).get('/api/videos/7/clip-source').set(auth)).body.previewCodecs).toEqual(['hevc']);
+      expect((await supertest(app).get('/api/videos/1/clip-source').set(auth)).body.previewCodecs).toEqual([]);
+
+      const init = await supertest(app).get('/api/live/7/preview/p002_init.mp4?token=good');
+      expect(init.status).toBe(200);
+      expect(init.headers['content-type']).toBe('video/mp4');
+      const fragment = await supertest(app).get('/api/live/7/preview/p002_00000.m4s?token=good');
+      expect(fragment.status).toBe(200);
+      expect(fragment.headers['content-type']).toBe('video/iso.segment');
+      for (const name of ['p002_init.mp4.tmp', 'p02_init.mp4', 'p002_00000.mp4', 'init.mp4']) {
+        expect((await supertest(app).get(`/api/live/7/preview/${name}?token=good`)).status).toBe(404);
+      }
+
+      // The init file's link carries the token too, for Safari's own player
+      const source = await supertest(app).get('/api/live/7/preview/index.m3u8?token=good').set('Accept-Encoding', 'identity');
+      expect(source.text).toContain('\n#EXT-X-MAP:URI="p002_init.mp4?token=good"\n');
+      expect(source.text).toContain('\np002_00000.m4s?token=good\n');
+
+      const lower = await supertest(app).get('/api/live/7/preview/q/480/index.m3u8').set(auth).set('Accept-Encoding', 'identity');
+      expect(lower.text).not.toContain('#EXT-X-MAP');
+      expect(lower.text).toContain('\np002_00000.ts\n');
+      expect(lower.text).toContain('\np001_00000.ts\n');
+      // A lower quality serves MPEG-TS names only
+      expect((await supertest(app).get('/api/live/7/preview/q/480/p002_00000.m4s?token=good')).status).toBe(404);
+    } finally {
+      videos.pop();
+    }
+  });
+
   test('a watched stream says so, and each look at it (the editor, the playlist) is counted', async () => {
     const app = makeApp();
     expect((await supertest(app).get('/api/videos/5/clip-source').set(auth)).body.watching).toBe(false);

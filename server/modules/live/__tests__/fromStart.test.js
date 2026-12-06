@@ -45,8 +45,16 @@ test('the format keeps the downloads\' choice and never falls back above the res
   expect(fromStart.format('360', 'h264')).toBe(
     'bestvideo[height<=360][ext=mp4][vcodec^=avc]+bestaudio[ext=m4a]/bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]'
     + '/best[height<=360]/worst');
-  // Twitch's combined formats meet the third choice; plain best would be 1080p60
-  expect(fromStart.format('', 'default')).toBe('bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080]/worst');
+});
+
+test('with no resolution the capture takes the tallest stream in any codec, then Twitch\'s best combined one', () => {
+  // YouTube's 1440p and 2160p live are VP9 only: no [ext=mp4] or avc filter may stand in the way
+  expect(fromStart.format('', 'h264')).toBe('bestvideo+bestaudio[ext=m4a]/bestvideo+bestaudio/best');
+  expect(fromStart.format(undefined, 'default')).toBe(fromStart.format('', 'h264'));
+  const args = fromStart.args('/w/fromstart', 'https://www.youtube.com/watch?v=x', '');
+  expect(args[args.indexOf('-f') + 1]).toBe('bestvideo+bestaudio[ext=m4a]/bestvideo+bestaudio/best');
+  // Height first, so the tallest wins; H.264 only breaks a tie
+  expect(args.slice(args.indexOf('-S'), args.indexOf('-S') + 2)).toEqual(['-S', 'res,vcodec:avc']);
 });
 
 test('the stream start is written beside the capture and read back', () => {

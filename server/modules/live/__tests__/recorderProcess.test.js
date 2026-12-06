@@ -73,6 +73,19 @@ describe('recorderProcess', () => {
     expect(spawn.mock.calls[0][1]).toEqual(['/app/helper/recorder.py', 'record', '/w', 'https://kick.com/x', '480', '--preview']);
   });
 
+  test('sign-in token and yt-dlp options go in the environment, never the arguments', () => {
+    recorderProcess.record('/w', 'https://www.youtube.com/watch?v=x', '', null,
+      { twitchAuth: 'tok', ytdlpArgs: ['-4', '--proxy', 'http://user:pw@p:8080'] });
+    const [, args, options] = spawn.mock.calls[0];
+    expect(args.join(' ')).not.toMatch(/tok|pw@/);
+    expect(options.env).toMatchObject({
+      PATH: '/bin', TRIBUTARY_TWITCH_AUTH: 'tok', TRIBUTARY_YTDLP_ARGS: '["-4","--proxy","http://user:pw@p:8080"]',
+    });
+    spawn.mockClear();
+    recorderProcess.record('/w', 'https://kick.com/x', '', null);
+    expect(spawn.mock.calls[0][2].env).not.toHaveProperty('TRIBUTARY_YTDLP_ARGS');
+  });
+
   test('start runs another helper script beside cli.py', async () => {
     const lines = [];
     const { done } = recorderProcess.start(['cut', '/a.mp4', '/o.mp4', '1', '5'], { script: 'clipcut.py', onLine: (l) => lines.push(l) });
