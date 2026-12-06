@@ -45,9 +45,12 @@ const madeClip = {
   errorMessage: null, createdAt: '2026-12-01T10:00:00.000Z', finishedAt: null,
 };
 
-const answer = (source: any) =>
+const noSound = { step: 1, levels: [], making: false, complete: true };
+const answer = (source: any, sound: any = noSound) =>
   mockGet.mockImplementation((url: string) =>
-    Promise.resolve({ data: url === '/api/clips' ? { clips: [], total: 0 } : source })
+    Promise.resolve({
+      data: url === '/api/clips' ? { clips: [], total: 0 } : url.endsWith('/sound-levels') ? sound : source,
+    })
   );
 
 const renderEditor = () =>
@@ -62,7 +65,7 @@ const renderEditor = () =>
 const mark = (video: HTMLVideoElement, seconds: number, button: string) => {
   Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: seconds });
   fireEvent.timeUpdate(video);
-  return userEvent.click(screen.getByRole('button', { name: button }));
+  return userEvent.click(screen.getByRole('button', { name: new RegExp(`^${button}`) }));
 };
 
 describe('ClipEditor', () => {
@@ -182,7 +185,7 @@ describe('ClipEditor', () => {
     renderEditor();
     const player = await waitFor(() => screen.getByTestId('clip-video') as HTMLVideoElement);
     await userEvent.click(screen.getByRole('checkbox', { name: 'Cut as I add' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Exact cut' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Exact' }));
     await mark(player, 10, 'Set in');
     await mark(player, 20, 'Set out');
     await userEvent.click(screen.getByRole('button', { name: 'Cut clip' }));
@@ -317,11 +320,11 @@ describe('ClipEditor', () => {
       bar.setPointerCapture = jest.fn();
     };
 
-    test('a mouse over a saved file\'s bar shows the time under it and reads its frame from the file', async () => {
+    test('a mouse over the whole-stream bar shows the time under it and reads its frame from the file', async () => {
       answer(fileSource);
       renderEditor();
       await screen.findByTestId('clip-video');
-      const bar = screen.getByRole('slider', { name: 'Timeline' });
+      const bar = screen.getByRole('slider', { name: 'Whole stream' });
       layOut(bar);
       expect(screen.queryByTestId('scrub-preview-time')).toBeNull();
 
@@ -330,7 +333,6 @@ describe('ClipEditor', () => {
       const frame = (await screen.findByTestId('scrub-preview-video')) as HTMLVideoElement;
       await waitFor(() => expect(frame).toHaveAttribute('src', '/api/videos/abc123/stream?token=tok'));
       expect(frame.muted).toBe(true);
-      expect(screen.getByTestId('timeline-hover')).toBeInTheDocument();
       // Hovering does not move the playhead
       expect(screen.getByTestId('timeline-time')).toHaveTextContent('0:00.0');
 
@@ -348,33 +350,97 @@ describe('ClipEditor', () => {
 
       fireEvent.pointerLeave(bar, { pointerType: 'mouse' });
       expect(screen.queryByTestId('scrub-preview-time')).toBeNull();
+      // Out of the page, not only hidden, so no native overlay of the kept frame player stays painted
+      expect(screen.getByTestId('scrub-preview')).toHaveStyle({ display: 'none' });
+      expect(frame).not.toHaveAttribute('controls');
     });
 
-    test('dragging the playhead shows the preview over it in place of its time bubble, and a touch\'s goes when it lifts', async () => {
+    test('pressing and dragging on the whole-stream bar jumps there, and a touch\'s preview goes when it lifts', async () => {
       answer(fileSource);
       renderEditor();
       const player = (await screen.findByTestId('clip-video')) as HTMLVideoElement;
-      const bar = screen.getByRole('slider', { name: 'Timeline' });
+      const bar = screen.getByRole('slider', { name: 'Whole stream' });
       layOut(bar);
 
       fireEvent.pointerDown(bar, { clientX: 300, clientY: 10, pointerType: 'touch', pointerId: 1 });
       expect(player.currentTime).toBe(30);
       expect(screen.getByTestId('scrub-preview-time')).toHaveTextContent('0:30.0');
-      expect(screen.getByTestId('timeline-time')).toHaveStyle({ visibility: 'hidden' });
       fireEvent.pointerMove(bar, { clientX: 360, clientY: 10, pointerType: 'touch', pointerId: 1 });
       expect(player.currentTime).toBe(36);
-      expect(screen.getByTestId('scrub-preview-time')).toHaveTextContent('0:36.0');
+      expect(screen.getByTestId('timeline-time')).toHaveTextContent('0:36.0');
 
       fireEvent.pointerUp(bar, { clientX: 360, clientY: 10, pointerType: 'touch', pointerId: 1 });
       expect(screen.queryByTestId('scrub-preview-time')).toBeNull();
-      expect(screen.getByTestId('timeline-time')).not.toHaveStyle({ visibility: 'hidden' });
+    });
+
+    test('the tape keeps the playhead in the middle: dragging it moves the video the other way, and a press goes to the spot', async () => {
+      answer(fileSource);
+      renderEditor();
+      const player = (await screen.findByTestId('clip-video')) as HTMLVideoElement;
+      const tape = screen.getByRole('slider', { name: 'Tape' });
+      layOut(tape);
+      // 6 minutes across 600 px by default: the playhead at 0:00 sits at 300 px
+
+      // Hovering shows the frame and time under the pointer, and a line on the tape
+      fireEvent.pointerMove(tape, { clientX: 350, clientY: 10, pointerType: 'mouse' });
+      expect(await screen.findByTestId('scrub-preview-time')).toHaveTextContent('0:30.0');
+      expect(screen.getByTestId('timeline-hover')).toBeInTheDocument();
+
+      // Dragged 60 px to the left: 36 seconds later
+      fireEvent.pointerDown(tape, { clientX: 300, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+      fireEvent.pointerMove(tape, { clientX: 240, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+      expect(player.currentTime).toBe(36);
+      expect(screen.queryByTestId('scrub-preview-time')).toBeNull();
+      fireEvent.pointerUp(tape, { clientX: 240, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+
+      // Now 0:36 is in the middle: a press without a drag at 330 px is 18 seconds later
+      fireEvent.pointerDown(tape, { clientX: 330, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+      fireEvent.pointerUp(tape, { clientX: 330, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+      expect(player.currentTime).toBeCloseTo(54);
+    });
+
+    test('on the tape, Shift-dragging marks a range and the tabs drag the in and out', async () => {
+      answer(fileSource);
+      renderEditor();
+      await screen.findByTestId('clip-video');
+      const tape = screen.getByRole('slider', { name: 'Tape' });
+      layOut(tape);
+
+      fireEvent.pointerDown(tape, { clientX: 310, clientY: 10, pointerType: 'mouse', pointerId: 1, shiftKey: true });
+      fireEvent.pointerMove(tape, { clientX: 340, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+      fireEvent.pointerUp(tape, { clientX: 340, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+      expect(screen.getByRole('button', { name: 'Go to the in point' })).toHaveTextContent('0:06.0');
+      expect(screen.getByRole('button', { name: 'Go to the out point' })).toHaveTextContent('0:24.0');
+      expect(screen.getByTestId('timeline-selection')).toBeInTheDocument();
+
+      // The out tab sits at 340 px: grab it and drag it to 350 px
+      fireEvent.pointerDown(tape, { clientX: 342, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+      fireEvent.pointerMove(tape, { clientX: 350, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+      fireEvent.pointerUp(tape, { clientX: 350, clientY: 10, pointerType: 'mouse', pointerId: 1 });
+      expect(screen.getByRole('button', { name: 'Go to the out point' })).toHaveTextContent('0:30.0');
+      expect(screen.getByRole('button', { name: 'Go to the in point' })).toHaveTextContent('0:06.0');
+    });
+
+    test('the tape\'s width is picked with its buttons and remembered', async () => {
+      answer(fileSource);
+      renderEditor();
+      await screen.findByTestId('clip-video');
+      expect(screen.getByRole('button', { name: '6 min' })).toHaveAttribute('aria-pressed', 'true');
+      await userEvent.click(screen.getByRole('button', { name: '1 min' }));
+      expect(screen.getByRole('button', { name: '1 min' })).toHaveAttribute('aria-pressed', 'true');
+      expect(localStorage.getItem('clipTapeSpan')).toBe('60');
+      const tape = screen.getByRole('slider', { name: 'Tape' });
+      layOut(tape);
+      // 1 minute across 600 px: 100 px is 10 seconds
+      fireEvent.pointerMove(tape, { clientX: 400, clientY: 10, pointerType: 'mouse' });
+      expect(await screen.findByTestId('scrub-preview-time')).toHaveTextContent('0:10.0');
     });
 
     test('a recording\'s preview frames come from a second hls.js player of the same playlist, made on the first hover', async () => {
       answer(liveSource);
       renderEditor();
       await waitFor(() => expect(hlsInstances).toHaveLength(1));
-      const bar = screen.getByRole('slider', { name: 'Timeline' });
+      const bar = screen.getByRole('slider', { name: 'Whole stream' });
       layOut(bar);
       // The length comes from the playlist
       const onLevel = hlsInstances[0].on.mock.calls.find(([name]: [string]) => name === 'levelUpdated')[1];
@@ -390,17 +456,55 @@ describe('ClipEditor', () => {
       const xhr = { setRequestHeader: jest.fn() };
       frames.config.xhrSetup(xhr);
       expect(xhr.setRequestHeader).toHaveBeenCalledWith('x-access-token', 'tok');
+      // The part not recorded yet is shown as such on the tape
+      expect(screen.getByText('Not recorded yet')).toBeInTheDocument();
     });
 
     test('an audio download shows only the time, with no frame player', async () => {
       answer({ ...fileSource, audioOnly: true });
       renderEditor();
       await screen.findByTestId('clip-video');
-      const bar = screen.getByRole('slider', { name: 'Timeline' });
+      const bar = screen.getByRole('slider', { name: 'Whole stream' });
       layOut(bar);
       fireEvent.pointerMove(bar, { clientX: 60, clientY: 10, pointerType: 'mouse' });
       expect(await screen.findByTestId('scrub-preview-time')).toHaveTextContent('0:06.0');
       expect(screen.queryByTestId('scrub-preview-video')).toBeNull();
+      expect(screen.getByText('Audio only')).toBeInTheDocument();
+    });
+  });
+
+  describe('sound', () => {
+    test('the tape shows how loud each moment is, with the loudest stretches marked', async () => {
+      // Quiet, with a loud stretch from 30 s to 35 s
+      const levels = Array.from({ length: 60 }, (_, i) => (i >= 30 && i < 35 ? -6 : -40));
+      answer(fileSource, { step: 1, levels, making: false, complete: true });
+      renderEditor();
+      await screen.findByTestId('clip-video');
+      expect(mockGet).toHaveBeenCalledWith('/api/videos/4/sound-levels', { headers: { 'x-access-token': 'tok' } });
+      const lane = await screen.findByTestId('timeline-sound');
+      expect(lane.querySelectorAll('rect')).toHaveLength(20);
+      expect(lane.querySelectorAll('rect.fill-warning')).toHaveLength(2);
+      expect(screen.getAllByTestId('timeline-loud')).toHaveLength(1);
+      expect(screen.getByTestId('timeline-overview-sound')).toBeInTheDocument();
+      expect(screen.getAllByText('Loud')).toHaveLength(2);
+    });
+
+    test('while the server reads the sound the lane says so', async () => {
+      answer(fileSource, { step: 1, levels: [], making: true, complete: false });
+      renderEditor();
+      expect(await screen.findByText('Reading the sound…')).toBeInTheDocument();
+      expect(screen.queryByTestId('timeline-overview-sound')).toBeNull();
+    });
+
+    test('no sound lane when the levels cannot be had', async () => {
+      mockGet.mockImplementation((url: string) =>
+        url.endsWith('/sound-levels')
+          ? Promise.reject(new Error('x'))
+          : Promise.resolve({ data: url === '/api/clips' ? { clips: [], total: 0 } : fileSource })
+      );
+      renderEditor();
+      await screen.findByTestId('clip-video');
+      expect(screen.queryByTestId('timeline-sound')).toBeNull();
     });
   });
 

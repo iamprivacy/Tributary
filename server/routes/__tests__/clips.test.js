@@ -19,6 +19,7 @@ let videos;
 let clipMaker;
 let liveRecorder;
 let previewQuality;
+let soundLevels;
 
 beforeAll(() => {
   base = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'clip-routes-'));
@@ -36,7 +37,7 @@ function makeApp() {
   const verifyToken = (req, res, next) => (req.headers['x-access-token'] === 'good' ? next() : res.status(401).json({ error: 'no token' }));
   const app = express();
   app.use(express.json());
-  app.use(createClipRoutes({ verifyToken, clipMaker, liveRecorder, previewQuality }));
+  app.use(createClipRoutes({ verifyToken, clipMaker, liveRecorder, previewQuality, soundLevels }));
   return app;
 }
 
@@ -66,6 +67,7 @@ beforeEach(() => {
     thumbnailPath: (file) => file.replace(/\.mp4$/, '.jpg'),
   };
   liveRecorder = { workDir: (id) => path.join(base, '.recordings', String(id)), seen: jest.fn() };
+  soundLevels = { get: jest.fn(async () => ({ step: 1, levels: [-20, -30], making: false, complete: true })) };
   previewQuality = {
     HEIGHTS: [1080, 720, 480, 360],
     // A segment the preview has comes back as the source itself here
@@ -76,6 +78,18 @@ beforeEach(() => {
 const auth = { 'x-access-token': 'good' };
 
 describe('clip routes', () => {
+  test('sound-levels gives the levels of the video\'s source, and 404 for no video', async () => {
+    const app = makeApp();
+    const file = await supertest(app).get('/api/videos/1/sound-levels').set(auth);
+    expect(file.status).toBe(200);
+    expect(file.body).toEqual({ step: 1, levels: [-20, -30], making: false, complete: true });
+    expect(soundLevels.get).toHaveBeenCalledWith(1, { mode: 'file', path: '/data/Guy/Me.m4a', seconds: 19 }, false);
+    await supertest(app).get('/api/videos/5/sound-levels').set(auth);
+    expect(soundLevels.get).toHaveBeenLastCalledWith(5, { mode: 'live', work: '/w', seconds: 2 }, true);
+    expect((await supertest(app).get('/api/videos/99/sound-levels').set(auth)).status).toBe(404);
+    expect((await supertest(app).get('/api/videos/1/sound-levels')).status).toBe(401);
+  });
+
   test('clip-source gives the file stream, the live playlist, or nothing', async () => {
     const app = makeApp();
     const file = await supertest(app).get('/api/videos/1/clip-source').set(auth);

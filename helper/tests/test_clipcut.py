@@ -538,3 +538,62 @@ def test_a_bad_scale_is_a_json_error_and_leaves_nothing(monkeypatch, capsys, tmp
     code, answer = scale_main(monkeypatch, capsys, *argv)
     assert code == 1 and 'error' in answer
     assert os.listdir(tmp_path) == []
+
+
+# ==================== Sound levels ====================
+
+def levels_main(monkeypatch, capsys, *argv):
+    monkeypatch.setattr(clipcut.signal, 'signal', lambda *a: None)
+    code = clipcut.main(['clipcut.py', 'levels', *argv])
+    return code, json.loads(capsys.readouterr().out)
+
+
+@needs_ffmpeg
+def test_levels_give_one_level_a_second_loud_then_quiet(tmp_path, monkeypatch, capsys):
+    source = str(tmp_path / 'tone.m4a')
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=d=3', '-f', 'lavfi',
+                    '-i', 'anullsrc=d=2', '-filter_complex', '[0][1]concat=n=2:v=0:a=1', source],
+                   check=True, capture_output=True)
+    code, answer = levels_main(monkeypatch, capsys, source)
+    assert code == 0, answer
+    assert answer['step'] == 1 and answer['start'] == 0
+    levels = answer['levels']
+    assert 5 <= len(levels) <= 6
+    assert all(-25 <= v <= -15 for v in levels[:3])
+    assert all(v == -60 for v in levels[4:])
+
+
+@needs_ffmpeg
+def test_levels_of_a_video_without_sound_are_empty(tmp_path, monkeypatch, capsys):
+    source = str(tmp_path / 'mute.mp4')
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=d=2:s=64x64',
+                    '-pix_fmt', 'yuv420p', source], check=True, capture_output=True)
+    code, answer = levels_main(monkeypatch, capsys, source)
+    assert code == 0, answer
+    assert answer['levels'] == []
+
+
+@needs_ffmpeg
+def test_live_levels_run_across_the_parts_and_carry_on_from_where_they_stopped(tmp_path, monkeypatch, capsys):
+    work = live_work(tmp_path)
+    code, whole = levels_main(monkeypatch, capsys, '-', '--live', work)
+    assert code == 0, whole
+    assert whole['start'] == 0 and len(whole['levels']) == 10
+    assert all(-25 <= v <= -15 for v in whole['levels'])
+    code, later = levels_main(monkeypatch, capsys, '-', '--live', work, '--from', '7')
+    assert code == 0, later
+    assert later['start'] == 7 and len(later['levels']) == 3
+    assert not os.listdir(os.path.join(work, 'preview')) or not any(
+        n.startswith('levels-') for n in os.listdir(os.path.join(work, 'preview')))
+
+
+def test_live_levels_without_a_preview_are_empty(tmp_path, monkeypatch, capsys):
+    code, answer = levels_main(monkeypatch, capsys, '-', '--live', str(tmp_path), '--from', '4')
+    assert code == 0 and answer == {'step': 1, 'start': 4, 'levels': []}
+
+
+@pytest.mark.parametrize('argv', [['levels', 'x', '--from'], ['levels', 'x', '--loud']])
+def test_bad_levels_are_a_json_error(monkeypatch, capsys, argv):
+    monkeypatch.setattr(clipcut.signal, 'signal', lambda *a: None)
+    assert clipcut.main(['clipcut.py', *argv]) == 1
+    assert json.loads(capsys.readouterr().out)['error'].startswith('usage')
