@@ -33,6 +33,15 @@ usage:
       temporary name and put in place only when it plays. The file itself is
       left alone. Prints {"duration": s, "size": bytes}
 
+  clipcut.py levels <source> [--live <work_dir>] [--from <seconds>]
+      How loud the sound is, second by second: one RMS level in dB (-60 to 0,
+      silence and no sound at all are -60) for each second from start. Prints
+        {"step": 1, "start": s, "levels": [dB, ...]}
+      With --live the work folder's preview is read from --from on (<source> is
+      ignored, pass '-'), and only whole seconds of it are given, so a later call
+      from start + len(levels) carries on where this one stopped. A file without
+      sound gives no levels.
+
 On failure the exit status is 1 and stdout holds {"error": "..."}; the error is
 "preview-gone" when --live finds no preview segments for the range (the caller
 cuts from the saved file instead). Logs go to stderr. Imports only its siblings by path, nothing from the helper package.
@@ -43,6 +52,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 from typing import Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -63,7 +73,8 @@ PREVIEW_GONE = 'preview-gone'
 STOPPED = 'Stopped'
 USAGE = ('usage: clipcut.py cut <source> <out> <start> <end> [--title T] [--exact] [--audio] [--hardware] '
          '[--live <work_dir>] [--thumbnail <path>] | clipcut.py shrink <file> <height> [--hardware] '
-         '| clipcut.py scale <segment.ts> <out.ts> <height> | clipcut.py audio <file> <out.mp3>')
+         '| clipcut.py scale <segment.ts> <out.ts> <height> | clipcut.py audio <file> <out.mp3> '
+         '| clipcut.py levels <source> [--live <work_dir>] [--from <seconds>]')
 
 # The ffmpeg now running and whether a stop was asked, for the signal handler
 _state = {'process': None, 'stopped': False}
@@ -345,6 +356,75 @@ def audio(source: str, out: str) -> dict:
     return {'duration': seconds, 'size': os.path.getsize(out)}
 
 
+LEVEL_FLOOR = -60
+LEVELS_TIMEOUT_SECONDS = 2 * 3600
+LEVEL_KEY = 'lavfi.astats.Overall.RMS_level'
+
+
+def has_sound(path: str) -> bool:
+    try:
+        result = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index',
+                                 '-of', 'csv=p=0', path], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    return bool(result.stdout.strip())
+
+
+def _read_levels(source: str) -> list:
+    """One RMS level a second of source's first sound track, read by ffmpeg; none when it has no sound."""
+    if not has_sound(source):
+        return []
+    handle, path = tempfile.mkstemp(prefix='levels-', suffix='.txt')
+    os.close(handle)
+    try:
+        # 8 kHz is plenty for loudness; a frame of 8000 samples is one second
+        # whatever the timestamps say, so the parts of a preview count on
+        _ffmpeg(['-i', source, '-map', '0:a:0?', '-vn', '-af',
+                 'aresample=8000,asetnsamples=n=8000:p=0,astats=metadata=1:reset=1,'
+                 f'ametadata=mode=print:key={LEVEL_KEY}:file={path}', '-f', 'null', '-'],
+                LEVELS_TIMEOUT_SECONDS)
+        with open(path) as f:
+            lines = f.read().splitlines()
+    finally:
+        _remove(path)
+    levels = []
+    for line in lines:
+        if line.startswith(LEVEL_KEY + '='):
+            try:
+                value = float(line.split('=', 1)[1])
+            except ValueError:
+                value = float('-inf')
+            levels.append(LEVEL_FLOOR if value != value else int(round(min(0.0, max(LEVEL_FLOOR, value)))))
+    return levels
+
+
+def levels(source: str, live: Optional[str] = None, start: float = 0.0) -> dict:
+    """How loud each second is, from start (a whole second) on; the answer."""
+    start = max(0, int(start))
+    if not live:
+        if not os.path.isfile(source):
+            raise CutError('The video to read the sound of is not there')
+        return {'step': 1, 'start': 0, 'levels': _read_levels(source)}
+    timeline = preview.read_timeline(live)
+    segments = preview.segments_between(timeline, start, float('inf'))
+    if not segments:
+        return {'step': 1, 'start': start, 'levels': []}
+    playlist = os.path.join(preview.preview_dir(live), f'levels-{os.getpid()}.m3u8')
+    try:
+        with open(playlist, 'w') as f:
+            f.write(preview.playlist_text(segments, ended=True))
+        found = _read_levels(playlist)
+    finally:
+        _remove(playlist)
+    if not found:
+        return {'step': 1, 'start': start, 'levels': []}
+    # Frame i is second segments[0].start + i; give from start to the last whole second
+    first = segments[0].start
+    skip = max(0, int(round(start - first)))
+    whole = int(preview.timeline_seconds(timeline) - first)
+    return {'step': 1, 'start': start, 'levels': found[skip:whole]}
+
+
 def _stop(_signum, _frame):
     _state['stopped'] = True
     process = _state['process']
@@ -372,6 +452,15 @@ def run(argv) -> dict:
         if not argv[4].isdigit():
             raise CutError(USAGE)
         return scale(argv[2], argv[3], int(argv[4]))
+    if len(argv) >= 3 and argv[1] == 'levels':
+        rest, options = list(argv[3:]), {}
+        while rest:
+            option = rest.pop(0)
+            if option in ('--live', '--from') and rest:
+                options[option[2:]] = rest.pop(0)
+            else:
+                raise CutError(USAGE)
+        return levels(argv[2], live=options.get('live'), start=_number(options.get('from', '0')))
     if len(argv) >= 4 and argv[1] == 'shrink':
         if argv[4:] not in ([], ['--hardware']) or not argv[3].isdigit():
             raise CutError(USAGE)
