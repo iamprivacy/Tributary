@@ -6,12 +6,14 @@
 // to move through the video, scroll over it to scrub, press a spot to go there,
 // drag the in and out tabs to trim, or Shift-drag to mark a range. Over either
 // bar the frame and time under the pointer show above it. Under the frames, how
-// loud each moment is (read on the server), with the loudest stretches marked.
+// loud each moment is (read on the server), as a meter ribbon: left channel
+// above the line, right below, green to yellow to red.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Typography } from '../ui';
 import { formatClipTime, type SoundLevels } from './clipsApi';
 import FrameStrip from './FrameStrip';
 import ScrubPreview, { type ScrubPreviewSource } from './ScrubPreview';
+import SoundRibbon, { levelRange, meterColour } from './SoundRibbon';
 
 export type BlockState = 'queued' | 'making' | 'ready' | 'failed';
 
@@ -51,42 +53,9 @@ const CLICK_PIXELS = 4;
 // How near a tab a press grabs it, in pixels
 const GRAB_PIXELS = 10;
 
-// The sound lane is a waveform of about this many points across the tape and across the whole stream
-const TAPE_POINTS = 700;
-const OVERVIEW_POINTS = 900;
-const SILENT = -60;
-// The loudest tenth of the stream is marked loud, but never anything quieter than this
-const LOUD_SHARE = 0.1;
-const LOUD_FLOOR = -35;
-
-// Each point is the loudest level of the stretch it stands for, on a fixed grid so panning does not shimmer
-interface WavePoint {
-  at: number;
-  level: number;
-}
-function wave(levels: number[], step: number, from: number, to: number, points: number): WavePoint[] {
-  const per = Math.max(1, Math.round((to - from) / step / points));
-  const first = Math.max(0, Math.floor(from / step / per) - 1);
-  const last = Math.min(Math.ceil(levels.length / per), Math.ceil(to / step / per) + 1);
-  const out: WavePoint[] = [];
-  for (let k = first; k < last; k += 1) {
-    let level = SILENT;
-    const end = Math.min(levels.length, (k + 1) * per);
-    for (let i = k * per; i < end; i += 1) level = Math.max(level, levels[i]);
-    out.push({ at: (k + 0.5) * per * step, level });
-  }
-  return out;
-}
-// Half the height of the wave at a level, out of 0.5: louder is taller, on the dB scale
-const amplitude = (level: number) => Math.max(0.015, ((level - SILENT) / -SILENT) * 0.48);
-// A closed shape mirrored about the middle; keep limits which levels show (the rest lie flat)
-function wavePath(points: WavePoint[], keep: (level: number) => boolean = () => true) {
-  if (!points.length) return '';
-  const half = (p: WavePoint) => (keep(p.level) ? amplitude(p.level) : 0);
-  const top = points.map((p, i) => `${i ? 'L' : 'M'}${p.at.toFixed(2)} ${(0.5 - half(p)).toFixed(3)}`);
-  const bottom = points.slice().reverse().map((p) => `L${p.at.toFixed(2)} ${(0.5 + half(p)).toFixed(3)}`);
-  return `${top.join('')}${bottom.join('')}Z`;
-}
+// The sound ribbon has about this many points across the tape and across the whole stream
+const TAPE_POINTS = 600;
+const OVERVIEW_POINTS = 800;
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
@@ -116,7 +85,7 @@ interface TapeTimelineProps {
   onRange: (from: number, to: number) => void;
   // What the frames are read from; null shows only times
   preview: ScrubPreviewSource | null;
-  // How loud each second is; null shows no sound lane
+  // How loud each moment of each channel is; null shows no sound lane
   sound?: SoundLevels | null;
 }
 
@@ -136,6 +105,7 @@ export default function TapeTimeline({
   const holder = useRef<HTMLDivElement>(null);
   const overview = useRef<HTMLDivElement>(null);
   const tape = useRef<HTMLDivElement>(null);
+  const frames = useRef<HTMLDivElement>(null);
   const drag = useRef<{ kind: 'pan' | 'in' | 'out' | 'range'; x: number; from: number; moved: boolean } | null>(null);
   const overviewDrag = useRef(false);
 
@@ -219,40 +189,17 @@ export default function TapeTimeline({
 
   const shown = (seconds: number) => seconds >= left && seconds <= left + span;
 
-  // Loud is the loudest tenth of what has been read so far
-  const levels = useMemo(() => sound?.levels ?? [], [sound]);
+  const leftLevels = useMemo(() => sound?.left ?? [], [sound]);
+  const rightLevels = sound?.right ?? null;
   const levelStep = sound?.step || 1;
-  const loud = useMemo(() => {
-    if (!levels.length) return 0;
-    const sorted = [...levels].sort((a, b) => a - b);
-    return Math.max(LOUD_FLOOR, sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * (1 - LOUD_SHARE)))]);
-  }, [levels]);
-  const isLoud = (level: number) => level >= loud;
-  const tapeWave = wave(levels, levelStep, left, left + span, TAPE_POINTS);
-  // A label over the start of each loud stretch the tape shows, spaced apart, ignoring blips shorter than a second
-  const loudLabels: number[] = [];
-  {
-    let runStart: number | null = null;
-    tapeWave.forEach((point, i) => {
-      if (isLoud(point.level)) {
-        if (runStart === null) runStart = point.at;
-      } else runStart = null;
-      const next = tapeWave[i + 1];
-      const ends = runStart !== null && (!next || !isLoud(next.level));
-      const lastLabel = loudLabels[loudLabels.length - 1];
-      if (ends && runStart !== null && point.at - runStart >= Math.min(1, span / 120)
-        && (lastLabel === undefined || runStart - lastLabel >= span / 8)) {
-        loudLabels.push(Math.max(runStart, left));
-      }
-    });
-  }
-  const overviewWave = useMemo(
-    () => (length > 0 ? wave(levels, levelStep, 0, length, OVERVIEW_POINTS) : []),
-    [levels, levelStep, length]
-  );
+  // Heights follow this stream's own range, from its quiet floor to its loudest
+  const range = useMemo(() => levelRange(leftLevels, rightLevels), [leftLevels, rightLevels]);
+  const hasSound = leftLevels.length > 0;
   const soundLane = sound !== null;
-  // The preview sits over the tape's top when the pointer is on it
-  const tapeTop = tape.current && holder.current ? holder.current.clientHeight - tape.current.offsetTop : undefined;
+  // Over the tape the preview sits just above its frames, over the ruler, next to the pointer
+  const tapeTop = tape.current && holder.current
+    ? holder.current.clientHeight - tape.current.offsetTop - (frames.current?.offsetTop ?? 0) + 6
+    : undefined;
   const hoverOnTape = hover?.on === 'tape' && !panning;
 
   return (
@@ -300,17 +247,18 @@ export default function TapeTimeline({
           }}
           onPointerLeave={() => !overviewDrag.current && setHover(null)}
         >
-          {overviewWave.length > 0 && (
-            <svg
-              data-testid="timeline-overview-sound"
-              className="absolute inset-0 h-full w-full pointer-events-none"
-              viewBox={`0 0 ${Math.max(length, 1)} 1`}
-              preserveAspectRatio="none"
-              aria-hidden
-            >
-              <path d={wavePath(overviewWave)} className="fill-foreground/20" />
-              <path d={wavePath(overviewWave, isLoud)} className="fill-warning/60" />
-            </svg>
+          {hasSound && length > 0 && (
+            <SoundRibbon
+              testId="timeline-overview-sound"
+              className="absolute inset-0 h-full w-full pointer-events-none opacity-70"
+              left={leftLevels}
+              right={rightLevels}
+              step={levelStep}
+              from={0}
+              to={length}
+              points={OVERVIEW_POINTS}
+              range={range}
+            />
           )}
           {blocks.map((block) => (
             <div
@@ -419,7 +367,7 @@ export default function TapeTimeline({
             ))}
           </div>
 
-          <div className="relative mt-1.5 h-16 overflow-hidden rounded-md bg-black">
+          <div ref={frames} className="relative mt-1.5 h-16 overflow-hidden rounded-md bg-black">
             {preview?.audioOnly ? (
               <div className="absolute inset-0 flex items-center justify-center bg-muted text-xs text-muted-foreground">Audio only</div>
             ) : (
@@ -468,27 +416,19 @@ export default function TapeTimeline({
 
           {soundLane && (
             <div data-testid="timeline-sound" className="relative mt-1 h-12 overflow-hidden rounded-md bg-muted/60">
-              <svg
-                className="absolute inset-0 h-full w-full pointer-events-none"
-                viewBox={`${left} 0 ${span} 1`}
-                preserveAspectRatio="none"
-                aria-hidden
-              >
-                <line x1={left} x2={left + span} y1={0.5} y2={0.5} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-                <path data-testid="timeline-wave" d={wavePath(tapeWave)} className="fill-muted-foreground/70" />
-                <path data-testid="timeline-wave-loud" d={wavePath(tapeWave, isLoud)} className="fill-warning" />
-              </svg>
-              {loudLabels.map((seconds) => (
-                <span
-                  key={seconds}
-                  data-testid="timeline-loud"
-                  className="absolute top-0.5 ml-0.5 pointer-events-none text-[10px] font-semibold leading-3 text-warning"
-                  style={{ left: on(seconds) }}
-                >
-                  Loud
-                </span>
-              ))}
-              {!levels.length && (
+              {hasSound && (
+                <SoundRibbon
+                  testId="timeline-wave"
+                  left={leftLevels}
+                  right={rightLevels}
+                  step={levelStep}
+                  from={left}
+                  to={left + span}
+                  points={TAPE_POINTS}
+                  range={range}
+                />
+              )}
+              {!hasSound && (
                 <div className="absolute inset-0 flex items-center justify-center text-[11px] text-muted-foreground">
                   {sound?.making ? 'Reading the sound…' : sound?.complete ? 'No sound' : 'Sound comes in as it records'}
                 </div>
@@ -500,9 +440,14 @@ export default function TapeTimeline({
                   style={{ left: on(inPoint), width: `calc(${on(outPoint)} - ${on(inPoint)})` }}
                 />
               )}
-              <span className="absolute bottom-0.5 left-1.5 pointer-events-none text-[10px] uppercase tracking-wide text-muted-foreground">
-                Sound
-              </span>
+              {hasSound && (
+                <>
+                  <span className="absolute left-1.5 top-0.5 pointer-events-none text-[9px] font-semibold leading-3 text-white/50">L</span>
+                  <span className="absolute bottom-0.5 left-1.5 pointer-events-none text-[9px] font-semibold leading-3 text-white/50">
+                    {rightLevels ? 'R' : 'Mono'}
+                  </span>
+                </>
+              )}
             </div>
           )}
 
@@ -539,14 +484,22 @@ export default function TapeTimeline({
         />
       </div>
 
-      {(blocks.length > 0 || selection || levels.length > 0) && (
+      {(blocks.length > 0 || selection || hasSound) && (
         <Typography variant="caption" color="text.secondary" component="div" className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
           <Swatch className="bg-primary" label="Marked" />
           <Swatch className="bg-warning/10 border border-dashed border-warning" label="Queued" />
           <Swatch className="bg-info" label="Being made" />
           <Swatch className="bg-success" label="Ready" />
           <Swatch className="bg-destructive" label="Failed" />
-          {levels.length > 0 && <Swatch className="bg-warning" label="Loud" />}
+          {hasSound && (
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-block h-2.5 w-7 rounded-sm"
+                style={{ background: `linear-gradient(90deg, ${meterColour(-30)}, ${meterColour(-12)}, ${meterColour(-1)})` }}
+              />
+              Sound, quiet to loud
+            </span>
+          )}
         </Typography>
       )}
     </Box>

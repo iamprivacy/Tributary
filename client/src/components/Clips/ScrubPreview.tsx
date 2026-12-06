@@ -2,7 +2,8 @@
 // timeline, while the pointer moves over it or drags the playhead.
 //
 // The frame comes from a second, muted player of the same source as the
-// editor's (the saved file, or the recording's preview through hls.js), so a
+// editor's, never shown itself: each frame it seeks to is drawn on a canvas,
+// since browsers paint a play button over a paused video on some systems. It is (the saved file, or the recording's preview through hls.js), so a
 // frame lands on the same timeline as the playhead, a recording's parts
 // included. That player is made the first time the pointer comes over the bar
 // and kept; a new source is attached to it. It only reads what the editor's player
@@ -43,6 +44,7 @@ function frameSize(ratio: number) {
 
 export default function ScrubPreview({ source, hover, width, bottom }: ScrubPreviewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   // Made the first time the pointer comes over the bar, then kept
   const [active, setActive] = useState(false);
   const [ratio, setRatio] = useState(DEFAULT_RATIO);
@@ -135,6 +137,12 @@ export default function ScrubPreview({ source, hover, width, bottom }: ScrubPrev
 
   const onSeeked = () => {
     seeking.current = false;
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d');
+    if (video && canvas && context && video.videoWidth > 0) {
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    }
     setHasFrame(true);
     seekToWanted();
   };
@@ -148,6 +156,7 @@ export default function ScrubPreview({ source, hover, width, bottom }: ScrubPrev
   const size = frameSize(ratio);
   // Just the time is about this wide
   const half = (withFrame ? size.width : 64) / 2;
+  const scale = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
   const left = hover ? Math.min(Math.max(hover.x, half), Math.max(half, width - half)) : 0;
 
   if (!showsFrames && !hover) return null;
@@ -156,7 +165,7 @@ export default function ScrubPreview({ source, hover, width, bottom }: ScrubPrev
     <div
       data-testid="scrub-preview"
       aria-hidden
-      className="absolute bottom-full mb-9 -translate-x-1/2 pointer-events-none z-10 flex flex-col items-center"
+      className="absolute bottom-full mb-2 -translate-x-1/2 pointer-events-none z-10 flex flex-col items-center"
       // Taken out of the page, not only hidden, while the pointer is off the bar:
       // a video's native overlay can still paint under visibility: hidden, which
       // left a frame stuck at the bar's left edge after the player's source changed
@@ -168,6 +177,7 @@ export default function ScrubPreview({ source, hover, width, bottom }: ScrubPrev
           className="relative overflow-hidden rounded-md border-2 border-foreground bg-black shadow-lg"
           style={{ width: size.width, height: size.height, display: withFrame ? undefined : 'none' }}
         >
+          {/* Only read from: never painted, so no browser can draw its play button */}
           <video
             ref={videoRef}
             data-testid="scrub-preview-video"
@@ -178,18 +188,29 @@ export default function ScrubPreview({ source, hover, width, bottom }: ScrubPrev
             disablePictureInPicture
             disableRemotePlayback
             tabIndex={-1}
-            className="scrub-preview-video block h-full w-full object-contain"
-            style={{ opacity: hasFrame ? 1 : 0 }}
+            className="scrub-preview-video"
+            style={{ display: 'none' }}
             onLoadedMetadata={onLoadedMetadata}
             onSeeked={onSeeked}
             onError={onError}
           />
+          <canvas
+            ref={canvasRef}
+            data-testid="scrub-preview-frame"
+            width={size.width * scale}
+            height={size.height * scale}
+            className="block h-full w-full"
+            style={{ opacity: hasFrame ? 1 : 0 }}
+          />
         </div>
       )}
       {hover && (
+        // Over the frame's foot when there is one, so the frame sits right by the bar
         <span
           data-testid="scrub-preview-time"
-          className="mt-1 whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-xs font-bold tabular-nums text-background"
+          className={`whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-xs font-bold tabular-nums text-background ${
+            withFrame && active ? 'absolute bottom-1.5' : ''
+          }`}
         >
           {formatClipTime(hover.seconds, true)}
         </span>

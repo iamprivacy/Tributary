@@ -72,10 +72,12 @@ const auth = (token: string | null) => ({ 'x-access-token': token ?? '' });
 export const getClipSource = async (token: string | null, videoId: number | string) =>
   (await axios.get<ClipSource>(`/api/videos/${videoId}/clip-source`, { headers: auth(token) })).data;
 
-// How loud each second is, in dB from -60 (silent) to 0; ask again while making
+// How loud each step (in seconds) of each channel is, in dB from -60 (silent) to 0; right is null when
+// the sound is mono. Ask again while making
 export interface SoundLevels {
   step: number;
-  levels: number[];
+  left: number[];
+  right: number[] | null;
   making: boolean;
   complete: boolean;
 }
