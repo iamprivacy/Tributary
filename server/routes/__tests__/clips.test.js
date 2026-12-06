@@ -67,7 +67,7 @@ beforeEach(() => {
     thumbnailPath: (file) => file.replace(/\.mp4$/, '.jpg'),
   };
   liveRecorder = { workDir: (id) => path.join(base, '.recordings', String(id)), seen: jest.fn() };
-  soundLevels = { get: jest.fn(async () => ({ step: 1, levels: [-20, -30], making: false, complete: true })) };
+  soundLevels = { get: jest.fn(async () => ({ step: 0.2, left: [-20, -30], right: null, making: false, complete: true })) };
   previewQuality = {
     HEIGHTS: [1080, 720, 480, 360],
     // A segment the preview has comes back as the source itself here
@@ -82,7 +82,7 @@ describe('clip routes', () => {
     const app = makeApp();
     const file = await supertest(app).get('/api/videos/1/sound-levels').set(auth);
     expect(file.status).toBe(200);
-    expect(file.body).toEqual({ step: 1, levels: [-20, -30], making: false, complete: true });
+    expect(file.body).toEqual({ step: 0.2, left: [-20, -30], right: null, making: false, complete: true });
     expect(soundLevels.get).toHaveBeenCalledWith(1, { mode: 'file', path: '/data/Guy/Me.m4a', seconds: 19 }, false);
     await supertest(app).get('/api/videos/5/sound-levels').set(auth);
     expect(soundLevels.get).toHaveBeenLastCalledWith(5, { mode: 'live', work: '/w', seconds: 2 }, true);

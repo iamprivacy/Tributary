@@ -557,10 +557,26 @@ def test_levels_give_one_level_a_second_loud_then_quiet(tmp_path, monkeypatch, c
     code, answer = levels_main(monkeypatch, capsys, source)
     assert code == 0, answer
     assert answer['step'] == 0.2 and answer['start'] == 0
-    levels = answer['levels']
+    # The tone is mono: one channel, no right
+    assert answer['right'] is None
+    levels = answer['left']
     assert 25 <= len(levels) <= 27
     assert all(-25 <= v <= -15 for v in levels[:15])
     assert all(v == -60 for v in levels[16:25])
+
+
+@needs_ffmpeg
+def test_levels_give_the_left_and_right_channels_apart(tmp_path, monkeypatch, capsys):
+    source = str(tmp_path / 'left.m4a')
+    # A tone on the left only, silence on the right
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=300:d=2', '-f', 'lavfi',
+                    '-i', 'anullsrc=cl=mono:d=2', '-filter_complex', '[0][1]join=inputs=2:channel_layout=stereo',
+                    source], check=True, capture_output=True)
+    code, answer = levels_main(monkeypatch, capsys, source)
+    assert code == 0, answer
+    assert len(answer['left']) == len(answer['right']) >= 10
+    assert all(-25 <= v <= -15 for v in answer['left'][:9])
+    assert all(v == -60 for v in answer['right'])
 
 
 @needs_ffmpeg
@@ -570,7 +586,7 @@ def test_levels_of_a_video_without_sound_are_empty(tmp_path, monkeypatch, capsys
                     '-pix_fmt', 'yuv420p', source], check=True, capture_output=True)
     code, answer = levels_main(monkeypatch, capsys, source)
     assert code == 0, answer
-    assert answer['levels'] == []
+    assert answer['left'] == [] and answer['right'] is None
 
 
 @needs_ffmpeg
@@ -578,19 +594,19 @@ def test_live_levels_run_across_the_parts_and_carry_on_from_where_they_stopped(t
     work = live_work(tmp_path)
     code, whole = levels_main(monkeypatch, capsys, '-', '--live', work)
     assert code == 0, whole
-    assert whole['start'] == 0 and len(whole['levels']) == 50
-    assert all(-25 <= v <= -15 for v in whole['levels'])
+    assert whole['start'] == 0 and len(whole['left']) == 50
+    assert all(-25 <= v <= -15 for v in whole['left'])
     code, later = levels_main(monkeypatch, capsys, '-', '--live', work, '--from', '7.2')
     assert code == 0, later
-    assert later['start'] == 7.2 and len(later['levels']) == 14
-    assert later['levels'] == whole['levels'][36:]
+    assert later['start'] == 7.2 and len(later['left']) == 14
+    assert later['left'] == whole['left'][36:]
     assert not os.listdir(os.path.join(work, 'preview')) or not any(
         n.startswith('levels-') for n in os.listdir(os.path.join(work, 'preview')))
 
 
 def test_live_levels_without_a_preview_are_empty(tmp_path, monkeypatch, capsys):
     code, answer = levels_main(monkeypatch, capsys, '-', '--live', str(tmp_path), '--from', '4')
-    assert code == 0 and answer == {'step': 0.2, 'start': 4, 'levels': []}
+    assert code == 0 and answer == {'step': 0.2, 'start': 4, 'left': [], 'right': None}
 
 
 @pytest.mark.parametrize('argv', [['levels', 'x', '--from'], ['levels', 'x', '--loud']])
