@@ -51,28 +51,42 @@ const CLICK_PIXELS = 4;
 // How near a tab a press grabs it, in pixels
 const GRAB_PIXELS = 10;
 
-// The sound lane's bars: about this many across the tape and across the whole stream
-const TAPE_BARS = 120;
-const OVERVIEW_BARS = 200;
+// The sound lane is a waveform of about this many points across the tape and across the whole stream
+const TAPE_POINTS = 700;
+const OVERVIEW_POINTS = 900;
 const SILENT = -60;
 // The loudest tenth of the stream is marked loud, but never anything quieter than this
 const LOUD_SHARE = 0.1;
 const LOUD_FLOOR = -35;
 
-// The loudest second in each bar of width seconds, on a grid from 0, for bars first to last
-function bars(levels: number[], width: number, first: number, last: number) {
-  const out: { at: number; level: number }[] = [];
-  for (let k = Math.max(0, first); k <= last; k += 1) {
-    const from = Math.floor(k * width);
-    const to = Math.min(levels.length, Math.max(from + 1, Math.floor((k + 1) * width)));
-    if (from >= levels.length) break;
+// Each point is the loudest level of the stretch it stands for, on a fixed grid so panning does not shimmer
+interface WavePoint {
+  at: number;
+  level: number;
+}
+function wave(levels: number[], step: number, from: number, to: number, points: number): WavePoint[] {
+  const per = Math.max(1, Math.round((to - from) / step / points));
+  const first = Math.max(0, Math.floor(from / step / per) - 1);
+  const last = Math.min(Math.ceil(levels.length / per), Math.ceil(to / step / per) + 1);
+  const out: WavePoint[] = [];
+  for (let k = first; k < last; k += 1) {
     let level = SILENT;
-    for (let i = from; i < to; i += 1) level = Math.max(level, levels[i]);
-    out.push({ at: k * width, level });
+    const end = Math.min(levels.length, (k + 1) * per);
+    for (let i = k * per; i < end; i += 1) level = Math.max(level, levels[i]);
+    out.push({ at: (k + 0.5) * per * step, level });
   }
   return out;
 }
-const barHeight = (level: number) => Math.max(0.04, (level - SILENT) / -SILENT);
+// Half the height of the wave at a level, out of 0.5: louder is taller, on the dB scale
+const amplitude = (level: number) => Math.max(0.015, ((level - SILENT) / -SILENT) * 0.48);
+// A closed shape mirrored about the middle; keep limits which levels show (the rest lie flat)
+function wavePath(points: WavePoint[], keep: (level: number) => boolean = () => true) {
+  if (!points.length) return '';
+  const half = (p: WavePoint) => (keep(p.level) ? amplitude(p.level) : 0);
+  const top = points.map((p, i) => `${i ? 'L' : 'M'}${p.at.toFixed(2)} ${(0.5 - half(p)).toFixed(3)}`);
+  const bottom = points.slice().reverse().map((p) => `L${p.at.toFixed(2)} ${(0.5 + half(p)).toFixed(3)}`);
+  return `${top.join('')}${bottom.join('')}Z`;
+}
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
@@ -207,24 +221,34 @@ export default function TapeTimeline({
 
   // Loud is the loudest tenth of what has been read so far
   const levels = useMemo(() => sound?.levels ?? [], [sound]);
+  const levelStep = sound?.step || 1;
   const loud = useMemo(() => {
     if (!levels.length) return 0;
     const sorted = [...levels].sort((a, b) => a - b);
     return Math.max(LOUD_FLOOR, sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * (1 - LOUD_SHARE)))]);
   }, [levels]);
-  const barWidth = Math.max(1, span / TAPE_BARS);
-  const tapeBars = bars(levels, barWidth, Math.floor(left / barWidth), Math.ceil((left + span) / barWidth));
-  // A label over the start of each loud stretch the tape shows, spaced apart
+  const isLoud = (level: number) => level >= loud;
+  const tapeWave = wave(levels, levelStep, left, left + span, TAPE_POINTS);
+  // A label over the start of each loud stretch the tape shows, spaced apart, ignoring blips shorter than a second
   const loudLabels: number[] = [];
-  tapeBars.forEach((bar, i) => {
-    const starts = bar.level >= loud && (i === 0 || tapeBars[i - 1].level < loud);
-    const last = loudLabels[loudLabels.length - 1];
-    if (starts && (last === undefined || bar.at - last >= span / 8)) loudLabels.push(Math.max(bar.at, left));
-  });
-  const overviewWidth = length > 0 ? Math.max(1, length / OVERVIEW_BARS) : 1;
-  const overviewBars = useMemo(
-    () => (length > 0 ? bars(levels, overviewWidth, 0, Math.ceil(length / overviewWidth)) : []),
-    [levels, length, overviewWidth]
+  {
+    let runStart: number | null = null;
+    tapeWave.forEach((point, i) => {
+      if (isLoud(point.level)) {
+        if (runStart === null) runStart = point.at;
+      } else runStart = null;
+      const next = tapeWave[i + 1];
+      const ends = runStart !== null && (!next || !isLoud(next.level));
+      const lastLabel = loudLabels[loudLabels.length - 1];
+      if (ends && runStart !== null && point.at - runStart >= Math.min(1, span / 120)
+        && (lastLabel === undefined || runStart - lastLabel >= span / 8)) {
+        loudLabels.push(Math.max(runStart, left));
+      }
+    });
+  }
+  const overviewWave = useMemo(
+    () => (length > 0 ? wave(levels, levelStep, 0, length, OVERVIEW_POINTS) : []),
+    [levels, levelStep, length]
   );
   const soundLane = sound !== null;
   // The preview sits over the tape's top when the pointer is on it
@@ -276,7 +300,7 @@ export default function TapeTimeline({
           }}
           onPointerLeave={() => !overviewDrag.current && setHover(null)}
         >
-          {overviewBars.length > 0 && (
+          {overviewWave.length > 0 && (
             <svg
               data-testid="timeline-overview-sound"
               className="absolute inset-0 h-full w-full pointer-events-none"
@@ -284,16 +308,8 @@ export default function TapeTimeline({
               preserveAspectRatio="none"
               aria-hidden
             >
-              {overviewBars.map((bar) => (
-                <rect
-                  key={bar.at}
-                  x={bar.at}
-                  width={overviewWidth * 0.8}
-                  y={1 - barHeight(bar.level) * 0.85}
-                  height={barHeight(bar.level) * 0.85}
-                  className={bar.level >= loud ? 'fill-warning/50' : 'fill-foreground/15'}
-                />
-              ))}
+              <path d={wavePath(overviewWave)} className="fill-foreground/20" />
+              <path d={wavePath(overviewWave, isLoud)} className="fill-warning/60" />
             </svg>
           )}
           {blocks.map((block) => (
@@ -451,23 +467,16 @@ export default function TapeTimeline({
           </div>
 
           {soundLane && (
-            <div data-testid="timeline-sound" className="relative mt-1 h-9 overflow-hidden rounded-md bg-muted/60">
+            <div data-testid="timeline-sound" className="relative mt-1 h-12 overflow-hidden rounded-md bg-muted/60">
               <svg
                 className="absolute inset-0 h-full w-full pointer-events-none"
                 viewBox={`${left} 0 ${span} 1`}
                 preserveAspectRatio="none"
                 aria-hidden
               >
-                {tapeBars.map((bar) => (
-                  <rect
-                    key={bar.at}
-                    x={bar.at}
-                    width={barWidth * 0.75}
-                    y={1 - barHeight(bar.level) * 0.8}
-                    height={barHeight(bar.level) * 0.8}
-                    className={bar.level >= loud ? 'fill-warning' : 'fill-muted-foreground/60'}
-                  />
-                ))}
+                <line x1={left} x2={left + span} y1={0.5} y2={0.5} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                <path data-testid="timeline-wave" d={wavePath(tapeWave)} className="fill-muted-foreground/70" />
+                <path data-testid="timeline-wave-loud" d={wavePath(tapeWave, isLoud)} className="fill-warning" />
               </svg>
               {loudLabels.map((seconds) => (
                 <span

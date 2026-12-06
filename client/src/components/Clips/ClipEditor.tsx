@@ -21,6 +21,7 @@ import {
   Scissors as ClipIcon,
   SkipBack,
   SkipForward,
+  VolumeX,
 } from '../../lib/icons';
 import {
   Alert,
@@ -59,6 +60,8 @@ import TapeTimeline, { type BlockState, type TimelineBlock } from './TapeTimelin
 // The editor reloads the source this often while a stream records, in
 // case the event that it was saved is missed
 const SOURCE_POLL_MS = 15000;
+// A stream starts with its sound on at this volume
+const START_VOLUME = 0.5;
 // The sound levels while the server reads them, and while a stream records
 const SOUND_MAKING_MS = 3000;
 const SOUND_RECORDING_MS = 10000;
@@ -252,6 +255,28 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
     if (mode !== 'live' || height <= 0) return;
     if (playingHeight === null || height < playingHeight) setSourceHeight(height);
   };
+  // Whether the stream's start volume was set, and whether the browser made it start muted
+  const volumeSet = useRef(false);
+  const [mutedByBrowser, setMutedByBrowser] = useState(false);
+  const unmute = useCallback(() => {
+    const video = videoRef.current;
+    if (video) {
+      video.muted = false;
+      video.volume = video.volume || START_VOLUME;
+    }
+    setMutedByBrowser(false);
+  }, []);
+  useEffect(() => {
+    if (!mutedByBrowser) return;
+    const onFirst = () => unmute();
+    document.addEventListener('pointerdown', onFirst, { once: true, capture: true });
+    document.addEventListener('keydown', onFirst, { once: true, capture: true });
+    return () => {
+      document.removeEventListener('pointerdown', onFirst, { capture: true });
+      document.removeEventListener('keydown', onFirst, { capture: true });
+    };
+  }, [mutedByBrowser, unmute]);
+
   // Read when the player starts; keeping a watch must not start the player again
   const watchingRef = useRef(false);
   watchingRef.current = Boolean(source?.watching);
@@ -272,15 +297,23 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
     const playIfWasPlaying = () => {
       if (startPlaying) video.play().catch(() => {});
     };
-    // A watch was opened to look at the stream: it plays by itself, muted where the browser only allows that
+    // A watch was opened to look at the stream: it plays by itself, with sound at half volume. A browser
+    // that only lets a page start a video muted gets it muted, and the sound comes on at the first click or key
     const playIfWatching = () => {
       if (!watchingRef.current || startAt !== null) return;
       video.play().catch(() => {
         video.muted = true;
+        setMutedByBrowser(true);
         video.play().catch(() => {});
       });
     };
 
+    if (mode === 'live' && !volumeSet.current) {
+      // A stream starts with its sound on, at half volume; a quality switch keeps what was chosen
+      volumeSet.current = true;
+      video.muted = false;
+      video.volume = START_VOLUME;
+    }
     if (mode === 'live') {
       void import('hls.js').then(({ default: Hls }) => {
         if (cancelled) return;
@@ -669,7 +702,20 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                 onResize={onResize}
                 onPlay={() => setPaused(false)}
                 onPause={() => setPaused(true)}
+                onVolumeChange={(event) => !event.currentTarget.muted && setMutedByBrowser(false)}
               />
+              {mutedByBrowser && (
+                <Button
+                  size="small"
+                  variant="contained"
+                  color="inherit"
+                  onClick={unmute}
+                  className="absolute right-2 top-2"
+                  startIcon={<VolumeX size={14} />}
+                >
+                  Turn sound on
+                </Button>
+              )}
             </Box>
             {playerError && (
               <Alert severity="error" className="mt-2">
