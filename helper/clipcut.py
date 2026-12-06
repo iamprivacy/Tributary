@@ -35,11 +35,12 @@ usage:
 
   clipcut.py levels <source> [--live <work_dir>] [--from <seconds>]
       How loud the sound is, a fifth of a second at a time: one RMS level in dB
-      (-60 to 0, silence is -60) for each step from start. Prints
-        {"step": 0.2, "start": s, "levels": [dB, ...]}
+      (-60 to 0, silence is -60) for each step from start, for the left and the
+      right channel (right is null when the sound is mono). Prints
+        {"step": 0.2, "start": s, "left": [dB, ...], "right": [dB, ...] or null}
       With --live the work folder's preview is read from --from on (<source> is
       ignored, pass '-'), and only whole steps of it are given, so a later call
-      from start + len(levels) * step carries on where this one stopped. A file
+      from start + len(left) * step carries on where this one stopped. A file
       without sound gives no levels.
 
 On failure the exit status is 1 and stdout holds {"error": "..."}; the error is
@@ -361,7 +362,7 @@ LEVEL_FLOOR = -60
 LEVEL_STEP = 0.2
 LEVEL_RATE = 8000
 LEVELS_TIMEOUT_SECONDS = 2 * 3600
-LEVEL_KEY = 'lavfi.astats.Overall.RMS_level'
+LEVEL_PREFIX = 'lavfi.astats.'
 
 
 def has_sound(path: str) -> bool:
@@ -373,10 +374,22 @@ def has_sound(path: str) -> bool:
     return bool(result.stdout.strip())
 
 
-def _read_levels(source: str) -> list:
-    """One RMS level a step of source's first sound track, read by ffmpeg; none when it has no sound."""
+def _level(text: str) -> int:
+    try:
+        value = float(text)
+    except ValueError:
+        value = float('-inf')
+    return LEVEL_FLOOR if value != value else int(round(min(0.0, max(LEVEL_FLOOR, value))))
+
+
+def _read_levels(source: str) -> tuple:
+    """
+    The left and right channels' RMS level each step of source's first sound
+    track, read by ffmpeg: (left, right), right None when the sound is mono, and
+    ([], None) when there is no sound. Past two channels only the first two count.
+    """
     if not has_sound(source):
-        return []
+        return [], None
     handle, path = tempfile.mkstemp(prefix='levels-', suffix='.txt')
     os.close(handle)
     try:
@@ -384,34 +397,42 @@ def _read_levels(source: str) -> list:
         # whatever the timestamps say, so the parts of a preview count on
         _ffmpeg(['-i', source, '-map', '0:a:0?', '-vn', '-af',
                  f'aresample={LEVEL_RATE},asetnsamples=n={int(LEVEL_RATE * LEVEL_STEP)}:p=0,'
-                 'astats=metadata=1:reset=1,'
-                 f'ametadata=mode=print:key={LEVEL_KEY}:file={path}', '-f', 'null', '-'],
+                 'astats=metadata=1:reset=1:measure_perchannel=RMS_level:measure_overall=none,'
+                 f'ametadata=mode=print:file={path}', '-f', 'null', '-'],
                 LEVELS_TIMEOUT_SECONDS)
         with open(path) as f:
             lines = f.read().splitlines()
     finally:
         _remove(path)
-    levels = []
+    frames = []
     for line in lines:
-        if line.startswith(LEVEL_KEY + '='):
-            try:
-                value = float(line.split('=', 1)[1])
-            except ValueError:
-                value = float('-inf')
-            levels.append(LEVEL_FLOOR if value != value else int(round(min(0.0, max(LEVEL_FLOOR, value)))))
-    return levels
+        if line.startswith('frame:'):
+            frames.append({})
+        elif frames and line.startswith(LEVEL_PREFIX):
+            key, _, value = line.partition('=')
+            channel = key[len(LEVEL_PREFIX):].split('.', 1)[0]
+            if channel in ('1', '2'):
+                frames[-1][channel] = _level(value)
+    left = [frame.get('1', LEVEL_FLOOR) for frame in frames]
+    stereo = any('2' in frame for frame in frames)
+    right = [frame.get('2', LEVEL_FLOOR) for frame in frames] if stereo else None
+    return left, right
 
 
 def levels(source: str, live: Optional[str] = None, start: float = 0.0) -> dict:
-    """How loud each step is, from start (on the grid of steps) on; the answer."""
+    """How loud each step of each channel is, from start (on the grid of steps) on; the answer."""
     index = max(0, int(start / LEVEL_STEP + 1e-6))
     start = round(index * LEVEL_STEP, 3)
-    answer = lambda found: {'step': LEVEL_STEP, 'start': start, 'levels': found}  # noqa: E731
+
+    def answer(left, right=None, keep=slice(None)):
+        return {'step': LEVEL_STEP, 'start': start, 'left': left[keep],
+                'right': right[keep] if right is not None else None}
+
     if not live:
         if not os.path.isfile(source):
             raise CutError('The video to read the sound of is not there')
         start = 0
-        return answer(_read_levels(source))
+        return answer(*_read_levels(source))
     timeline = preview.read_timeline(live)
     segments = preview.segments_between(timeline, start, float('inf'))
     if not segments:
@@ -420,14 +441,14 @@ def levels(source: str, live: Optional[str] = None, start: float = 0.0) -> dict:
     try:
         with open(playlist, 'w') as f:
             f.write(preview.playlist_text(segments, ended=True))
-        found = _read_levels(playlist)
+        left, right = _read_levels(playlist)
     finally:
         _remove(playlist)
     # Level i is at segments[0].start + i steps; give from start to the last whole step
     first = segments[0].start
     skip = max(0, int(round((start - first) / LEVEL_STEP)))
     whole = int((preview.timeline_seconds(timeline) - first) / LEVEL_STEP + 1e-6)
-    return answer(found[skip:whole])
+    return answer(left, right, slice(skip, whole))
 
 
 def _stop(_signum, _frame):
