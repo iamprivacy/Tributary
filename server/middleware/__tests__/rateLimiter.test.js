@@ -1,7 +1,7 @@
 /* eslint-env jest */
 const express = require('express');
 const request = require('supertest');
-const { createRateLimiter } = require('../rateLimiter');
+const { createRateLimiter, isPreviewRequest } = require('../rateLimiter');
 
 function appWith(limiter) {
   const app = express();
@@ -75,5 +75,22 @@ describe('createRateLimiter validate option', () => {
   ])('%s', (_name, options, expected) => {
     create(options);
     expect(rateLimit.mock.calls[0][0].validate).toEqual(expected);
+  });
+});
+
+describe('isPreviewRequest', () => {
+  test('a recording\'s preview playlists and segments are not counted against the API allowance', async () => {
+    const app = express();
+    app.use('/api', createRateLimiter({ max: 1, skip: isPreviewRequest, error: 'Slow down' }));
+    app.get('/api/*', (_req, res) => res.json({ ok: true }));
+    for (let i = 0; i < 5; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      expect((await request(app).get('/api/live/5/preview/index.m3u8')).status).toBe(200);
+      // eslint-disable-next-line no-await-in-loop
+      expect((await request(app).get('/api/live/5/preview/q/720/p001_00003.ts')).status).toBe(200);
+    }
+    expect((await request(app).get('/api/clips')).status).toBe(200);
+    expect((await request(app).get('/api/clips')).status).toBe(429);
+    expect((await request(app).get('/api/live/5/stop')).status).toBe(429);
   });
 });

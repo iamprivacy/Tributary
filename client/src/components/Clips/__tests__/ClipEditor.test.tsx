@@ -13,7 +13,7 @@ const hlsInstances: any[] = [];
 jest.mock('hls.js', () => {
   class FakeHls {
     static isSupported = jest.fn(() => true);
-    static Events = { LEVEL_UPDATED: 'levelUpdated', ERROR: 'error' };
+    static Events = { LEVEL_UPDATED: 'levelUpdated', ERROR: 'error', MANIFEST_PARSED: 'manifestParsed' };
     config: any;
     loadSource = jest.fn();
     attachMedia = jest.fn();
@@ -45,7 +45,7 @@ const madeClip = {
   errorMessage: null, createdAt: '2026-12-01T10:00:00.000Z', finishedAt: null,
 };
 
-const noSound = { step: 1, levels: [], making: false, complete: true };
+const noSound = { step: 0.2, levels: [], making: false, complete: true };
 const answer = (source: any, sound: any = noSound) =>
   mockGet.mockImplementation((url: string) =>
     Promise.resolve({
@@ -473,24 +473,68 @@ describe('ClipEditor', () => {
     });
   });
 
+  describe('a stream\'s sound', () => {
+    const parsed = () => {
+      const handlers = hlsInstances[0].on.mock.calls.filter(([name]: [string]) => name === 'manifestParsed');
+      act(() => handlers.forEach(([, handler]: [string, () => void]) => handler()));
+    };
+
+    test('a watch starts playing with its sound on at half volume', async () => {
+      answer({ ...liveSource, watching: true });
+      renderEditor();
+      await waitFor(() => expect(hlsInstances).toHaveLength(1));
+      const player = screen.getByTestId('clip-video') as HTMLVideoElement;
+      parsed();
+      await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalled());
+      expect(player.muted).toBe(false);
+      expect(player.volume).toBe(0.5);
+      expect(screen.queryByRole('button', { name: 'Turn sound on' })).toBeNull();
+    });
+
+    test('a browser that only allows it muted plays it muted, and the sound comes on at the first click', async () => {
+      (HTMLMediaElement.prototype.play as jest.Mock)
+        .mockImplementationOnce(() => Promise.reject(new Error('NotAllowedError')))
+        .mockImplementation(() => Promise.resolve());
+      answer({ ...liveSource, watching: true });
+      renderEditor();
+      await waitFor(() => expect(hlsInstances).toHaveLength(1));
+      const player = screen.getByTestId('clip-video') as HTMLVideoElement;
+      parsed();
+      const button = await screen.findByRole('button', { name: 'Turn sound on' });
+      expect(player.muted).toBe(true);
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
+      await userEvent.click(button);
+      expect(player.muted).toBe(false);
+      expect(player.volume).toBe(0.5);
+      expect(screen.queryByRole('button', { name: 'Turn sound on' })).toBeNull();
+    });
+  });
+
   describe('sound', () => {
     test('the tape shows how loud each moment is, with the loudest stretches marked', async () => {
-      // Quiet, with a loud stretch from 30 s to 35 s
-      const levels = Array.from({ length: 60 }, (_, i) => (i >= 30 && i < 35 ? -6 : -40));
-      answer(fileSource, { step: 1, levels, making: false, complete: true });
+      // Quiet, with a loud stretch from 30 s to 35 s, five levels a second
+      const levels = Array.from({ length: 300 }, (_, i) => (i >= 150 && i < 175 ? -6 : -40));
+      answer(fileSource, { step: 0.2, levels, making: false, complete: true });
       renderEditor();
       await screen.findByTestId('clip-video');
       expect(mockGet).toHaveBeenCalledWith('/api/videos/4/sound-levels', { headers: { 'x-access-token': 'tok' } });
       const lane = await screen.findByTestId('timeline-sound');
-      expect(lane.querySelectorAll('rect')).toHaveLength(20);
-      expect(lane.querySelectorAll('rect.fill-warning')).toHaveLength(2);
+      // A waveform of fine points (here one each 0.6 s across 6 minutes), mirrored about the middle
+      const wave = within(lane).getByTestId('timeline-wave').getAttribute('d') ?? '';
+      expect(wave.match(/L/g)?.length).toBeGreaterThan(150);
+      // Only the loud stretch stands up in the loud colour
+      const loudWave = within(lane).getByTestId('timeline-wave-loud').getAttribute('d') ?? '';
+      const tall = loudWave.split(/[ML]/).filter(Boolean).map((p) => p.split(' ').map(Number))
+        .filter(([, y]) => Math.abs(y - 0.5) > 0.1).map(([x]) => x);
+      expect(Math.min(...tall)).toBeGreaterThanOrEqual(29.9);
+      expect(Math.max(...tall)).toBeLessThanOrEqual(35.1);
       expect(screen.getAllByTestId('timeline-loud')).toHaveLength(1);
       expect(screen.getByTestId('timeline-overview-sound')).toBeInTheDocument();
       expect(screen.getAllByText('Loud')).toHaveLength(2);
     });
 
     test('while the server reads the sound the lane says so', async () => {
-      answer(fileSource, { step: 1, levels: [], making: true, complete: false });
+      answer(fileSource, { step: 0.2, levels: [], making: true, complete: false });
       renderEditor();
       expect(await screen.findByText('Reading the sound…')).toBeInTheDocument();
       expect(screen.queryByTestId('timeline-overview-sound')).toBeNull();

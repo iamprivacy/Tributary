@@ -556,11 +556,11 @@ def test_levels_give_one_level_a_second_loud_then_quiet(tmp_path, monkeypatch, c
                    check=True, capture_output=True)
     code, answer = levels_main(monkeypatch, capsys, source)
     assert code == 0, answer
-    assert answer['step'] == 1 and answer['start'] == 0
+    assert answer['step'] == 0.2 and answer['start'] == 0
     levels = answer['levels']
-    assert 5 <= len(levels) <= 6
-    assert all(-25 <= v <= -15 for v in levels[:3])
-    assert all(v == -60 for v in levels[4:])
+    assert 25 <= len(levels) <= 27
+    assert all(-25 <= v <= -15 for v in levels[:15])
+    assert all(v == -60 for v in levels[16:25])
 
 
 @needs_ffmpeg
@@ -578,18 +578,19 @@ def test_live_levels_run_across_the_parts_and_carry_on_from_where_they_stopped(t
     work = live_work(tmp_path)
     code, whole = levels_main(monkeypatch, capsys, '-', '--live', work)
     assert code == 0, whole
-    assert whole['start'] == 0 and len(whole['levels']) == 10
+    assert whole['start'] == 0 and len(whole['levels']) == 50
     assert all(-25 <= v <= -15 for v in whole['levels'])
-    code, later = levels_main(monkeypatch, capsys, '-', '--live', work, '--from', '7')
+    code, later = levels_main(monkeypatch, capsys, '-', '--live', work, '--from', '7.2')
     assert code == 0, later
-    assert later['start'] == 7 and len(later['levels']) == 3
+    assert later['start'] == 7.2 and len(later['levels']) == 14
+    assert later['levels'] == whole['levels'][36:]
     assert not os.listdir(os.path.join(work, 'preview')) or not any(
         n.startswith('levels-') for n in os.listdir(os.path.join(work, 'preview')))
 
 
 def test_live_levels_without_a_preview_are_empty(tmp_path, monkeypatch, capsys):
     code, answer = levels_main(monkeypatch, capsys, '-', '--live', str(tmp_path), '--from', '4')
-    assert code == 0 and answer == {'step': 1, 'start': 4, 'levels': []}
+    assert code == 0 and answer == {'step': 0.2, 'start': 4, 'levels': []}
 
 
 @pytest.mark.parametrize('argv', [['levels', 'x', '--from'], ['levels', 'x', '--loud']])

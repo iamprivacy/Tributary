@@ -29,12 +29,12 @@ describe('sound levels', () => {
   test('a file is read once and kept until it changes', async () => {
     const file = path.join(base, 'v.mp4');
     fs.writeFileSync(file, 'video');
-    const run = jest.fn(async () => ({ step: 1, start: 0, levels: [-20, -60, -5] }));
+    const run = jest.fn(async () => ({ step: 0.2, start: 0, levels: [-20, -60, -5] }));
     const sound = createSoundLevels({ run, cacheDir: path.join(base, 'cache') });
     const source = { mode: 'file', path: file, seconds: 3 };
     const first = await sound.get(1, source);
-    expect(first).toEqual({ step: 1, levels: [], making: true, complete: false });
-    expect(await settle(sound, 1, source)).toEqual({ step: 1, levels: [-20, -60, -5], making: false, complete: true });
+    expect(first).toEqual({ step: 0.2, levels: [], making: true, complete: false });
+    expect(await settle(sound, 1, source)).toEqual({ step: 0.2, levels: [-20, -60, -5], making: false, complete: true });
     expect(run).toHaveBeenCalledTimes(1);
     expect(run).toHaveBeenCalledWith(['levels', file]);
     // A new sound level reader (a restart) finds what was kept
@@ -63,33 +63,48 @@ describe('sound levels', () => {
     const work = path.join(base, 'work');
     fs.mkdirSync(path.join(work, 'preview'), { recursive: true });
     const run = jest.fn(async (args) => {
+      // Six seconds a read, a level each fifth of a second
       const from = Number(args[args.indexOf('--from') + 1]);
-      return { step: 1, start: from, levels: Array.from({ length: 6 }, (_, i) => -(from + i)) };
+      const first = Math.round(from / 0.2);
+      return { step: 0.2, start: from, levels: Array.from({ length: 30 }, (_, i) => -(first + i)) };
     });
     const sound = createSoundLevels({ run, cacheDir: path.join(base, 'cache') });
-    expect((await settle(sound, 5, { mode: 'live', work, seconds: 6 }, true)).levels).toEqual([-0, -1, -2, -3, -4, -5]);
+    expect((await settle(sound, 5, { mode: 'live', work, seconds: 6 }, true)).levels).toHaveLength(30);
     // Not enough more yet
     await sound.get(5, { mode: 'live', work, seconds: 9 }, true);
     expect(run).toHaveBeenCalledTimes(1);
     const later = await settle(sound, 5, { mode: 'live', work, seconds: 12 }, true);
-    expect(run).toHaveBeenLastCalledWith(['levels', '-', '--live', work, '--from', '6']);
-    expect(later.levels).toHaveLength(12);
-    expect(later.levels[11]).toBe(-11);
-    expect(JSON.parse(fs.readFileSync(path.join(work, 'preview', 'levels.json'), 'utf8')).levels).toHaveLength(12);
+    expect(run).toHaveBeenLastCalledWith(['levels', '-', '--live', work, '--from', '6.000']);
+    expect(later.levels).toHaveLength(60);
+    expect(later.levels[59]).toBe(-59);
+    expect(JSON.parse(fs.readFileSync(path.join(work, 'preview', 'levels.json'), 'utf8')).levels).toHaveLength(60);
   });
 
   test('a recording without sound is not read again until it grows', async () => {
     const work = path.join(base, 'work');
     fs.mkdirSync(path.join(work, 'preview'), { recursive: true });
-    const run = jest.fn(async () => ({ step: 1, start: 0, levels: [] }));
+    const run = jest.fn(async () => ({ step: 0.2, start: 0, levels: [] }));
     const sound = createSoundLevels({ run });
     await settle(sound, 5, { mode: 'live', work, seconds: 8 }, true);
     await settle(sound, 5, { mode: 'live', work, seconds: 8 }, true);
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  test('levels kept at another step are read again', async () => {
+    const file = path.join(base, 'v.mp4');
+    fs.writeFileSync(file, 'video');
+    const stat = fs.statSync(file);
+    fs.mkdirSync(path.join(base, 'cache'));
+    fs.writeFileSync(path.join(base, 'cache', '1.json'),
+      JSON.stringify({ path: file, size: stat.size, mtimeMs: stat.mtimeMs, levels: [-20] }));
+    const run = jest.fn(async () => ({ step: 0.2, start: 0, levels: [-20, -21] }));
+    const sound = createSoundLevels({ run, cacheDir: path.join(base, 'cache') });
+    expect((await settle(sound, 1, { mode: 'file', path: file })).levels).toEqual([-20, -21]);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   test('no source has no levels', async () => {
     const sound = createSoundLevels({ run: jest.fn() });
-    expect(await sound.get(1, null)).toEqual({ step: 1, levels: [], making: false, complete: false });
+    expect(await sound.get(1, null)).toEqual({ step: 0.2, levels: [], making: false, complete: false });
   });
 });
