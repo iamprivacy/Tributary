@@ -34,13 +34,20 @@ const stateLabel = (recording: LiveRecording, now: number): string => {
   return `${recording.watch ? 'Watching' : 'Recording'} ${formatElapsed(recording.recordingSince, now)}`;
 };
 
+// A tile whose stream this browser cannot decode (HEVC, AV1 or VP9 on some browsers) shows a small
+// quality made on the server instead
+const TILE_FALLBACK_HEIGHT = 480;
+
 // The recording's preview, muted and at the live edge; its poster shows until the first seconds are ready
 function PreviewVideo({ videoId, token, poster }: { videoId: number; token: string | null; poster?: string | null }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [codecRefused, setCodecRefused] = useState(false);
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
-    const src = `/api/live/${videoId}/preview/index.m3u8`;
+    const src = codecRefused
+      ? `/api/live/${videoId}/preview/q/${TILE_FALLBACK_HEIGHT}/index.m3u8`
+      : `/api/live/${videoId}/preview/index.m3u8`;
     let cancelled = false;
     let hls: HlsType | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -58,6 +65,7 @@ function PreviewVideo({ videoId, token, poster }: { videoId: number; token: stri
         // A recording that has only just started has no preview yet: ask again
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (data.fatal && data.type === Hls.ErrorTypes.NETWORK_ERROR) retry = setTimeout(() => hls?.loadSource(src), 5000);
+          else if (data.fatal && !codecRefused && /codec/i.test(data.details)) setCodecRefused(true);
         });
         hls.loadSource(src);
         hls.attachMedia(video);
@@ -72,7 +80,7 @@ function PreviewVideo({ videoId, token, poster }: { videoId: number; token: stri
       video.removeAttribute('src');
       video.load();
     };
-  }, [videoId, token]);
+  }, [videoId, token, codecRefused]);
   return <video ref={ref} muted autoPlay playsInline poster={poster ?? undefined} className="block aspect-video w-full bg-black object-cover" />;
 }
 

@@ -56,6 +56,8 @@ export interface ClipSource {
   src: string | null;
   // Lower heights the live preview can play at, for the player's quality menu (none for a file)
   qualities?: number[];
+  // The live preview's video codecs besides H.264 (hevc, av1, vp9), which not every browser plays
+  previewCodecs?: string[];
   // Settings > Core: whether streams get a preview while they record
   livePreview: boolean;
 }
@@ -103,6 +105,28 @@ const withToken = (url: string, token: string | null, joiner: '?' | '&' = '?') =
 // The live preview's playlist at a lower height; null height is the preview as recorded
 export const previewAtQuality = (src: string, height: number | null) =>
   (height ? src.replace(/index\.m3u8$/, `q/${height}/index.m3u8`) : src);
+
+// A codec string each preview codec is checked by, at a level high enough for 1440p60
+const CODEC_CHECKS: Record<string, string> = {
+  hevc: 'hvc1.1.6.L153.B0',
+  av1: 'av01.0.13M.08',
+  vp9: 'vp09.00.51.08',
+};
+
+/**
+ * Whether this browser can play a live preview holding these codecs (ClipSource.previewCodecs).
+ * Without Media Source Extensions (Safari's own player on an iPhone) the browser is left to try.
+ */
+export const previewPlayable = (codecs: string[] | undefined) => {
+  if (!codecs || codecs.length === 0) return true;
+  const source = (window as unknown as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource
+    ?? (typeof MediaSource === 'undefined' ? undefined : MediaSource);
+  if (!source || typeof source.isTypeSupported !== 'function') return true;
+  return codecs.every((codec) => !CODEC_CHECKS[codec] || source.isTypeSupported(`video/mp4; codecs="${CODEC_CHECKS[codec]}"`));
+};
+
+// The names people know the codecs by
+export const codecName = (codec: string) => ({ hevc: 'HEVC', av1: 'AV1', vp9: 'VP9' }[codec] ?? codec.toUpperCase());
 
 export const streamUrl = (src: string, token: string | null) => withToken(src, token);
 export const clipPlayUrl = (id: number, token: string | null) => withToken(`/api/clips/${id}/play`, token);

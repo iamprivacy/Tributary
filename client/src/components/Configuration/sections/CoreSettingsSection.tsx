@@ -188,6 +188,13 @@ export const CoreSettingsSection: React.FC<CoreSettingsSectionProps> = ({
                   onChange={(event) => onConfigChange({ liveFromStartHours: Number(event.target.value) })} />
               )} />
           )}
+          <SettingRow controlId="twitchAuthToken" label="Twitch sign-in for 1440p" controlSize="select" stackControlOnPhone
+            description="Twitch lists a channel's 1440p (HEVC or AV1) only to a signed-in viewer. Paste the auth-token cookie of a signed-in twitch.tv tab. Leave empty to record at up to 1080p. A token Twitch refuses is skipped for the rest of that recording."
+            control={(
+              <TextField id="twitchAuthToken" type="password" size="small" autoComplete="off" value={config.twitchAuthToken}
+                placeholder="Not set" inputProps={{ ...describedBy('twitchAuthToken'), spellCheck: false }}
+                onChange={(event) => onConfigChange({ twitchAuthToken: event.target.value.trim() })} />
+            )} />
           <SettingRow controlId="livePreview" label="Watch and clip streams while they record"
             description="Keeps a seekable copy of each recording while it runs, removed when the episode is saved."
             control={switchFor('livePreview')} />

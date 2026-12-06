@@ -56,6 +56,8 @@ export const CONFIG_FIELDS = {
   liveFromStartHours: { default: 12, trackChanges: true },
   // Tributary: clips (a seekable preview of recordings, exact cuts on the graphics chip)
   livePreview: { default: true, trackChanges: true },
+  // Tributary: a Twitch sign-in token, which Twitch asks for before it lists 1440p (Enhanced Broadcasting)
+  twitchAuthToken: { default: '', trackChanges: true },
   hardwareEncoding: { default: false, trackChanges: true },
   // Tributary: re-encode a one-format download (Kick clips, Odysee, BitChute) down to the chosen resolution
   shrinkLargeDownloads: { default: false, trackChanges: true },
@@ -292,6 +294,7 @@ export const DEFAULT_CONFIG: ConfigState = {
   liveFromStart: CONFIG_FIELDS.liveFromStart.default, // Tributary
   liveFromStartHours: CONFIG_FIELDS.liveFromStartHours.default, // Tributary
   livePreview: CONFIG_FIELDS.livePreview.default, // Tributary
+  twitchAuthToken: CONFIG_FIELDS.twitchAuthToken.default, // Tributary
   hardwareEncoding: CONFIG_FIELDS.hardwareEncoding.default, // Tributary
   shrinkLargeDownloads: CONFIG_FIELDS.shrinkLargeDownloads.default, // Tributary
   convertDefaultResolution: CONFIG_FIELDS.convertDefaultResolution.default, // Tributary

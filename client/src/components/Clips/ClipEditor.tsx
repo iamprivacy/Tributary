@@ -47,7 +47,9 @@ import {
   getSoundLevels,
   listClips,
   makeClip,
+  codecName,
   previewAtQuality,
+  previewPlayable,
   streamUrl,
   type Clip,
   type ClipSource,
@@ -232,11 +234,23 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
     setHeightFor(videoId);
     setSourceHeight(null);
   }
-  const qualities = useMemo(
-    () => (mode === 'live' ? (source?.qualities ?? []).filter((height) => !sourceHeight || height < sourceHeight) : []),
-    [mode, source?.qualities, sourceHeight]
-  );
-  const playingHeight = chosenHeight !== null && qualities.includes(chosenHeight) ? chosenHeight : null;
+  // A source this browser cannot decode (HEVC, AV1 or VP9 on some browsers) plays at a quality made on the
+  // server instead: found from the codecs the server names, or from the player failing on them
+  const [codecRefused, setCodecRefused] = useState(false);
+  const [refusedFor, setRefusedFor] = useState(videoId);
+  if (!Object.is(refusedFor, videoId)) {
+    setRefusedFor(videoId);
+    setCodecRefused(false);
+  }
+  const sourcePlayable = mode !== 'live' || (!codecRefused && previewPlayable(source?.previewCodecs));
+  const qualities = useMemo(() => {
+    if (mode !== 'live') return [];
+    const heights = source?.qualities ?? [];
+    // An unplayable source offers its own height too, made on the server like the lower ones
+    return heights.filter((height) => !sourceHeight || (sourcePlayable ? height < sourceHeight : height <= sourceHeight));
+  }, [mode, source?.qualities, sourceHeight, sourcePlayable]);
+  const fallbackHeight = sourcePlayable ? null : (qualities[0] ?? null);
+  const playingHeight = chosenHeight !== null && qualities.includes(chosenHeight) ? chosenHeight : fallbackHeight;
   const playerSrc = src && mode === 'live' ? previewAtQuality(src, playingHeight) : src;
   const pickQuality = (height: number | null) => {
     const video = videoRef.current;
@@ -334,7 +348,15 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
             if (last) setLength((previous) => Math.max(previous, last.start + last.duration));
           });
           hls.on(Hls.Events.ERROR, (_event, data) => {
-            if (data.fatal) setPlayerError(`The preview could not be played (${data.details}).`);
+            if (!data.fatal) return;
+            // The source's codec, refused by this browser: play a quality made on the server instead
+            if (!/\/q\/\d+\//.test(playerSrc) && /codec/i.test(data.details)) {
+              resumeAt.current = video.currentTime;
+              resumePlaying.current = !video.paused;
+              setCodecRefused(true);
+              return;
+            }
+            setPlayerError(`The preview could not be played (${data.details}).`);
           });
           hls.on(Hls.Events.MANIFEST_PARSED, playIfWatching);
           hls.on(Hls.Events.MANIFEST_PARSED, playIfWasPlaying);
@@ -486,9 +508,12 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
 
   // The timeline's preview reads the same source as the player
   const audioOnly = Boolean(source?.audioOnly);
+  // A source this browser cannot play shows its frames from the lowest quality, the quickest to make
+  const lowest = qualities.length > 0 ? Math.min(...qualities) : null;
+  const scrubSrc = src && !sourcePlayable ? previewAtQuality(src, lowest) : src;
   const scrubSource = useMemo<ScrubPreviewSource | null>(
-    () => (mode && src ? { mode, src, token, audioOnly } : null),
-    [mode, src, token, audioOnly]
+    () => (mode && scrubSrc ? { mode, src: scrubSrc, token, audioOnly } : null),
+    [mode, scrubSrc, token, audioOnly]
   );
 
   // How loud each second is, read on the server; asked again while it reads or the stream records
@@ -774,7 +799,11 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                 )}
                 <Box className="flex-1" />
                 {qualities.length > 0 && (
-                  <Tooltip title="Lower qualities are made on the server as they play">
+                  <Tooltip
+                    title={sourcePlayable
+                      ? 'Lower qualities are made on the server as they play'
+                      : `This browser cannot play the stream's ${(source?.previewCodecs ?? []).map(codecName).join(' and ') || 'video'}: it plays a quality made on the server as it plays`}
+                  >
                     <Select
                       size="small"
                       value={playingHeight ?? 'source'}
@@ -782,7 +811,7 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                       inputProps={{ 'aria-label': 'Preview quality' }}
                       className="min-w-[110px]"
                     >
-                      <MenuItem value="source">{sourceHeight ? `Source (${sourceHeight}p)` : 'Source'}</MenuItem>
+                      {sourcePlayable && <MenuItem value="source">{sourceHeight ? `Source (${sourceHeight}p)` : 'Source'}</MenuItem>}
                       {qualities.map((height) => (
                         <MenuItem key={height} value={height}>{`${height}p`}</MenuItem>
                       ))}

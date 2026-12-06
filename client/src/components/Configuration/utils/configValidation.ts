@@ -86,6 +86,9 @@ export const validateConfig = (config: ConfigState): string | null => {
   if (!Number.isInteger(config.liveFromStartHours) || config.liveFromStartHours < 1 || config.liveFromStartHours > 120) {
     return 'Cannot save: How far back to reach must be a whole number from 1 to 120 hours';
   }
+  if (config.twitchAuthToken && !/^(OAuth )?[A-Za-z0-9]+$/i.test(config.twitchAuthToken)) {
+    return 'Cannot save: The Twitch sign-in token is letters and digits only (the auth-token cookie\'s value)';
+  }
 
   const arrBridgeError = getArrBridgeSettingsError(config);
   if (arrBridgeError) {
