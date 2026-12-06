@@ -7,6 +7,9 @@ Tributary started as a fork of [rumble-downloader](https://github.com/nullEFFORT
 ## [Unreleased]
 
 ### Added
+- YouTube streams record and preview at 1440p or 4K when the streamer sends it. YouTube offers those only in VP9 (sometimes AV1), outside the 1080p feed recordings used to come from, so Tributary now fetches them a segment at a time, from when the recording starts. A stream with nothing above 1080p, or a channel set to 1080p or lower, records as before. Set `TRIBUTARY_YTLIVE=off` in the container's environment to always record YouTube the old way.
+- Twitch streams record at 1440p when the streamer sends it (Enhanced Broadcasting, in HEVC or AV1). Twitch only lists 1440p to a signed-in viewer: paste your twitch.tv auth-token cookie in Settings > Core > **Twitch sign-in for 1440p**. Without it, or when Twitch refuses it, recordings stay at up to 1080p.
+- The preview of a stream in HEVC, AV1 or VP9 plays in the browser: previews are now kept as fragmented MP4, which carries any codec (a recording whose preview began before this update keeps its MPEG-TS segments). A browser that can't play that codec plays a quality made on your server instead (1080p in the clip editor, 480p on the Live page), and the quality menu says why.
 - Downloaded videos can be converted to a lower resolution or to audio only (MP3), from the Videos page or a video's window. A smaller size is downloaded again when the site has one; otherwise the file is re-encoded on your server. A conversion that would make the file bigger keeps the original. Settings > Core > **Default size when converting a video** sets the size picked first.
 - The clip editor keeps a queue: **Add to queue** holds each clip you mark so you can change or remove it, and **Cut queue** cuts them all while you keep watching. Turn on **Cut as I add** to cut each one straight away instead. The queue is kept in your browser, so a reload does not lose it.
 - A stream's player on the Live page has a quality menu: pick 1080p, 720p, 480p or 360p to watch below the quality it records at, for example on a slow connection. Each lower quality is made on your server, two seconds at a time, only while someone watches it; the recording itself is untouched. The choice is remembered in your browser.
@@ -27,6 +30,9 @@ Tributary started as a fork of [rumble-downloader](https://github.com/nullEFFORT
 - Security updates for the server's dependencies (ws, qs, ip-address, fast-copy).
 
 ### Changed
+- Live recordings take the best quality a stream offers, unless the channel has a quality of its own. The default resolution for downloads (1080p unless changed) no longer caps them. A YouTube stream captured from its start can now be saved at 1440p or 4K, since those are only offered in VP9; the live recording and its preview now go that high too.
+- Saved recordings in HEVC are tagged so Apple devices and Plex play them.
+- The helper's yt-dlp is 2026.12.6 and streamlink is 8.6.3.
 - The clip editor's timeline shows the current time in a bubble that follows the playhead, and a faint block for every clip of the video, coloured by whether it is queued, being made, done or failed.
 - The Synology compose file fetches the newest image every time the project is built in Container Manager (`pull_policy: always`), so updating is Stop, Build, Start.
 - Plex episode numbers read as the upload date and time: S2026E11271230 is 27 November at 12:30 UTC, instead of a number ending in a 15-minute slot of the day. New downloads only; files already numbered keep their numbers.
