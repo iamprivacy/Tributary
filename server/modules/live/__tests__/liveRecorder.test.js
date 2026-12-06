@@ -329,6 +329,7 @@ describe('liveRecorder', () => {
     const target = path.join(base, 'Kick Guy', 'Season 2026', 'Kick Guy - S2026E12011807 - Title [live-s1].mp4');
     expect(recorderProcess.join).toHaveBeenCalledWith(path.join(base, '.recordings', '1'), target,
       { metadata: { title: 'Title', show: 'Kick Guy', date: '2026-12-01' } });
+    await until(() => rows[0].live_state === 'completed' && !fs.existsSync(path.join(base, '.recordings', '1')) && recorder.active.size === 0);
     expect(rows[0]).toMatchObject({ live_state: 'completed', filePath: target, fileSize: 1000, duration: 61 });
     expect(fs.existsSync(path.join(base, '.recordings', '1'))).toBe(false);
     // No VOD id: nothing to skip
@@ -945,8 +946,9 @@ describe('liveRecorder', () => {
       await settle();
       expect(recorderProcess.join.mock.calls[0][2].prefer).toBeUndefined();
       const target = recorderProcess.join.mock.calls[0][1];
-      expect(fs.existsSync(path.join(path.dirname(path.dirname(target)), 'Other',
-        `${path.basename(target, '.mp4')} (from the start, incomplete).mp4`))).toBe(true);
+      const kept = path.join(path.dirname(path.dirname(target)), 'Other', `${path.basename(target, '.mp4')} (from the start, incomplete).mp4`);
+      await until(() => fs.existsSync(kept));
+      expect(fs.existsSync(kept)).toBe(true);
     });
 
     test('"began late" asks again for a start it could not read', async () => {
@@ -1102,6 +1104,7 @@ describe('liveRecorder', () => {
       expect(recorderProcess.join).not.toHaveBeenCalled();
       expect(archiveModule.addVideoToArchive).not.toHaveBeenCalled();
       expect(rows).toHaveLength(0);
+      await until(() => !fs.existsSync(work) && recorder.watches.size === 0);
       expect(fs.existsSync(work)).toBe(false);
       expect(Clip.update).toHaveBeenCalledWith({ video_id: null }, { where: { video_id: row.id } });
       expect((await recorder.status()).recordings).toEqual([]);
