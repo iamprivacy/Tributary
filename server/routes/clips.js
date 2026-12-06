@@ -17,12 +17,13 @@ const truthy = (value) => value === true || (typeof value === 'string' && ['1', 
  * Clip routes (Tributary): what the clip editor plays for a video, making,
  * listing, playing and deleting clips, and a recording's live preview (HLS).
  */
-function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder: injectedRecorder, previewQuality: injectedQuality }) {
+function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder: injectedRecorder, previewQuality: injectedQuality, soundLevels: injectedLevels }) {
   const router = express.Router();
   // Loaded on first request, like routes/live.js
   const maker = () => injectedMaker || require('../modules/clips/clipMaker');
   const recorder = () => injectedRecorder || require('../modules/live/liveRecorder');
   const quality = () => injectedQuality || require('../modules/live/previewQuality');
+  const sound = () => injectedLevels || require('../modules/clips/soundLevels');
   // A lower quality the player may ask for (previewQuality.HEIGHTS), or null
   const qualityHeight = (value) => {
     const height = positiveId(value);
@@ -107,6 +108,21 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
       if (error && error.name === 'ClipError') return res.status(error.status).json({ error: error.message });
       logger.error({ err: error }, 'Failed to make a clip');
       return res.status(500).json({ error: 'Could not make the clip' });
+    }
+  });
+
+  // How loud each second is ({step: 1, levels: [dB], making, complete}); ask again while making
+  router.get('/api/videos/:id/sound-levels', verifyToken, async (req, res) => {
+    try {
+      const id = positiveId(req.params.id);
+      const video = id && await Video.findByPk(id);
+      if (!video) return res.status(404).json({ error: 'Video not found' });
+      const source = await maker().sourceOf(video);
+      const answer = await sound().get(video.id, source, video.live_state === 'recording');
+      return res.set(NO_STORE).json(answer);
+    } catch (err) {
+      logger.error({ err }, 'Could not give the sound levels');
+      return res.status(500).json({ error: 'Could not give the sound levels' });
     }
   });
 

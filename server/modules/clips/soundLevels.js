@@ -1,0 +1,127 @@
+// Tributary: how loud a video is, second by second, for the clip editor's tape.
+// clipcut.py levels reads it with ffmpeg: a saved file once (kept under the
+// data folder's sound-levels/, until the file changes), a recording's preview
+// a little at a time as it grows (kept beside the preview, which goes with the
+// work folder). One read runs at a time; a read that fails is not tried again
+// for a while, so an editor that keeps asking does not keep a NAS busy.
+const fs = require('fs');
+const path = require('path');
+const logger = require('../../logger');
+
+const CACHE_DIR = 'sound-levels';
+const LIVE_FILE = 'levels.json';
+// Read a recording again once this much more of it is there
+const LIVE_STEP_SECONDS = 6;
+const RETRY_MS = 10 * 60 * 1000;
+
+function createSoundLevels({ run, cacheDir, now = () => Date.now() } = {}) {
+  // clipcut.py levels; resolves with its last JSON line, or rejects with its error
+  const levels = run || (async (args) => {
+    const recorderProcess = require('../live/recorderProcess');
+    const { code, exit } = await recorderProcess.start(args, { script: 'clipcut.py' }).done;
+    if (code === 0 && exit && !exit.error) return exit;
+    throw new Error((exit && exit.error) || `clipcut.py levels exited with ${code}`);
+  });
+  const folder = () => cacheDir || path.join(require('../configModule').directoryPath, CACHE_DIR);
+  const pending = new Map();
+  const failed = new Map();
+  // Live levels read so far, by video: { work, levels }
+  const live = new Map();
+  let queue = Promise.resolve();
+
+  const readJson = async (file) => {
+    try {
+      return JSON.parse(await fs.promises.readFile(file, 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const writeJson = async (file, value) => {
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    const part = `${file}.part`;
+    await fs.promises.writeFile(part, JSON.stringify(value));
+    await fs.promises.rename(part, file);
+  };
+
+  // One at a time, after whatever is already running
+  const start = (id, job) => {
+    if (pending.has(id)) return;
+    if (failed.has(id) && now() - failed.get(id) < RETRY_MS) return;
+    const next = queue.then(job).then(
+      () => failed.delete(id),
+      (err) => {
+        failed.set(id, now());
+        logger.warn({ err, videoId: id }, 'Could not read the sound levels of a video');
+      },
+    ).finally(() => pending.delete(id));
+    queue = next;
+    pending.set(id, next);
+  };
+
+  async function ofFile(id, source) {
+    const cache = path.join(folder(), `${id}.json`);
+    let stat;
+    try {
+      stat = await fs.promises.stat(source.path);
+    } catch {
+      return { step: 1, levels: [], making: false, complete: false };
+    }
+    const key = { path: source.path, size: stat.size, mtimeMs: stat.mtimeMs };
+    const kept = await readJson(cache);
+    if (kept && kept.path === key.path && kept.size === key.size && kept.mtimeMs === key.mtimeMs
+      && Array.isArray(kept.levels)) {
+      return { step: 1, levels: kept.levels, making: false, complete: true };
+    }
+    start(id, async () => {
+      const answer = await levels(['levels', source.path]);
+      await writeJson(cache, { ...key, levels: answer.levels || [] });
+    });
+    return { step: 1, levels: [], making: pending.has(id), complete: false };
+  }
+
+  async function ofLive(id, source, recording) {
+    const file = path.join(source.work, 'preview', LIVE_FILE);
+    let known = live.get(id);
+    if (!known || known.work !== source.work) {
+      const kept = await readJson(file);
+      known = { work: source.work, levels: kept && Array.isArray(kept.levels) ? kept.levels : [] };
+      live.set(id, known);
+    }
+    const seconds = source.seconds || 0;
+    const behind = seconds - known.levels.length;
+    const step = recording ? LIVE_STEP_SECONDS : 1;
+    // A preview without sound gives nothing: read it again only once it has grown
+    if (behind >= step && seconds - (known.asked || 0) >= step) {
+      start(id, async () => {
+        known.asked = seconds;
+        const from = known.levels.length;
+        const answer = await levels(['levels', '-', '--live', source.work, '--from', String(from)]);
+        const got = Array.isArray(answer.levels) ? answer.levels : [];
+        const at = Number.isInteger(answer.start) ? answer.start : from;
+        const merged = known.levels.slice(0, at);
+        while (merged.length < at) merged.push(-60);
+        known.levels = merged.concat(got);
+        await writeJson(file, { levels: known.levels });
+      });
+    }
+    return { step: 1, levels: known.levels, making: pending.has(id), complete: !recording && !pending.has(id) && behind < 1 };
+  }
+
+  /**
+   * The levels known now of a video's sound, and whether more are being read.
+   * Asking starts a read when one is due; ask again while making is true.
+   * @param {number} id - The video's id
+   * @param {object|null} source - clipMaker.sourceOf(video)
+   * @param {boolean} recording - Whether the recording is still going on
+   */
+  async function get(id, source, recording = false) {
+    if (!source) return { step: 1, levels: [], making: false, complete: false };
+    if (source.mode === 'file') return ofFile(id, source);
+    return ofLive(id, source, recording);
+  }
+
+  return { get };
+}
+
+module.exports = createSoundLevels();
+module.exports.createSoundLevels = createSoundLevels;
