@@ -9,7 +9,7 @@
 // point, so the in handle shows where the clip really starts. Exact cut
 // re-encodes and starts on the frame marked.
 
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import type HlsType from 'hls.js';
 import {
@@ -43,19 +43,25 @@ import {
   errorText,
   formatClipTime,
   getClipSource,
+  getSoundLevels,
   listClips,
   makeClip,
   previewAtQuality,
   streamUrl,
   type Clip,
   type ClipSource,
+  type SoundLevels,
 } from './clipsApi';
 import ClipList from './ClipList';
-import ScrubPreview, { type ScrubPreviewSource } from './ScrubPreview';
+import type { ScrubPreviewSource } from './ScrubPreview';
+import TapeTimeline, { type BlockState, type TimelineBlock } from './TapeTimeline';
 
 // The editor reloads the source this often while a stream records, in
 // case the event that it was saved is missed
 const SOURCE_POLL_MS = 15000;
+// The sound levels while the server reads them, and while a stream records
+const SOUND_MAKING_MS = 3000;
+const SOUND_RECORDING_MS = 10000;
 // And its clips while one is being made
 const CLIPS_POLL_MS = 4000;
 const QUICK_RANGES = [30, 60, 120];
@@ -95,221 +101,6 @@ const readQueue = (videoId: number): QueuedClip[] => {
     return [];
   }
 };
-
-type BlockState = 'queued' | 'making' | 'ready' | 'failed';
-
-// A clip on the timeline: queued in this browser, or made (or being made) on the server
-interface TimelineBlock {
-  key: string;
-  start: number;
-  end: number;
-  state: BlockState;
-}
-
-// Faint fill and a coloured top edge per state. Queued ones are dashed all round, since not cut yet;
-// being made pulses. Some themes give these colours close hues, so the shape tells them apart too.
-const BLOCK_STYLE: Record<BlockState, string> = {
-  queued: 'bg-warning/10 border-2 border-dashed border-warning',
-  making: 'bg-info/15 border-t-[3px] border-info animate-pulse',
-  ready: 'bg-success/15 border-t-[3px] border-success',
-  failed: 'bg-destructive/15 border-t-[3px] border-destructive',
-};
-
-const LEGEND: { label: string; swatch: string }[] = [
-  { label: 'Selected', swatch: 'bg-primary' },
-  { label: 'Queued', swatch: 'bg-warning/10 border border-dashed border-warning' },
-  { label: 'Being made', swatch: 'bg-info' },
-  { label: 'Done', swatch: 'bg-success' },
-  { label: 'Failed', swatch: 'bg-destructive' },
-];
-
-interface TimelineProps {
-  length: number;
-  blocks: TimelineBlock[];
-  current: number;
-  inPoint: number | null;
-  outPoint: number | null;
-  // Where an instant cut really starts, when it differs from the in point
-  cutStart: number | null;
-  onSeek: (seconds: number) => void;
-  onIn: (seconds: number) => void;
-  onOut: (seconds: number) => void;
-  // What the frame under the pointer is read from; null shows only its time
-  preview: ScrubPreviewSource | null;
-}
-
-interface Hover {
-  seconds: number;
-  // From the bar's left edge, and the bar's width, in pixels
-  x: number;
-  width: number;
-}
-
-// The whole video so far, with every clip, the playhead and its time, and the in and out handles.
-// Press anywhere to seek, or on a handle to drag it. Over the bar, and while dragging, the frame and time
-// under the pointer show above it.
-function Timeline({ length, blocks, current, inPoint, outPoint, cutStart, onSeek, onIn, onOut, preview }: TimelineProps) {
-  const track = useRef<HTMLDivElement>(null);
-  const bubble = useRef<HTMLDivElement>(null);
-  const dragging = useRef<'in' | 'out' | 'seek' | null>(null);
-  const [hover, setHover] = useState<Hover | null>(null);
-  const at = (seconds: number) => `${length > 0 ? clamp((seconds / length) * 100, 0, 100) : 0}%`;
-
-  const timeFor = (clientX: number) => {
-    const rect = track.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || length <= 0) return 0;
-    return clamp(((clientX - rect.left) / rect.width) * length, 0, length);
-  };
-
-  const pointAt = (clientX: number) => {
-    const rect = track.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || length <= 0) return setHover(null);
-    setHover({ seconds: timeFor(clientX), x: clamp(clientX - rect.left, 0, rect.width), width: rect.width });
-  };
-
-  const isOver = (event: React.PointerEvent<HTMLDivElement>) => {
-    const rect = track.current?.getBoundingClientRect();
-    return Boolean(rect) && event.clientX >= rect!.left && event.clientX <= rect!.right
-      && event.clientY >= rect!.top && event.clientY <= rect!.bottom;
-  };
-
-  // A touch has no hover: its preview goes when the finger lifts
-  const release = (event: React.PointerEvent<HTMLDivElement>) => {
-    dragging.current = null;
-    if (event.pointerType === 'mouse' && isOver(event)) setHover((previous) => previous && { ...previous });
-    else setHover(null);
-  };
-
-  const move = (clientX: number) => {
-    const seconds = timeFor(clientX);
-    if (dragging.current === 'in') onIn(seconds);
-    else if (dragging.current === 'out') onOut(seconds);
-    else if (dragging.current === 'seek') onSeek(seconds);
-  };
-
-  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    const rect = track.current?.getBoundingClientRect();
-    if (!rect || length <= 0) return;
-    const near = (seconds: number | null) =>
-      seconds !== null && Math.abs(((seconds / length) * rect.width + rect.left) - event.clientX) <= 12;
-    dragging.current = near(outPoint) ? 'out' : near(inPoint) ? 'in' : 'seek';
-    event.currentTarget.setPointerCapture(event.pointerId);
-    move(event.clientX);
-    pointAt(event.clientX);
-  };
-
-  // The time bubble follows the playhead but stays inside the bar at both ends
-  useLayoutEffect(() => {
-    const width = track.current?.clientWidth ?? 0;
-    const tip = bubble.current;
-    if (!tip || width === 0) return;
-    const half = tip.offsetWidth / 2;
-    const x = length > 0 ? (clamp(current, 0, length) / length) * width : 0;
-    tip.style.left = `${clamp(x, half, Math.max(half, width - half))}px`;
-  });
-
-  const selection = inPoint !== null && outPoint !== null;
-  // Dragging the playhead: the preview over it carries its time
-  const scrubbing = hover !== null && dragging.current === 'seek';
-  return (
-    <Box className="select-none touch-none pt-9 pb-3">
-      <div
-        ref={track}
-        role="slider"
-        aria-label="Timeline"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(length)}
-        aria-valuenow={Math.round(current)}
-        aria-valuetext={formatClipTime(current)}
-        tabIndex={-1}
-        className="relative h-11 rounded-md bg-muted cursor-pointer"
-        onPointerDown={onPointerDown}
-        onPointerMove={(event) => {
-          if (dragging.current) move(event.clientX);
-          if (dragging.current || event.pointerType === 'mouse') pointAt(event.clientX);
-        }}
-        onPointerUp={release}
-        onPointerCancel={() => {
-          dragging.current = null;
-          setHover(null);
-        }}
-        onPointerLeave={() => !dragging.current && setHover(null)}
-      >
-        {blocks.map((block) => (
-          <div
-            key={block.key}
-            data-testid={`timeline-block-${block.state}`}
-            className={`absolute inset-y-0 pointer-events-none ${BLOCK_STYLE[block.state]}`}
-            style={{ left: at(block.start), width: `max(2px, calc(${at(block.end)} - ${at(block.start)}))` }}
-          />
-        ))}
-        {selection && (
-          <div
-            className="absolute inset-y-0 pointer-events-none bg-primary/30 border-y-2 border-primary"
-            style={{ left: at(inPoint), width: `calc(${at(outPoint)} - ${at(inPoint)})` }}
-          />
-        )}
-        {cutStart !== null && inPoint !== null && cutStart < inPoint && (
-          // The extra an instant cut keeps before the in point
-          <div
-            className="absolute inset-y-0 pointer-events-none bg-primary/15"
-            style={{ left: at(cutStart), width: `calc(${at(inPoint)} - ${at(cutStart)})` }}
-          />
-        )}
-        {hover && !scrubbing && (
-          <div
-            data-testid="timeline-hover"
-            className="absolute inset-y-0 w-px pointer-events-none bg-foreground/50"
-            style={{ left: hover.x }}
-          />
-        )}
-        <div className="absolute -top-1.5 bottom-0 w-0.5 -ml-px pointer-events-none bg-foreground" style={{ left: at(current) }} />
-        <ScrubPreview source={preview} hover={hover} width={hover?.width ?? 0} />
-        <div
-          ref={bubble}
-          data-testid="timeline-time"
-          style={{ visibility: scrubbing ? 'hidden' : undefined }}
-          className="absolute -top-8 -translate-x-1/2 pointer-events-none whitespace-nowrap rounded-md bg-foreground px-2 py-0.5 text-xs font-bold tabular-nums text-background"
-        >
-          {formatClipTime(current, true)}
-          <span className="absolute left-1/2 top-full -ml-1 border-4 border-b-0 border-transparent border-t-foreground" />
-        </div>
-        {inPoint !== null && (
-          <div
-            className="absolute -inset-y-1 w-1.5 -ml-[3px] rounded-sm bg-primary"
-            style={{ left: at(inPoint) }}
-            title={`In ${formatClipTime(inPoint, true)}`}
-          />
-        )}
-        {outPoint !== null && (
-          <div
-            className="absolute -inset-y-1 w-1.5 -ml-[3px] rounded-sm bg-primary"
-            style={{ left: at(outPoint) }}
-            title={`Out ${formatClipTime(outPoint, true)}`}
-          />
-        )}
-      </div>
-      <Box className="flex justify-between mt-1">
-        <Typography variant="caption" color="text.secondary">
-          0:00
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
-          {formatClipTime(length)}
-        </Typography>
-      </Box>
-      {(blocks.length > 0 || selection) && (
-        <Box className="flex flex-wrap gap-x-3 gap-y-1 mt-1">
-          {LEGEND.map(({ label, swatch }) => (
-            <Typography key={label} variant="caption" color="text.secondary" className="flex items-center gap-1.5">
-              <span className={`inline-block h-2.5 w-2.5 rounded-sm ${swatch}`} />
-              {label}
-            </Typography>
-          ))}
-        </Box>
-      )}
-    </Box>
-  );
-}
 
 interface ClipEditorProps {
   token: string | null;
@@ -591,6 +382,15 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
     [length]
   );
 
+  // Shift-dragging on the tape marks both ends at once
+  const markRange = useCallback(
+    (from: number, to: number) => {
+      setInPoint(clamp(Math.min(from, to), 0, length));
+      setOutPoint(clamp(Math.max(from, to), 0, length));
+    },
+    [length]
+  );
+
   const goLive = () => {
     seek(Math.max(0, length - 3));
     void videoRef.current?.play().catch(() => undefined);
@@ -658,6 +458,32 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
     [mode, src, token, audioOnly]
   );
 
+  // How loud each second is, read on the server; asked again while it reads or the stream records
+  const [sound, setSound] = useState<SoundLevels | null>(null);
+  useEffect(() => setSound(null), [videoId]);
+  useEffect(() => {
+    if (!token || !src || !Number.isFinite(videoId)) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
+      let wait: number | null = recording ? SOUND_RECORDING_MS : null;
+      try {
+        const next = await getSoundLevels(token, videoId);
+        if (stopped) return;
+        setSound(next);
+        if (next.making) wait = SOUND_MAKING_MS;
+      } catch {
+        // No levels: the tape shows no sound lane
+      }
+      if (!stopped && wait !== null) timer = setTimeout(() => void load(), wait);
+    };
+    void load();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [token, src, videoId, recording]);
+
   const blocks = useMemo<TimelineBlock[]>(
     () => [
       ...clips
@@ -667,11 +493,12 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
           start: clip.startSeconds,
           end: clip.endSeconds,
           state: clip.status as BlockState,
+          title: clip.title,
         })),
       // The one being changed shows as the selection instead
       ...queue
         .filter((item) => item.key !== editingKey)
-        .map((item) => ({ key: item.key, start: item.start, end: item.end, state: 'queued' as const })),
+        .map((item) => ({ key: item.key, start: item.start, end: item.end, state: 'queued' as const, title: item.title.trim() || undefined })),
     ],
     [clips, queue, editingKey]
   );
@@ -850,95 +677,93 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
               </Alert>
             )}
 
-            <Box className="flex items-center gap-1 flex-wrap mt-3">
-              <Tooltip title={paused ? 'Play (space)' : 'Pause (space)'}>
-                <Button size="small" variant="outlined" color="inherit" onClick={togglePlay} aria-label={paused ? 'Play' : 'Pause'}>
-                  {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
-                </Button>
-              </Tooltip>
-              <Tooltip title={`Back ${SEEK_STEP} s (left arrow)`}>
-                <Button size="small" variant="outlined" color="inherit" onClick={() => seek(current - SEEK_STEP)} aria-label={`Back ${SEEK_STEP} seconds`}>
-                  <SkipBack size={16} />
-                </Button>
-              </Tooltip>
-              <Tooltip title={`Forward ${SEEK_STEP} s (right arrow)`}>
-                <Button size="small" variant="outlined" color="inherit" onClick={() => seek(current + SEEK_STEP)} aria-label={`Forward ${SEEK_STEP} seconds`}>
-                  <SkipForward size={16} />
-                </Button>
-              </Tooltip>
-              <Box className="flex-1" />
-              {qualities.length > 0 && (
-                <Tooltip title="Lower qualities are made on the server as they play">
-                  <Select
-                    size="small"
-                    value={playingHeight ?? 'source'}
-                    onChange={(e) => pickQuality(e.target.value === 'source' ? null : Number(e.target.value))}
-                    inputProps={{ 'aria-label': 'Preview quality' }}
-                    className="min-w-[110px]"
-                  >
-                    <MenuItem value="source">{sourceHeight ? `Source (${sourceHeight}p)` : 'Source'}</MenuItem>
-                    {qualities.map((height) => (
-                      <MenuItem key={height} value={height}>{`${height}p`}</MenuItem>
-                    ))}
-                  </Select>
-                </Tooltip>
-              )}
-              {recording && (
-                <Button
-                  size="small"
-                  variant={atLiveEdge ? 'contained' : 'outlined'}
-                  color="error"
-                  startIcon={<LiveIcon size={14} />}
-                  onClick={goLive}
-                >
-                  {atLiveEdge ? 'Live' : 'Go live'}
-                </Button>
-              )}
-            </Box>
+            <Box className="mt-3 rounded-lg border border-border p-3 sm:p-4">
+              <TapeTimeline
+                length={length}
+                blocks={blocks}
+                current={current}
+                inPoint={inPoint}
+                outPoint={outPoint}
+                cutStart={cutStart}
+                recording={recording}
+                onSeek={seek}
+                onIn={markIn}
+                onOut={markOut}
+                onRange={markRange}
+                preview={scrubSource}
+                sound={sound}
+              />
 
-            <Timeline
-              length={length}
-              blocks={blocks}
-              current={current}
-              inPoint={inPoint}
-              outPoint={outPoint}
-              cutStart={cutStart}
-              onSeek={seek}
-              onIn={markIn}
-              onOut={markOut}
-              preview={scrubSource}
-            />
-
-            <Box className="flex items-center gap-2 flex-wrap">
-              <Tooltip title="Mark the clip's start at the playhead (I)">
-                <Button size="small" variant="outlined" onClick={() => markIn(current)}>
-                  Set in
-                </Button>
-              </Tooltip>
-              <Tooltip title="Mark the clip's end at the playhead (O)">
-                <Button size="small" variant="outlined" onClick={() => markOut(current)}>
-                  Set out
-                </Button>
-              </Tooltip>
-              <Typography variant="caption" color="text.secondary">
-                Quick:
-              </Typography>
-              {QUICK_RANGES.map((seconds) => (
-                <Tooltip key={seconds} title={`The ${seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds > 60 ? 's' : ''}`} up to the playhead`}>
-                  <Button size="small" variant="text" onClick={() => lastSeconds(seconds)}>
-                    Last {seconds < 60 ? `${seconds} s` : `${seconds / 60} min`}
+              <Box className="flex items-center gap-1.5 flex-wrap mt-3">
+                <Tooltip title={paused ? 'Play (space)' : 'Pause (space)'}>
+                  <Button size="small" variant="contained" color="inherit" onClick={togglePlay} aria-label={paused ? 'Play' : 'Pause'}>
+                    {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
                   </Button>
                 </Tooltip>
-              ))}
+                <Tooltip title={`Back ${SEEK_STEP} s (left arrow)`}>
+                  <Button size="small" variant="outlined" color="inherit" onClick={() => seek(current - SEEK_STEP)} aria-label={`Back ${SEEK_STEP} seconds`}>
+                    <SkipBack size={16} />
+                  </Button>
+                </Tooltip>
+                <Tooltip title={`Forward ${SEEK_STEP} s (right arrow)`}>
+                  <Button size="small" variant="outlined" color="inherit" onClick={() => seek(current + SEEK_STEP)} aria-label={`Forward ${SEEK_STEP} seconds`}>
+                    <SkipForward size={16} />
+                  </Button>
+                </Tooltip>
+                <span className="mx-1 h-6 w-px bg-border" aria-hidden />
+                <Tooltip title="Mark the clip's start at the playhead (I)">
+                  <Button size="small" variant="outlined" color="primary" onClick={() => markIn(current)} className="tabular-nums">
+                    Set in · {inPoint === null ? 'not set' : formatClipTime(inPoint, true)}
+                  </Button>
+                </Tooltip>
+                <Tooltip title="Mark the clip's end at the playhead (O)">
+                  <Button size="small" variant="outlined" color="primary" onClick={() => markOut(current)} className="tabular-nums">
+                    Set out · {outPoint === null ? 'not set' : formatClipTime(outPoint, true)}
+                  </Button>
+                </Tooltip>
+                {selection && (
+                  <Typography variant="caption" color="text.secondary" className="tabular-nums">
+                    {formatClipTime(outPoint - inPoint, true)} marked
+                  </Typography>
+                )}
+                <Box className="flex-1" />
+                {qualities.length > 0 && (
+                  <Tooltip title="Lower qualities are made on the server as they play">
+                    <Select
+                      size="small"
+                      value={playingHeight ?? 'source'}
+                      onChange={(e) => pickQuality(e.target.value === 'source' ? null : Number(e.target.value))}
+                      inputProps={{ 'aria-label': 'Preview quality' }}
+                      className="min-w-[110px]"
+                    >
+                      <MenuItem value="source">{sourceHeight ? `Source (${sourceHeight}p)` : 'Source'}</MenuItem>
+                      {qualities.map((height) => (
+                        <MenuItem key={height} value={height}>{`${height}p`}</MenuItem>
+                      ))}
+                    </Select>
+                  </Tooltip>
+                )}
+                {recording && (
+                  <Button
+                    size="small"
+                    variant={atLiveEdge ? 'contained' : 'outlined'}
+                    color="error"
+                    startIcon={<LiveIcon size={14} />}
+                    onClick={goLive}
+                  >
+                    {atLiveEdge ? 'Live' : `Go live · −${formatClipTime(length - current)}`}
+                  </Button>
+                )}
+              </Box>
             </Box>
 
-            <Box className="grid gap-2 sm:grid-cols-2 mt-3">
+            <Box className="flex items-center gap-2 flex-wrap mt-3">
               {(['in', 'out'] as const).map((which) => {
                 const value = which === 'in' ? inPoint : outPoint;
                 const set = which === 'in' ? markIn : markOut;
                 return (
-                  <Box key={which} className="flex items-center gap-1 rounded-md border border-border px-2 py-1">
-                    <Typography variant="body2" className="w-8">
+                  <Box key={which} className="flex items-center gap-1 rounded-md bg-muted px-2 py-0.5">
+                    <Typography variant="caption" color="text.secondary" className="w-7">
                       {which === 'in' ? 'In' : 'Out'}
                     </Typography>
                     <Button
@@ -947,7 +772,7 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                       color="inherit"
                       disabled={value === null}
                       onClick={() => value !== null && seek(value)}
-                      className="tabular-nums flex-1 justify-start"
+                      className="tabular-nums min-w-[5.5rem] justify-start"
                       aria-label={`Go to the ${which} point`}
                     >
                       {value === null ? 'not set' : formatClipTime(value, true)}
@@ -969,6 +794,14 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                   </Box>
                 );
               })}
+              <Box className="flex-1" />
+              {QUICK_RANGES.map((seconds) => (
+                <Tooltip key={seconds} title={`The ${seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds > 60 ? 's' : ''}`} up to the playhead`}>
+                  <Button size="small" variant="outlined" color="inherit" className="rounded-full" onClick={() => lastSeconds(seconds)}>
+                    Last {seconds < 60 ? `${seconds} s` : `${seconds / 60} min`}
+                  </Button>
+                </Tooltip>
+              ))}
             </Box>
 
             <Typography variant="caption" color="text.secondary" component="p" className="mt-2">
@@ -977,9 +810,9 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                   (exact || source.audioOnly
                     ? 'The clip starts and ends on the frames marked.'
                     : cutStart !== null && cutStart < inPoint - 0.05
-                      ? `An instant cut starts at the keyframe at ${formatClipTime(cutStart, true)}, ${(inPoint - cutStart).toFixed(1)} s before the in point, so nothing marked is left out.`
+                      ? `An instant cut starts at the keyframe at ${formatClipTime(cutStart, true)}, ${(inPoint - cutStart).toFixed(1)} s before the in point (hatched), so nothing marked is left out.`
                       : 'An instant cut starts at the keyframe at or just before the in point, so nothing marked is left out.')
-                : 'Mark an in and an out with the buttons, the I and O keys, or by dragging on the timeline.'}
+                : 'Mark an in and an out with the buttons, the I and O keys, by dragging the tabs on the tape, or by Shift-dragging across it.'}
             </Typography>
 
             <Box className="flex items-end gap-3 flex-wrap mt-3">
@@ -995,13 +828,33 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                 />
               </Box>
               {!source.audioOnly && (
-                <Box className="flex items-center">
-                  <FormControlLabel
-                    control={<Switch checked={exact} onChange={(event: React.ChangeEvent<HTMLInputElement>) => setExact(event.target.checked)} />}
-                    label="Exact cut"
-                  />
-                </Box>
+                <Tooltip title="Exact re-encodes the clip so it starts on the exact frame, which takes longer. Instant copies it as it is, from the keyframe at or before the in point.">
+                  <Box role="group" aria-label="Cut" className="flex overflow-hidden rounded-md border border-border">
+                    {([false, true] as const).map((value) => (
+                      <button
+                        key={String(value)}
+                        type="button"
+                        aria-pressed={exact === value}
+                        onClick={() => setExact(value)}
+                        className={`h-9 px-3 text-sm whitespace-nowrap ${exact === value ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                      >
+                        {value
+                          ? 'Exact'
+                          : `Instant${cutStart !== null && inPoint !== null && cutStart < inPoint - 0.05 ? ` · from ${formatClipTime(cutStart, true)}` : ''}`}
+                      </button>
+                    ))}
+                  </Box>
+                </Tooltip>
               )}
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={cutAsIAdd}
+                    onChange={(event: React.ChangeEvent<HTMLInputElement>) => setCutAsIAdd(event.target.checked)}
+                  />
+                }
+                label="Cut as I add"
+              />
               <Box className="flex items-center gap-1">
                 {editingKey && (
                   <Button variant="text" color="inherit" onClick={clearMarks}>
@@ -1019,22 +872,6 @@ export default function ClipEditor({ token, videoId: videoIdProp }: ClipEditorPr
                 </Button>
               </Box>
             </Box>
-            <FormControlLabel
-              className="mt-1"
-              control={
-                <Switch
-                  checked={cutAsIAdd}
-                  onChange={(event: React.ChangeEvent<HTMLInputElement>) => setCutAsIAdd(event.target.checked)}
-                />
-              }
-              label="Cut as I add"
-            />
-            {!source.audioOnly && (
-              <Typography variant="caption" color="text.secondary" component="p" className="mt-1">
-                Exact cut re-encodes the clip so it starts on the exact frame, which takes longer. Without it, the clip
-                is copied as it is and may start up to a couple of seconds early.
-              </Typography>
-            )}
             {notice && (
               <Alert severity={notice.severity} className="mt-3" onClose={() => setNotice(null)}>
                 {notice.text}

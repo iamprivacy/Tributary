@@ -563,3 +563,17 @@ html[data-theme="dark"] {
 html[data-theme="light"] {
   color-scheme: light;
 }
+
+/* Tributary: the timeline's scrub preview is a still frame, never a player:
+   WebKit and Chromium draw a play button over a paused video without controls
+   on some systems, which hid the frame under it */
+video.scrub-preview-video::-webkit-media-controls,
+video.scrub-preview-video::-webkit-media-controls-panel,
+video.scrub-preview-video::-webkit-media-controls-overlay-play-button,
+video.scrub-preview-video::-webkit-media-controls-start-playback-button,
+video.scrub-preview-video::-webkit-media-controls-overlay-enclosure {
+  display: none !important;
+  -webkit-appearance: none;
+  appearance: none;
+  opacity: 0 !important;
+}

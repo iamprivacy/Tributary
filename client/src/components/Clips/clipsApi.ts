@@ -72,6 +72,17 @@ const auth = (token: string | null) => ({ 'x-access-token': token ?? '' });
 export const getClipSource = async (token: string | null, videoId: number | string) =>
   (await axios.get<ClipSource>(`/api/videos/${videoId}/clip-source`, { headers: auth(token) })).data;
 
+// How loud each second is, in dB from -60 (silent) to 0; ask again while making
+export interface SoundLevels {
+  step: number;
+  levels: number[];
+  making: boolean;
+  complete: boolean;
+}
+
+export const getSoundLevels = async (token: string | null, videoId: number | string) =>
+  (await axios.get<SoundLevels>(`/api/videos/${videoId}/sound-levels`, { headers: auth(token) })).data;
+
 // Answers at once with the clip, still 'making'; a clipsUpdated event follows
 export const makeClip = async (token: string | null, videoId: number | string, clip: NewClip) =>
   (await axios.post<Clip>(`/api/videos/${videoId}/clips`, clip, { headers: auth(token) })).data;

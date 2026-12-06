@@ -25,6 +25,8 @@ interface ScrubPreviewProps {
   hover: { seconds: number; x: number } | null;
   // The bar's width in pixels
   width: number;
+  // Where its bottom sits, in pixels up from the bottom of the box it is in; above the box when not given
+  bottom?: number;
 }
 
 // The longer side of the frame
@@ -39,7 +41,7 @@ function frameSize(ratio: number) {
     : { width: Math.round(FRAME_SIZE * 0.75 * ratio), height: Math.round(FRAME_SIZE * 0.75) };
 }
 
-export default function ScrubPreview({ source, hover, width }: ScrubPreviewProps) {
+export default function ScrubPreview({ source, hover, width, bottom }: ScrubPreviewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   // Made the first time the pointer comes over the bar, then kept
   const [active, setActive] = useState(false);
@@ -155,7 +157,10 @@ export default function ScrubPreview({ source, hover, width }: ScrubPreviewProps
       data-testid="scrub-preview"
       aria-hidden
       className="absolute bottom-full mb-9 -translate-x-1/2 pointer-events-none z-10 flex flex-col items-center"
-      style={{ left, visibility: hover ? 'visible' : 'hidden' }}
+      // Taken out of the page, not only hidden, while the pointer is off the bar:
+      // a video's native overlay can still paint under visibility: hidden, which
+      // left a frame stuck at the bar's left edge after the player's source changed
+      style={{ left, bottom, display: hover ? undefined : 'none' }}
     >
       {showsFrames && active && (
         // Kept while it fails, so a new source can be attached to it
@@ -169,7 +174,11 @@ export default function ScrubPreview({ source, hover, width }: ScrubPreviewProps
             muted
             playsInline
             preload="metadata"
-            className="block h-full w-full object-contain"
+            controls={false}
+            disablePictureInPicture
+            disableRemotePlayback
+            tabIndex={-1}
+            className="scrub-preview-video block h-full w-full object-contain"
             style={{ opacity: hasFrame ? 1 : 0 }}
             onLoadedMetadata={onLoadedMetadata}
             onSeeked={onSeeked}
