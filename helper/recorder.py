@@ -15,6 +15,16 @@ usage:
       <work_dir>/preview/ (see preview.py), and the exit line gains
       "preview": <seconds of preview, or null>; no flag, no such key. A preview that
       fails is logged to stderr and never changes the exit code.
+      Twitch is asked for its HEVC and AV1 streams too (1440p comes only in
+      those), signed in with the token in TRIBUTARY_TWITCH_AUTH when it is
+      set: Twitch lists them only to a signed-in viewer. A token Twitch refuses
+      ends the part at once ("authRefused": true on the exit line) and is not
+      used again for the recording, whose next part records without it.
+      YouTube at a quality above 1080p ('' included) is recorded by ytlive.py,
+      which fetches the 1440p and 2160p formats YouTube's HLS lacks, with the
+      yt-dlp options in TRIBUTARY_YTDLP_ARGS, and becomes streamlink itself
+      when there are none. TRIBUTARY_YTLIVE=off records YouTube with
+      streamlink alone.
       SIGINT or SIGTERM asks streamlink to close its file (killed after 10 s).
       Exits 0 once streamlink started; the caller decides whether a next part follows.
   recorder.py join <work_dir> <target> [--audio-only] [--metadata <json object>]
@@ -29,6 +39,7 @@ import glob
 import json
 import logging
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -46,6 +57,21 @@ logger = logging.getLogger(__name__)
 PART_GLOBS = ('part[0-9][0-9]', 'part[0-9][0-9][0-9]')
 PID_FILE = 'streamlink.pid'
 LOG_FILE = 'streamlink.log'
+# Streamlink options too private for its command line (Twitch's sign-in), and the
+# marker left once Twitch refused that sign-in
+CONFIG_FILE = 'streamlink.config'
+AUTH_REFUSED_FILE = 'twitch-auth-refused'
+TWITCH_AUTH_ENV = 'TRIBUTARY_TWITCH_AUTH'
+# Twitch lists 1440p (Enhanced Broadcasting) only to a client that plays HEVC or AV1
+TWITCH_CODECS = 'h264,h265,av1'
+YTLIVE_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ytlive.py')
+YTLIVE_ENV = 'TRIBUTARY_YTLIVE'
+# YouTube's live HLS goes this high: above it ytlive.py records the adaptive formats
+YOUTUBE_HLS_TOP = 1080
+# How a refused Twitch sign-in shows in streamlink's log
+AUTH_REFUSED = re.compile(r'unauthori[sz]ed|\b401\b|token is invalid|invalid oauth', re.IGNORECASE)
+# A refused sign-in ends streamlink at once; a longer part had a working one
+AUTH_REFUSED_SECONDS = 60
 
 # How often a recording's size is reported
 PROGRESS_SECONDS = 5
@@ -79,21 +105,73 @@ def stream_choice(quality: str) -> str:
     return ','.join(names + ['best'])
 
 
-def recorder_command(url: str, quality: str, output: str) -> list:
+def is_twitch(url: str) -> bool:
+    return re.match(r'^https?://([a-z0-9-]+\.)*twitch\.tv/', url, re.IGNORECASE) is not None
+
+
+def is_youtube(url: str) -> bool:
+    return re.match(r'^https?://([a-z0-9-]+\.)*(youtube\.com|youtu\.be)/', url, re.IGNORECASE) is not None
+
+
+def wants_ytlive(url: str, quality: str) -> bool:
+    """Whether a YouTube stream at quality may be above what its HLS has."""
+    if not is_youtube(url) or (os.environ.get(YTLIVE_ENV) or '').lower() in ('off', '0', 'false', 'no'):
+        return False
+    return not quality or not quality.isdigit() or int(quality) > YOUTUBE_HLS_TOP
+
+
+def part_command(url: str, quality: str, output: str, config: Optional[str] = None) -> list:
+    """The command that records one part: ytlive.py for YouTube above 1080p, else streamlink."""
+    if wants_ytlive(url, quality):
+        return [sys.executable, YTLIVE_SCRIPT, url, quality, output]
+    return recorder_command(url, quality, output, config)
+
+
+def recorder_command(url: str, quality: str, output: str, config: Optional[str] = None) -> list:
     """
     The streamlink command that records a live page to output, at the
     channel's quality or the nearest below it. Twitch's ads are always
-    left out.
+    left out, and its HEVC and AV1 streams asked for. config is a streamlink
+    config file to read options from (Twitch's sign-in).
     """
     # Rumble's HLS playlists (hls:// URLs) answer 403 to streamlink's browser-like
     # User-Agent and accept any plain one.
     agent = ['--http-header', 'User-Agent=Tributary'] if url.startswith('hls://') else []
+    twitch = ['--twitch-supported-codecs', TWITCH_CODECS] if is_twitch(url) else []
+    options = ['--config', config] if config else []
     return [
-        sys.executable, '-m', 'streamlink',
+        sys.executable, '-m', 'streamlink', *options,
         '--loglevel', 'info', '--progress', 'no', '--force', '--output', output,
-        '--retry-open', '3', '--stream-segment-attempts', '5', *agent,
+        '--retry-open', '3', '--stream-segment-attempts', '5', *agent, *twitch,
         url, stream_choice(quality),
     ]
+
+
+def twitch_config(work: str, url: str) -> Optional[str]:
+    """
+    A streamlink config file signing in to Twitch with TRIBUTARY_TWITCH_AUTH
+    (an OAuth token, readable by this user only), or None: not Twitch, no
+    token, or Twitch refused it earlier in this recording.
+    """
+    token = (os.environ.get(TWITCH_AUTH_ENV) or '').strip()
+    if token.lower().startswith('oauth '):
+        token = token[6:].strip()
+    path = os.path.join(work, CONFIG_FILE)
+    if not token or not is_twitch(url) or os.path.exists(os.path.join(work, AUTH_REFUSED_FILE)) \
+            or not re.fullmatch(r'[A-Za-z0-9]+', token):
+        _remove_quietly(path)
+        return None
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, 'w') as f:
+        f.write(f'twitch-api-header=Authorization=OAuth {token}\n')
+    return path
+
+
+def _remove_quietly(path: str):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def _ffmpeg(args: list) -> Optional[str]:
@@ -117,6 +195,26 @@ def media_duration(path: str) -> Optional[int]:
         return round(float(result.stdout.strip()))
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return None
+
+
+def video_codec(path: str) -> Optional[str]:
+    """The codec of a media file's first video stream (h264, hevc, vp9, av1...), or None."""
+    try:
+        result = subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name',
+             '-of', 'csv=p=0', path],
+            capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip().splitlines()[0] if result.stdout.strip() else None
+
+
+def video_tag(path: str) -> list:
+    """
+    ffmpeg's options to tag a file's video for MP4: HEVC as hvc1, which Apple
+    devices and Plex need to play it (ffmpeg's default hev1 is refused there).
+    """
+    return ['-tag:v', 'hvc1'] if video_codec(path) == 'hevc' else []
 
 
 def recorded_parts(work: str) -> list[str]:
@@ -151,7 +249,8 @@ def join_parts(parts: list, target: str, work: str, audio_only: bool = False,
     joined = os.path.join(work, f'joined.{ext}')
     if len(parts) == 1:
         # One part goes straight to the episode: no piece in between, so the save needs half the free space
-        error = _ffmpeg(['-i', parts[0], *streams, '-c', 'copy', *tags, '-movflags', '+faststart', joined])
+        tag = [] if audio_only else video_tag(parts[0])
+        error = _ffmpeg(['-i', parts[0], *streams, '-c', 'copy', *tag, *tags, '-movflags', '+faststart', joined])
         if error or not os.path.exists(joined) or os.path.getsize(joined) == 0:
             return f'ffmpeg could not read the recorded part ({os.path.basename(parts[0])}): {error}; it is kept'
         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -161,7 +260,7 @@ def join_parts(parts: list, target: str, work: str, audio_only: bool = False,
     unreadable = []
     for part in parts:
         piece = f'{part}.{ext}'
-        error = _ffmpeg(['-i', part, *streams, '-c', 'copy', piece])
+        error = _ffmpeg(['-i', part, *streams, '-c', 'copy', *([] if audio_only else video_tag(part)), piece])
         if error or not os.path.exists(piece) or os.path.getsize(piece) == 0:
             logger.warning(f'Could not read recording part {part}: {error}')
             unreadable.append(os.path.basename(part))
@@ -180,7 +279,8 @@ def join_parts(parts: list, target: str, work: str, audio_only: bool = False,
             quoted = os.path.abspath(piece).replace("'", "'\\''")
             f.write(f"file '{quoted}'\n")
     source = ['-f', 'concat', '-safe', '0', '-i', listing]
-    error = _ffmpeg([*source, '-map', '0', '-c', 'copy', *tags, '-movflags', '+faststart', joined])
+    tag = [] if audio_only else video_tag(pieces[0])
+    error = _ffmpeg([*source, '-map', '0', '-c', 'copy', *tag, *tags, '-movflags', '+faststart', joined])
     if error:
         return error
     os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -198,6 +298,17 @@ def _log_tail(path: str, lines: int = LOG_TAIL_LINES) -> list[str]:
     except OSError:
         return []
     return [line.strip() for line in text.splitlines() if line.strip()][-lines:]
+
+
+def _auth_refused(log_path: str, start: int) -> bool:
+    """Whether streamlink's log, from start on (this part's run), says Twitch refused the sign-in."""
+    try:
+        with open(log_path, 'rb') as f:
+            f.seek(start)
+            text = f.read(65536).decode(errors='replace')
+    except OSError:
+        return False
+    return AUTH_REFUSED.search(text) is not None
 
 
 def _command_line(pid: int) -> str:
@@ -300,10 +411,12 @@ def record(work: str, url: str, quality: str, with_preview: bool = False) -> dic
     signal.signal(signal.SIGINT, ask_stop)
     signal.signal(signal.SIGTERM, ask_stop)
     log_path = os.path.join(work, LOG_FILE)
+    config = twitch_config(work, url)
+    log_start = os.path.getsize(log_path) if os.path.exists(log_path) else 0
     with open(log_path, 'ab') as log:
         try:
             process = subprocess.Popen(
-                recorder_command(url, quality, part), stdin=subprocess.DEVNULL,
+                part_command(url, quality, part, config), stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.STDOUT,
                 # Its own session: a signal meant for the server doesn't cut it off mid-write
                 start_new_session=True)
@@ -332,6 +445,14 @@ def record(work: str, url: str, quality: str, with_preview: bool = False) -> dic
     seconds = round(time.monotonic() - started)
     end = {'event': 'exit', 'code': process.returncode, 'seconds': seconds,
            'bytes': _recorded_bytes(work), 'stopped': state['stop'] is not None, 'tail': _log_tail(log_path)}
+    if config:
+        _remove_quietly(config)
+        if process.returncode != 0 and seconds < AUTH_REFUSED_SECONDS and _auth_refused(log_path, log_start):
+            # The next part records without the sign-in, at the quality Twitch gives anyone
+            logger.warning('Twitch refused the sign-in token; recording without it')
+            with open(os.path.join(work, AUTH_REFUSED_FILE), 'w'):
+                pass
+            end['authRefused'] = True
     if builder is not None:
         builder.join(preview.FINISH_WAIT_SECONDS + 5)
         if builder.is_alive():

@@ -3,8 +3,14 @@ it in the browser. Used by recorder.py (--preview) and clipcut.py (--live).
 
 Streamlink writes each part of a recording as one growing file, which a
 browser cannot seek in. build_part tails a part into an ffmpeg that copies it,
-without re-encoding, into two-second MPEG-TS segments and an HLS playlist per
-part, under <work>/preview/. A part's playlist is finished, and a pNNN.done
+without re-encoding, into two-second segments and an HLS playlist per part,
+under <work>/preview/: fragmented-MP4 segments (pNNN_NNNNN.m4s) after an init
+file per part (pNNN_init.mp4), which carry any codec (HEVC, AV1 and VP9 are
+Twitch's and YouTube's 1440p and up; MPEG-TS cannot carry the last two). A
+preview begun as MPEG-TS segments (pNNN_NNNNN.ts, before fragmented MP4 came)
+keeps them for its H.264 parts: hls.js cannot go on from MPEG-TS segments to
+fragmented-MP4 ones in one playback, though it can change codec between
+fragmented-MP4 parts. The part's video codec is written to pNNN.codec. A part's playlist is finished, and a pNNN.done
 marker written, once streamlink has closed the part and ffmpeg has read all of
 it. A part with segments but no marker (the recorder was killed while it was
 being built) is built again from the start.
@@ -31,8 +37,16 @@ logger = logging.getLogger(__name__)
 PREVIEW_DIR = 'preview'
 INDEX_FILE = 'index.m3u8'
 SEGMENT_SECONDS = 2
-# A segment of part 3 is p003_00012.ts; the part's playlist is p003.m3u8
-SEGMENT_RE = re.compile(r'^p(\d{3})_(\d{5})\.ts$')
+# A segment of part 3 is p003_00012.ts (or .m4s, after p003_init.mp4); the part's playlist is p003.m3u8
+SEGMENT_RE = re.compile(r'^p(\d{3})_(\d{5})\.(?:ts|m4s)$')
+INIT_RE = re.compile(r'^p(\d{3})_init\.mp4$')
+MAP_RE = re.compile(r'^#EXT-X-MAP:URI="([^"]+)"')
+CODEC_SUFFIX = '.codec'
+# The video codecs a part of a preview already in MPEG-TS may go on in; anything else needs fragmented MP4
+TS_CODECS = ('h264',)
+# How much of a part is read to tell its codec, and how long that may wait
+PROBE_BYTES = 1 << 20
+PROBE_WAIT_SECONDS = 20
 PLAYLIST_RE = re.compile(r'^p(\d{3})\.m3u8$')
 DONE_SUFFIX = '.done'
 # A part ffmpeg could not copy is not tried again
@@ -53,6 +67,8 @@ class Segment(NamedTuple):
     start: float
     duration: float
     part: int
+    # The init file a fragmented-MP4 segment is played after, or None for MPEG-TS
+    init: Optional[str] = None
 
 
 def preview_dir(work: str) -> str:
@@ -63,22 +79,89 @@ def part_number(part: str) -> int:
     return int(os.path.basename(part).rsplit('part', 1)[1])
 
 
-def preview_command(number: int, folder: str) -> list:
-    """The ffmpeg that copies a part, read from its stdin, into segments."""
+def preview_command(number: int, folder: str, codec: Optional[str] = None, fmp4: bool = False,
+                    audio: Optional[str] = None) -> list:
+    """
+    The ffmpeg that copies a part, read from its stdin, into segments: MPEG-TS,
+    or fragmented MP4 with fmp4 (HEVC tagged hvc1, which browsers and Apple need;
+    AAC from MPEG-TS rewrapped, as MP4 holds it without ADTS headers).
+    """
+    prefix = f'p{number:03d}'
+    if fmp4:
+        kind = ['-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', f'{prefix}_init.mp4']
+        segments = os.path.join(folder, f'{prefix}_%05d.m4s')
+    else:
+        kind = []
+        segments = os.path.join(folder, f'{prefix}_%05d.ts')
+    tag = ['-tag:v', 'hvc1'] if codec == 'hevc' else []
+    if fmp4 and audio == 'aac':
+        tag += ['-bsf:a', 'aac_adtstoasc']
     return [
         'ffmpeg', '-nostdin', '-loglevel', 'error', '-i', 'pipe:0',
         # Video and sound only: Kick and Twitch add a timed ID3 track
-        '-map', '0:v?', '-map', '0:a?', '-c', 'copy',
+        '-map', '0:v?', '-map', '0:a?', '-c', 'copy', *tag,
         '-f', 'hls', '-hls_time', str(SEGMENT_SECONDS), '-hls_list_size', '0',
-        '-hls_playlist_type', 'event', '-hls_flags', 'independent_segments+temp_file',
-        '-hls_segment_filename', os.path.join(folder, f'p{number:03d}_%05d.ts'),
-        os.path.join(folder, f'p{number:03d}.m3u8'),
+        '-hls_playlist_type', 'event', '-hls_flags', 'independent_segments+temp_file', *kind,
+        '-hls_segment_filename', segments,
+        os.path.join(folder, f'{prefix}.m3u8'),
     ]
+
+
+def probe_codecs(part: str, is_open: Callable[[], bool]) -> tuple[Optional[str], Optional[str]]:
+    """
+    The video and sound codecs of a part (h264, hevc, av1, vp9...; aac, opus...),
+    read from its start once enough of it is written; None for a kind it lacks,
+    or when ffprobe can't tell.
+    """
+    waited = time.monotonic()
+    while is_open() and time.monotonic() - waited < PROBE_WAIT_SECONDS:
+        try:
+            if os.path.getsize(part) >= PROBE_BYTES:
+                break
+        except OSError:
+            pass
+        time.sleep(TAIL_WAIT_SECONDS)
+    try:
+        result = subprocess.run(
+            ['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type,codec_name', '-of', 'csv=p=0', part],
+            capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None, None
+    found = {}
+    for line in result.stdout.splitlines():
+        name, _, kind = line.strip().partition(',')
+        if kind in ('video', 'audio') and name and kind not in found:
+            found[kind] = name
+    return found.get('video'), found.get('audio')
+
+
+def earlier_ts(folder: str, number: int) -> bool:
+    """Whether the part just before this one (or, without it, any earlier one) was copied into MPEG-TS segments."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return False
+    built = {}
+    for name in names:
+        match = SEGMENT_RE.match(name)
+        if match and int(match.group(1)) < number:
+            built[int(match.group(1))] = name.endswith('.ts')
+    return built[max(built)] if built else False
+
+
+def part_codec(work: str, number: int) -> Optional[str]:
+    """The video codec a part's preview was built from, or None when unknown or sound only."""
+    try:
+        with open(os.path.join(preview_dir(work), f'p{number:03d}{CODEC_SUFFIX}')) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
 
 
 def _parse_playlist(path: str, number: int, start: float) -> list[Segment]:
     segments = []
     duration = None
+    init = None
     try:
         with open(path) as f:
             lines = f.read().splitlines()
@@ -86,14 +169,17 @@ def _parse_playlist(path: str, number: int, start: float) -> list[Segment]:
         return []
     for line in lines:
         line = line.strip()
-        if line.startswith('#EXTINF:'):
+        mapped = MAP_RE.match(line)
+        if mapped:
+            init = mapped.group(1) if INIT_RE.match(mapped.group(1)) else None
+        elif line.startswith('#EXTINF:'):
             try:
                 duration = float(line[8:].split(',', 1)[0])
             except ValueError:
                 duration = None
         elif line and not line.startswith('#'):
             if duration is not None and SEGMENT_RE.match(line):
-                segments.append(Segment(line, start, duration, number))
+                segments.append(Segment(line, start, duration, number, init if line.endswith('.m4s') else None))
                 start += duration
             duration = None
     return segments
@@ -162,10 +248,15 @@ def playlist_text(timeline: list[Segment], ended: bool, prefix: str = '') -> str
         '#EXT-X-INDEPENDENT-SEGMENTS',
     ]
     last_part = None
+    mapped = None
     for segment in timeline:
         if last_part is not None and segment.part != last_part:
             lines.append('#EXT-X-DISCONTINUITY')
         last_part = segment.part
+        if segment.init and segment.init != mapped:
+            # A fragmented-MP4 part plays after its own init file
+            lines.append(f'#EXT-X-MAP:URI="{prefix}{segment.init}"')
+            mapped = segment.init
         lines.append(f'#EXTINF:{segment.duration:.6f},')
         lines.append(prefix + segment.name)
     if ended:
@@ -298,10 +389,19 @@ def build_part(work: str, part: str, is_open: Callable[[], bool]) -> Optional[st
         if not is_open() or time.monotonic() - waited > PART_WAIT_SECONDS:
             return _failed(folder, number, 'the part was never written')
         time.sleep(TAIL_WAIT_SECONDS)
+    codec, audio = probe_codecs(part, is_open)
+    if _stopping:
+        return None
+    fmp4 = not (earlier_ts(folder, number) and codec in TS_CODECS)
+    try:
+        with open(os.path.join(folder, f'p{number:03d}{CODEC_SUFFIX}'), 'w') as f:
+            f.write(codec or '')
+    except OSError:
+        pass
     log_path = os.path.join(folder, f'p{number:03d}.log')
     with open(log_path, 'wb') as log:
         try:
-            process = subprocess.Popen(preview_command(number, folder), stdin=subprocess.PIPE,
+            process = subprocess.Popen(preview_command(number, folder, codec, fmp4, audio), stdin=subprocess.PIPE,
                                        stdout=subprocess.DEVNULL, stderr=log, start_new_session=True)
         except OSError as e:
             return _failed(folder, number, f'could not start ffmpeg: {e}')

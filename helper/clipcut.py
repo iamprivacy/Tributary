@@ -21,9 +21,10 @@ usage:
       cut) when it is taller, replacing the file only when the new one is good. Prints
         {"changed": bool, "height": the file's height now, "size": bytes, "hardwareFallback": ...}
 
-  clipcut.py scale <segment.ts> <out.ts> <height>
+  clipcut.py scale <segment> <out.ts> <height> [--init <init.mp4>]
       Re-encode one segment of a live preview (preview.py) down to height for a
-      player that asked for a lower quality, on the CPU. Its timestamps and its
+      player that asked for a lower quality, on the CPU, into H.264 MPEG-TS. A
+      fragmented-MP4 segment (.m4s) is read after its part's init file. Its timestamps and its
       sound are kept as they are, so the scaled segments play end to end like the
       source ones. Written under a temporary name and put in place when done. Prints
         {"size": bytes}
@@ -50,6 +51,7 @@ cuts from the saved file instead). Logs go to stderr. Imports only its siblings 
 import json
 import logging
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -74,7 +76,7 @@ PREVIEW_GONE = 'preview-gone'
 STOPPED = 'Stopped'
 USAGE = ('usage: clipcut.py cut <source> <out> <start> <end> [--title T] [--exact] [--audio] [--hardware] '
          '[--live <work_dir>] [--thumbnail <path>] | clipcut.py shrink <file> <height> [--hardware] '
-         '| clipcut.py scale <segment.ts> <out.ts> <height> | clipcut.py audio <file> <out.mp3> '
+         '| clipcut.py scale <segment> <out.ts> <height> [--init <init.mp4>] | clipcut.py audio <file> <out.mp3> '
          '| clipcut.py levels <source> [--live <work_dir>] [--from <seconds>]')
 
 # The ffmpeg now running and whether a stop was asked, for the signal handler
@@ -207,10 +209,57 @@ def _cut_file(source, start, end, title, exact, audio, out, hardware, info):
              *_copy_args(title), out], COPY_TIMEOUT_SECONDS)
 
 
+def _fragments_file(work: str, segments: list, out: str, sound_only: bool = False):
+    """
+    The fragmented-MP4 segments as one MP4 at out, its timestamps running on
+    from 0 at the first segment's start across the parts: ffmpeg's HLS reader
+    cannot seek in fragmented MP4, and its timestamps start again at each part.
+    Each part's segments, after its init file, are one fragmented MP4; each is
+    copied into an MP4 that starts at 0, and those are joined end to end.
+    """
+    folder = preview.preview_dir(work)
+    groups = []
+    for segment in segments:
+        if groups and groups[-1][0] == segment.part:
+            groups[-1][2].append(segment.name)
+        else:
+            groups.append((segment.part, segment.init, [segment.name]))
+    streams = ['-map', '0:a:0?', '-vn'] if sound_only else ['-map', '0:v?', '-map', '0:a?']
+    pieces = []
+    listing = out + '.txt'
+    try:
+        for index, (_part, init, names) in enumerate(groups):
+            raw = f'{out}.{index}.frag.mp4'
+            piece = f'{out}.{index}.mp4'
+            pieces += [raw, piece]
+            with open(raw, 'wb') as joined:
+                for name in ([init] if init else []) + names:
+                    with open(os.path.join(folder, name), 'rb') as f:
+                        shutil.copyfileobj(f, joined)
+            _ffmpeg(['-i', raw, *streams, '-c', 'copy', '-avoid_negative_ts', 'make_zero', '-f', 'mp4', piece],
+                    COPY_TIMEOUT_SECONDS)
+            _remove(raw)
+        with open(listing, 'w') as f:
+            for piece in pieces[1::2]:
+                quoted = os.path.abspath(piece).replace("'", "'\\''")
+                f.write(f"file '{quoted}'\n")
+        _ffmpeg(['-f', 'concat', '-safe', '0', '-i', listing, '-map', '0', '-c', 'copy',
+                 '-avoid_negative_ts', 'make_zero', '-f', 'mp4', out], COPY_TIMEOUT_SECONDS)
+    except FileNotFoundError:
+        # The preview went while it was read
+        raise CutError(PREVIEW_GONE)
+    finally:
+        for piece in pieces:
+            _remove(piece)
+        _remove(listing)
+
+
 def _cut_live(work, start, end, title, exact, audio, out, hardware, info):
     segments = preview.segments_between(preview.read_timeline(work), start, end + END_PAD_SECONDS)
     if not segments:
         raise CutError(PREVIEW_GONE)
+    if any(segment.init for segment in segments):
+        return _cut_fragments(work, segments, start, end, title, exact, audio, out, hardware, info)
     # Beside the segments, which it names without a folder; read_timeline only
     # reads the parts' own playlists
     playlist = os.path.join(preview.preview_dir(work), f'clip-{os.getpid()}.m3u8')
@@ -234,6 +283,22 @@ def _cut_live(work, start, end, title, exact, audio, out, hardware, info):
         _encode(source, offset, end - start, title, audio, out, hardware, info)
     finally:
         _remove(playlist)
+        _remove(source)
+
+
+def _cut_fragments(work, segments, start, end, title, exact, audio, out, hardware, info):
+    """A cut from a preview in fragmented MP4: from one MP4 of the segments, which ffmpeg can seek in."""
+    source = out + '.src.mp4'
+    try:
+        _fragments_file(work, segments, source)
+        offset = max(0.0, start - segments[0].start)
+        if not exact:
+            return _ffmpeg(['-ss', f'{offset:.3f}', '-i', source, '-t', f'{end - start + END_PAD_SECONDS:.3f}',
+                            *_copy_args(title), out], COPY_TIMEOUT_SECONDS)
+        if not audio:
+            offset += video_lead(source)
+        _encode(source, offset, end - start, title, audio, out, hardware, info)
+    finally:
         _remove(source)
 
 
@@ -314,14 +379,26 @@ def shrink(source: str, height: int, hardware: bool = False) -> dict:
             'hardwareFallback': info['hardwareFallback']}
 
 
-def scale(source: str, out: str, height: int) -> dict:
-    """Re-encode the preview segment source down to height (never up) into out; the answer. A failure leaves no out."""
-    if not os.path.isfile(source):
+def scale(source: str, out: str, height: int, init: Optional[str] = None) -> dict:
+    """
+    Re-encode the preview segment source down to height (never up) into out; the answer.
+    A fragmented-MP4 segment is read after init. A failure leaves no out.
+    """
+    if not os.path.isfile(source) or (init is not None and not os.path.isfile(init)):
         raise CutError('The preview segment is not there')
     if height < 2:
         raise CutError('height must be a number of pixels')
     part = out + '.part'
+    whole = None
     try:
+        if init is not None:
+            # A fragment is only readable after its init file: the two, end to end, are an MP4
+            whole = out + '.src.mp4'
+            with open(whole, 'wb') as joined:
+                for piece in (init, source):
+                    with open(piece, 'rb') as f:
+                        shutil.copyfileobj(f, joined)
+            source = whole
         # -copyts and no mux delay keep the source's timestamps; each segment starts on a keyframe,
         # so each encode stands alone. Speed over size: a player is waiting.
         _ffmpeg(['-i', source, '-map', '0:v?', '-map', '0:a?', '-vf', f"scale=-2:'min({height},ih)'",
@@ -334,6 +411,9 @@ def scale(source: str, out: str, height: int) -> dict:
     except BaseException:
         _remove(part)
         raise
+    finally:
+        if whole:
+            _remove(whole)
     return {'size': os.path.getsize(out)}
 
 
@@ -438,9 +518,15 @@ def levels(source: str, live: Optional[str] = None, start: float = 0.0) -> dict:
     if not segments:
         return answer([])
     playlist = os.path.join(preview.preview_dir(live), f'levels-{os.getpid()}.m3u8')
+    if any(segment.init for segment in segments):
+        # Fragmented MP4: its sound, from one file whose timestamps run on across the parts
+        playlist = os.path.join(preview.preview_dir(live), f'levels-{os.getpid()}.mp4')
     try:
-        with open(playlist, 'w') as f:
-            f.write(preview.playlist_text(segments, ended=True))
+        if playlist.endswith('.mp4'):
+            _fragments_file(live, segments, playlist, sound_only=True)
+        else:
+            with open(playlist, 'w') as f:
+                f.write(preview.playlist_text(segments, ended=True))
         left, right = _read_levels(playlist)
     finally:
         _remove(playlist)
@@ -474,10 +560,10 @@ def _number(text: str) -> float:
 def run(argv) -> dict:
     if len(argv) == 4 and argv[1] == 'audio':
         return audio(argv[2], argv[3])
-    if len(argv) == 5 and argv[1] == 'scale':
+    if argv[1:2] == ['scale'] and (len(argv) == 5 or (len(argv) == 7 and argv[5] == '--init')):
         if not argv[4].isdigit():
             raise CutError(USAGE)
-        return scale(argv[2], argv[3], int(argv[4]))
+        return scale(argv[2], argv[3], int(argv[4]), init=argv[6] if len(argv) == 7 else None)
     if len(argv) >= 3 and argv[1] == 'levels':
         rest, options = list(argv[3:]), {}
         while rest:
