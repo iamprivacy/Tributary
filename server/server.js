@@ -7,7 +7,7 @@ process.umask(0o002);
 
 const express = require('express');
 const { ipKeyGenerator } = require('express-rate-limit');
-const { createRateLimiter } = require('./middleware/rateLimiter');
+const { createRateLimiter, isPreviewRequest } = require('./middleware/rateLimiter');
 const logger = require('./logger');
 const pinoHttp = require('pino-http');
 const { setupSwagger } = require('./swagger');
@@ -657,6 +657,8 @@ const initialize = async () => {
     // General API rate limiter (more permissive)
     const apiLimiter = createRateLimiter({
       max: 100, // limit each IP to 100 requests per minute
+      // A recording's preview is a stream of small requests, a player's worth every few seconds
+      skip: isPreviewRequest,
       keyGenerator: getRateLimitAddress,
       message: 'Too many requests from this IP, please try again later',
     });

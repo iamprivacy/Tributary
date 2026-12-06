@@ -28,4 +28,14 @@ function createRateLimiter({ error, validate, ...options }) {
   });
 }
 
-module.exports = { createRateLimiter };
+/**
+ * Whether a request under /api is a recording's preview (its playlists and
+ * segments). A player asks for one every couple of seconds per quality, and
+ * the clip editor plays two (the player and its frame strip): counted with
+ * everything else they use up the general allowance in a minute, and the
+ * player stops with a levelLoadError. They are signed in like the rest.
+ */
+const PREVIEW_PATH = /^\/live\/\d+\/preview\//;
+const isPreviewRequest = (req) => PREVIEW_PATH.test(req.path || '');
+
+module.exports = { createRateLimiter, isPreviewRequest };

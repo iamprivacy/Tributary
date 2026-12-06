@@ -1,4 +1,4 @@
-// Tributary: how loud a video is, second by second, for the clip editor's tape.
+// Tributary: how loud a video is, a fifth of a second at a time, for the clip editor's tape.
 // clipcut.py levels reads it with ffmpeg: a saved file once (kept under the
 // data folder's sound-levels/, until the file changes), a recording's preview
 // a little at a time as it grows (kept beside the preview, which goes with the
@@ -13,6 +13,9 @@ const LIVE_FILE = 'levels.json';
 // Read a recording again once this much more of it is there
 const LIVE_STEP_SECONDS = 6;
 const RETRY_MS = 10 * 60 * 1000;
+// clipcut.py levels gives a level this often, in seconds; kept levels at another step are read again
+const STEP = 0.2;
+const EMPTY = { step: STEP, levels: [], making: false, complete: false };
 
 function createSoundLevels({ run, cacheDir, now = () => Date.now() } = {}) {
   // clipcut.py levels; resolves with its last JSON line, or rejects with its error
@@ -69,14 +72,14 @@ function createSoundLevels({ run, cacheDir, now = () => Date.now() } = {}) {
     const key = { path: source.path, size: stat.size, mtimeMs: stat.mtimeMs };
     const kept = await readJson(cache);
     if (kept && kept.path === key.path && kept.size === key.size && kept.mtimeMs === key.mtimeMs
-      && Array.isArray(kept.levels)) {
-      return { step: 1, levels: kept.levels, making: false, complete: true };
+      && kept.step === STEP && Array.isArray(kept.levels)) {
+      return { step: STEP, levels: kept.levels, making: false, complete: true };
     }
     start(id, async () => {
       const answer = await levels(['levels', source.path]);
-      await writeJson(cache, { ...key, levels: answer.levels || [] });
+      await writeJson(cache, { ...key, step: STEP, levels: answer.levels || [] });
     });
-    return { step: 1, levels: [], making: pending.has(id), complete: false };
+    return { ...EMPTY, making: pending.has(id) };
   }
 
   async function ofLive(id, source, recording) {
@@ -84,27 +87,27 @@ function createSoundLevels({ run, cacheDir, now = () => Date.now() } = {}) {
     let known = live.get(id);
     if (!known || known.work !== source.work) {
       const kept = await readJson(file);
-      known = { work: source.work, levels: kept && Array.isArray(kept.levels) ? kept.levels : [] };
+      known = { work: source.work, levels: kept && kept.step === STEP && Array.isArray(kept.levels) ? kept.levels : [] };
       live.set(id, known);
     }
     const seconds = source.seconds || 0;
-    const behind = seconds - known.levels.length;
+    const behind = seconds - known.levels.length * STEP;
     const step = recording ? LIVE_STEP_SECONDS : 1;
     // A preview without sound gives nothing: read it again only once it has grown
     if (behind >= step && seconds - (known.asked || 0) >= step) {
       start(id, async () => {
         known.asked = seconds;
         const from = known.levels.length;
-        const answer = await levels(['levels', '-', '--live', source.work, '--from', String(from)]);
+        const answer = await levels(['levels', '-', '--live', source.work, '--from', (from * STEP).toFixed(3)]);
         const got = Array.isArray(answer.levels) ? answer.levels : [];
-        const at = Number.isInteger(answer.start) ? answer.start : from;
+        const at = typeof answer.start === 'number' ? Math.round(answer.start / STEP) : from;
         const merged = known.levels.slice(0, at);
         while (merged.length < at) merged.push(-60);
         known.levels = merged.concat(got);
-        await writeJson(file, { levels: known.levels });
+        await writeJson(file, { step: STEP, levels: known.levels });
       });
     }
-    return { step: 1, levels: known.levels, making: pending.has(id), complete: !recording && !pending.has(id) && behind < 1 };
+    return { step: STEP, levels: known.levels, making: pending.has(id), complete: !recording && !pending.has(id) && behind < 1 };
   }
 
   /**
@@ -115,7 +118,7 @@ function createSoundLevels({ run, cacheDir, now = () => Date.now() } = {}) {
    * @param {boolean} recording - Whether the recording is still going on
    */
   async function get(id, source, recording = false) {
-    if (!source) return { step: 1, levels: [], making: false, complete: false };
+    if (!source) return EMPTY;
     if (source.mode === 'file') return ofFile(id, source);
     return ofLive(id, source, recording);
   }
@@ -125,3 +128,4 @@ function createSoundLevels({ run, cacheDir, now = () => Date.now() } = {}) {
 
 module.exports = createSoundLevels();
 module.exports.createSoundLevels = createSoundLevels;
+module.exports.STEP = STEP;
