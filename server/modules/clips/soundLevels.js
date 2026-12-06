@@ -13,9 +13,10 @@ const LIVE_FILE = 'levels.json';
 // Read a recording again once this much more of it is there
 const LIVE_STEP_SECONDS = 6;
 const RETRY_MS = 10 * 60 * 1000;
-// clipcut.py levels gives a level this often, in seconds; kept levels at another step are read again
+// clipcut.py levels gives a level this often, in seconds, for each channel; kept levels at another step, or
+// from before the channels were read apart, are read again
 const STEP = 0.2;
-const EMPTY = { step: STEP, levels: [], making: false, complete: false };
+const EMPTY = { step: STEP, left: [], right: null, making: false, complete: false };
 
 function createSoundLevels({ run, cacheDir, now = () => Date.now() } = {}) {
   // clipcut.py levels; resolves with its last JSON line, or rejects with its error
@@ -61,53 +62,70 @@ function createSoundLevels({ run, cacheDir, now = () => Date.now() } = {}) {
     pending.set(id, next);
   };
 
+  // A kept read is used only when it has both channels at this step
+  const usable = (kept) => kept && kept.step === STEP && Array.isArray(kept.left)
+    && (kept.right === null || Array.isArray(kept.right));
+  const asAnswer = (left, right) => ({ step: STEP, left, right: right ?? null });
+
   async function ofFile(id, source) {
     const cache = path.join(folder(), `${id}.json`);
     let stat;
     try {
       stat = await fs.promises.stat(source.path);
     } catch {
-      return { step: 1, levels: [], making: false, complete: false };
+      return EMPTY;
     }
     const key = { path: source.path, size: stat.size, mtimeMs: stat.mtimeMs };
     const kept = await readJson(cache);
-    if (kept && kept.path === key.path && kept.size === key.size && kept.mtimeMs === key.mtimeMs
-      && kept.step === STEP && Array.isArray(kept.levels)) {
-      return { step: STEP, levels: kept.levels, making: false, complete: true };
+    if (usable(kept) && kept.path === key.path && kept.size === key.size && kept.mtimeMs === key.mtimeMs) {
+      return { ...asAnswer(kept.left, kept.right), making: false, complete: true };
     }
     start(id, async () => {
       const answer = await levels(['levels', source.path]);
-      await writeJson(cache, { ...key, step: STEP, levels: answer.levels || [] });
+      await writeJson(cache, { ...key, ...asAnswer(answer.left || [], answer.right) });
     });
     return { ...EMPTY, making: pending.has(id) };
   }
+
+  // Each read's levels from step at on, the earlier ones kept; a recording that turns stereo keeps its mono start on both sides
+  const placed = (old, got, at) => {
+    const out = old.slice(0, at);
+    while (out.length < at) out.push(-60);
+    return out.concat(got);
+  };
 
   async function ofLive(id, source, recording) {
     const file = path.join(source.work, 'preview', LIVE_FILE);
     let known = live.get(id);
     if (!known || known.work !== source.work) {
       const kept = await readJson(file);
-      known = { work: source.work, levels: kept && kept.step === STEP && Array.isArray(kept.levels) ? kept.levels : [] };
+      known = usable(kept)
+        ? { work: source.work, left: kept.left, right: kept.right }
+        : { work: source.work, left: [], right: null };
       live.set(id, known);
     }
     const seconds = source.seconds || 0;
-    const behind = seconds - known.levels.length * STEP;
+    const behind = seconds - known.left.length * STEP;
     const step = recording ? LIVE_STEP_SECONDS : 1;
     // A preview without sound gives nothing: read it again only once it has grown
     if (behind >= step && seconds - (known.asked || 0) >= step) {
       start(id, async () => {
         known.asked = seconds;
-        const from = known.levels.length;
+        const from = known.left.length;
         const answer = await levels(['levels', '-', '--live', source.work, '--from', (from * STEP).toFixed(3)]);
-        const got = Array.isArray(answer.levels) ? answer.levels : [];
+        const left = Array.isArray(answer.left) ? answer.left : [];
+        const right = Array.isArray(answer.right) ? answer.right : null;
         const at = typeof answer.start === 'number' ? Math.round(answer.start / STEP) : from;
-        const merged = known.levels.slice(0, at);
-        while (merged.length < at) merged.push(-60);
-        known.levels = merged.concat(got);
-        await writeJson(file, { step: STEP, levels: known.levels });
+        if (right || known.right) known.right = placed(known.right || known.left, right || left, at);
+        known.left = placed(known.left, left, at);
+        await writeJson(file, asAnswer(known.left, known.right));
       });
     }
-    return { step: STEP, levels: known.levels, making: pending.has(id), complete: !recording && !pending.has(id) && behind < 1 };
+    return {
+      ...asAnswer(known.left, known.right),
+      making: pending.has(id),
+      complete: !recording && !pending.has(id) && behind < 1,
+    };
   }
 
   /**

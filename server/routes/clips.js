@@ -111,7 +111,7 @@ function createClipRoutes({ verifyToken, clipMaker: injectedMaker, liveRecorder:
     }
   });
 
-  // How loud each second is ({step: 1, levels: [dB], making, complete}); ask again while making
+  // How loud each fifth of a second is, per channel ({step, left: [dB], right: [dB] or null when mono, making, complete}); ask again while making
   router.get('/api/videos/:id/sound-levels', verifyToken, async (req, res) => {
     try {
       const id = positiveId(req.params.id);
