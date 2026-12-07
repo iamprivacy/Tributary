@@ -149,6 +149,9 @@ class ChannelVideoQuery {
         plainVideoObject.watchedBy = [];
       }
 
+      // BIGINT comes back as a string
+      plainVideoObject.view_count = plainVideoObject.view_count == null ? null : Number(plainVideoObject.view_count);
+
       // Replace thumbnail with template format (unless video is removed from YouTube)
       // Tributary: another platform's video (it has its own link) keeps its own thumbnail.
       if (!plainVideoObject.youtube_removed && !plainVideoObject.video_url) {
@@ -284,7 +287,7 @@ class ChannelVideoQuery {
    * @param {number} offset - Number of videos to skip (default 0)
    * @param {string} downloadedFilter - Tri-state filter on download status: 'off' | 'only' | 'exclude' (default 'off')
    * @param {string} searchQuery - Search query to filter videos by title (default '')
-   * @param {string} sortBy - Field to sort by: 'date', 'title', 'duration', 'size' (default 'date')
+   * @param {string} sortBy - Field to sort by: 'date', 'title', 'duration', 'size', 'views' (default 'date')
    * @param {string} sortOrder - Sort order: 'asc' or 'desc' (default 'desc')
    * @param {boolean} checkFiles - Whether to check file existence for current page (default false)
    * @param {string} mediaType - Media type to filter by: 'video', 'short', 'livestream' (default 'video')
@@ -348,6 +351,17 @@ class ChannelVideoQuery {
       case 'size':
         comparison = (a.fileSize || 0) - (b.fileSize || 0);
         break;
+      case 'views': {
+        // A video the platform gave no count for goes last either way
+        const aViews = a.view_count;
+        const bViews = b.view_count;
+        if (aViews == null || bViews == null) {
+          if (aViews == null && bViews == null) return 0;
+          return aViews == null ? 1 : -1;
+        }
+        comparison = aViews - bViews;
+        break;
+      }
       default:
         comparison = new Date(a.publishedAt).getTime() - new Date(b.publishedAt).getTime();
       }

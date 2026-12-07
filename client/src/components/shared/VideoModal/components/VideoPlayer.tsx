@@ -62,6 +62,46 @@ function MembersAccessCheckButton({ control, label, textSx }: MembersAccessCheck
   );
 }
 
+// Tributary: how tall a picture to watch a video that is not downloaded in
+const WATCH_HEIGHTS = [360, 480, 720, 1080];
+const DEFAULT_WATCH_HEIGHT = 720;
+const WATCH_HEIGHT_STORAGE_KEY = 'tributary:watchHeight';
+
+function readWatchHeight(): number {
+  try {
+    const stored = Number(window.localStorage.getItem(WATCH_HEIGHT_STORAGE_KEY));
+    return WATCH_HEIGHTS.includes(stored) ? stored : DEFAULT_WATCH_HEIGHT;
+  } catch {
+    return DEFAULT_WATCH_HEIGHT;
+  }
+}
+
+interface WatchButtonProps {
+  onClick: () => void;
+  size: number | string;
+  iconSize: number | string;
+}
+
+// Tributary: plays a video from its site, beside the button that downloads it
+function WatchButton({ onClick, size, iconSize }: WatchButtonProps) {
+  return (
+    <IconButton
+      onClick={onClick}
+      aria-label="Watch video"
+      title="Watch now, without downloading"
+      style={{
+        backgroundColor: 'var(--video-modal-overlay-action-background, var(--media-overlay-background-strong))',
+        color: 'var(--video-modal-overlay-action-foreground, var(--media-overlay-foreground))',
+        width: size,
+        height: size,
+        zIndex: 2,
+      }}
+    >
+      <PlayArrowIcon style={{ width: iconSize, height: iconSize }} />
+    </IconButton>
+  );
+}
+
 const DEFAULT_LANDSCAPE_ASPECT_RATIO = 16 / 9;
 const DEFAULT_PORTRAIT_ASPECT_RATIO = 9 / 16;
 // Labels over an arbitrary thumbnail: white with a dark shadow reads on light and dark images.
@@ -77,15 +117,27 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
   const [streamError, setStreamError] = useState(false);
   const [infoTooltipOpen, setInfoTooltipOpen] = useState(false);
   const [streamAspectRatio, setStreamAspectRatio] = useState<number | null>(null);
+  // Tributary: watching a video straight from its site, before it is downloaded
+  const [watching, setWatching] = useState(false);
+  const [watchReady, setWatchReady] = useState(false);
+  const [watchHeight, setWatchHeight] = useState(readWatchHeight);
 
   useEffect(() => {
     setPlaybackStarted(false);
     setStreamError(false);
     setInfoTooltipOpen(false);
     setStreamAspectRatio(null);
+    setWatching(false);
+    setWatchReady(false);
   }, [video.youtubeId]);
 
   const canStream = video.isDownloaded && !isRemovedStatus(video.status);
+  // Tributary: a video with no file to play can still be watched from its site
+  // (a members-only one needs cookies that are not set, so it is not offered)
+  const canWatch = !canStream && Boolean(token) && video.status !== 'members_only';
+  const watchUrl = token
+    ? `/api/videos/${encodeURIComponent(video.youtubeId)}/watch?token=${encodeURIComponent(token)}&height=${watchHeight}`
+    : null;
   const playbackType: 'video' | 'audio' =
     !video.filePath && video.audioFilePath ? 'audio' : 'video';
   const streamUrl = token
@@ -98,13 +150,31 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
     setPlaybackStarted(true);
   }, []);
 
+  const handleWatch = useCallback(() => {
+    setStreamError(false);
+    setWatchReady(false);
+    setWatching(true);
+  }, []);
+
+  const handleWatchHeight = useCallback((height: number) => {
+    setWatchHeight(height);
+    setWatchReady(false);
+    try {
+      window.localStorage.setItem(WATCH_HEIGHT_STORAGE_KEY, String(height));
+    } catch {
+      // The choice only lasts until the page is closed
+    }
+  }, []);
+
   const handleStreamError = useCallback(() => {
     setStreamError(true);
     setPlaybackStarted(false);
+    setWatching(false);
   }, []);
 
   const handleStop = useCallback(() => {
     setPlaybackStarted(false);
+    setWatching(false);
   }, []);
 
   const handleVideoMetadata = useCallback((event: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -118,10 +188,14 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
   const isPlaying = canStream && playbackStarted && streamUrl && !streamError;
   const isPlayingVideo = isPlaying && playbackType === 'video';
   const isPlayingAudio = isPlaying && playbackType === 'audio';
+  const isWatching = canWatch && watching && Boolean(watchUrl) && !streamError;
+  // The picture is shown once the stream has sent its first frames; until then the thumbnail stays
+  const videoShown = isPlayingVideo || (isWatching && watchReady);
+  const showingPlayer = Boolean(isPlaying) || isWatching;
   const fallbackAspectRatio = video.mediaType === 'short'
     ? DEFAULT_PORTRAIT_ASPECT_RATIO
     : DEFAULT_LANDSCAPE_ASPECT_RATIO;
-  const displayAspectRatio = isPlayingVideo
+  const displayAspectRatio = videoShown
     ? (streamAspectRatio ?? fallbackAspectRatio)
     : fallbackAspectRatio;
   const maxPlayerHeight = isMobile
@@ -135,7 +209,7 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
         display: 'block',
         width: `min(100%, calc(${maxPlayerHeight} * ${displayAspectRatio}))`,
         maxWidth: '100%',
-        ...(isPlayingVideo ? {} : { aspectRatio: `${displayAspectRatio}` }),
+        ...(videoShown ? {} : { aspectRatio: `${displayAspectRatio}` }),
         padding: 0,
         backgroundColor: 'transparent',
         border: 'none',
@@ -168,8 +242,38 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
         />
       )}
 
+      {/* Tributary: a video watched from its site; the stream has no length, so the player cannot skip ahead */}
+      {isWatching && (
+        <Box
+          component="video"
+          data-testid="watch-stream-element"
+          key={watchUrl}
+          src={watchUrl ?? undefined}
+          controls
+          autoPlay
+          onError={handleStreamError}
+          onLoadedMetadata={handleVideoMetadata}
+          onPlaying={() => setWatchReady(true)}
+          style={watchReady ? {
+            display: 'block',
+            width: '100%',
+            height: 'auto',
+            maxHeight: maxPlayerHeight,
+            objectFit: 'cover',
+            borderRadius: 'inherit',
+            verticalAlign: 'top',
+          } : {
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            opacity: 0,
+          }}
+        />
+      )}
+
       {/* Thumbnail stays visible during audio playback - there is no video frame to show */}
-      {!isPlayingVideo && (
+      {!videoShown && (
         <Box
           component="img"
           src={video.thumbnailUrl}
@@ -205,8 +309,29 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
         />
       )}
 
+      {/* Tributary: the stream is being found; yt-dlp and ffmpeg take a few seconds to start */}
+      {isWatching && !watchReady && (
+        <Box
+          role="status"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'var(--video-modal-media-overlay-gradient, linear-gradient(to bottom, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.42) 100%))',
+            borderRadius: 'inherit',
+            pointerEvents: 'none',
+          }}
+        >
+          <Typography variant="body2" sx={{ color: 'white', textShadow: OVERLAY_TEXT_SHADOW }}>
+            Loading stream…
+          </Typography>
+        </Box>
+      )}
+
       {/* Overlay content - shown when not playing */}
-      {!isPlaying && (
+      {!showingPlayer && (
         <Box
           style={{
             position: 'absolute',
@@ -236,6 +361,11 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
               >
                 {openInLabel}
               </Link>
+              {canWatch && (
+                <Button size="small" variant="contained" onClick={handleWatch} style={{ zIndex: 2 }}>
+                  Try again
+                </Button>
+              )}
             </>
           ) : canStream ? (
             <IconButton
@@ -257,6 +387,7 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
               <Typography variant="body1" sx={{ color: 'white', fontWeight: 500 }}>
                 Ignored
               </Typography>
+              {canWatch && <WatchButton onClick={handleWatch} size={isMobile ? MOBILE_DOWNLOAD_BUTTON_SIZE : '72px'} iconSize={isMobile ? MOBILE_DOWNLOAD_ICON_SIZE : '40px'} />}
             </>
           ) : isRemovedStatus(video.status) ? (
             <>
@@ -268,24 +399,27 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
               <Typography variant="body1" sx={{ color: 'white', fontWeight: 600, textShadow: OVERLAY_TEXT_SHADOW }}>
                 {video.status === 'deleted' ? 'File Deleted' : 'File Missing'}
               </Typography>
-              <IconButton
-                onClick={onDownloadClick}
-                aria-label="Re-download video"
-                style={{
-                  backgroundColor: 'var(--video-modal-overlay-action-background, var(--media-overlay-background-strong))',
-                  color: 'var(--video-modal-overlay-action-foreground, var(--media-overlay-foreground))',
-                  width: isMobile ? MOBILE_DOWNLOAD_BUTTON_SIZE : 'var(--video-modal-overlay-download-size, 90px)',
-                  height: isMobile ? MOBILE_DOWNLOAD_BUTTON_SIZE : 'var(--video-modal-overlay-download-size, 90px)',
-                  zIndex: 2,
-                }}
-              >
-                <DownloadIcon
+              <Box style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                {canWatch && <WatchButton onClick={handleWatch} size={isMobile ? MOBILE_DOWNLOAD_BUTTON_SIZE : 'var(--video-modal-overlay-download-size, 90px)'} iconSize={isMobile ? MOBILE_DOWNLOAD_ICON_SIZE : 'var(--video-modal-overlay-download-icon-size, 50px)'} />}
+                <IconButton
+                  onClick={onDownloadClick}
+                  aria-label="Re-download video"
                   style={{
-                    width: isMobile ? MOBILE_DOWNLOAD_ICON_SIZE : 'var(--video-modal-overlay-download-icon-size, 50px)',
-                    height: isMobile ? MOBILE_DOWNLOAD_ICON_SIZE : 'var(--video-modal-overlay-download-icon-size, 50px)',
+                    backgroundColor: 'var(--video-modal-overlay-action-background, var(--media-overlay-background-strong))',
+                    color: 'var(--video-modal-overlay-action-foreground, var(--media-overlay-foreground))',
+                    width: isMobile ? MOBILE_DOWNLOAD_BUTTON_SIZE : 'var(--video-modal-overlay-download-size, 90px)',
+                    height: isMobile ? MOBILE_DOWNLOAD_BUTTON_SIZE : 'var(--video-modal-overlay-download-size, 90px)',
+                    zIndex: 2,
                   }}
-                />
-              </IconButton>
+                >
+                  <DownloadIcon
+                    style={{
+                      width: isMobile ? MOBILE_DOWNLOAD_ICON_SIZE : 'var(--video-modal-overlay-download-icon-size, 50px)',
+                      height: isMobile ? MOBILE_DOWNLOAD_ICON_SIZE : 'var(--video-modal-overlay-download-icon-size, 50px)',
+                    }}
+                  />
+                </IconButton>
+              </Box>
             </>
           ) : video.status === 'members_only' ? (
             // Dark text + white glow stays legible on both light and dark
@@ -343,19 +477,22 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
             </>
           ) : (
             <>
-              <IconButton
-                onClick={onDownloadClick}
-                aria-label="Download video"
-                style={{
-                  backgroundColor: 'var(--video-modal-overlay-action-background, var(--media-overlay-background-strong))',
-                  color: 'var(--video-modal-overlay-action-foreground, var(--media-overlay-foreground))',
-                  width: 'var(--video-modal-overlay-download-size, 90px)',
-                  height: 'var(--video-modal-overlay-download-size, 90px)',
-                  zIndex: 2,
-                }}
-              >
-                <DownloadIcon style={{ width: 'var(--video-modal-overlay-download-icon-size, 50px)', height: 'var(--video-modal-overlay-download-icon-size, 50px)' }} />
-              </IconButton>
+              <Box style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                {canWatch && <WatchButton onClick={handleWatch} size="var(--video-modal-overlay-download-size, 90px)" iconSize="var(--video-modal-overlay-download-icon-size, 50px)" />}
+                <IconButton
+                  onClick={onDownloadClick}
+                  aria-label="Download video"
+                  style={{
+                    backgroundColor: 'var(--video-modal-overlay-action-background, var(--media-overlay-background-strong))',
+                    color: 'var(--video-modal-overlay-action-foreground, var(--media-overlay-foreground))',
+                    width: 'var(--video-modal-overlay-download-size, 90px)',
+                    height: 'var(--video-modal-overlay-download-size, 90px)',
+                    zIndex: 2,
+                  }}
+                >
+                  <DownloadIcon style={{ width: 'var(--video-modal-overlay-download-icon-size, 50px)', height: 'var(--video-modal-overlay-download-icon-size, 50px)' }} />
+                </IconButton>
+              </Box>
               {/* A saved .info.json is never re-fetched, so an out-of-date answer
                   stays unchecked until the user asks. */}
               {video.membersAccess === 'unchecked' && membersAccessCheck && (
@@ -371,7 +508,7 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
       )}
 
       {/* Playback controls - shown during playback */}
-      {isPlaying && (
+      {showingPlayer && (
         <Box
           style={{
             position: 'absolute',
@@ -383,7 +520,27 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
             zIndex: 2,
           }}
         >
-          {canStream && !streamError && (
+          {isWatching && (
+            <select
+              aria-label="Stream quality"
+              value={watchHeight}
+              onChange={(e) => handleWatchHeight(Number(e.target.value))}
+              style={{
+                height: 28,
+                padding: '0 6px',
+                borderRadius: 'var(--radius-ui)',
+                border: 'none',
+                fontSize: '0.75rem',
+                color: 'var(--video-modal-overlay-corner-foreground, var(--media-overlay-foreground))',
+                backgroundColor: 'var(--video-modal-overlay-corner-background, var(--media-overlay-background))',
+              }}
+            >
+              {WATCH_HEIGHTS.map((height) => (
+                <option key={height} value={height} style={{ color: 'black' }}>{height}p</option>
+              ))}
+            </select>
+          )}
+          {(canStream || isWatching) && !streamError && (
             <Box style={{ position: 'relative' }}>
               <IconButton
                 size="small"
@@ -413,7 +570,9 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
                   }}
                 >
                   <Typography variant="caption" style={{ display: 'block', lineHeight: 1.5 }}>
-                    {playbackType === 'audio' ? 'Audio' : 'Video'} is served directly without transcoding. Playback may buffer on slow connections.
+                    {isWatching
+                      ? `Streaming from ${openInLabel.replace(/^Open in /, '')} through your server, and not saved. You cannot skip ahead until it is downloaded.`
+                      : `${playbackType === 'audio' ? 'Audio' : 'Video'} is served directly without transcoding. Playback may buffer on slow connections.`}
                   </Typography>
                 </Box>
               )}

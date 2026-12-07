@@ -210,6 +210,19 @@ class VideoMetadataModule {
         }
       }
 
+      // Tributary: a video's view count, from the same fetch, so a sort by views has it
+      // for a video the listing carried none for
+      if (Number.isFinite(rawData.view_count) && rawData.view_count >= 0) {
+        try {
+          await ChannelVideo.update(
+            { view_count: Math.round(rawData.view_count) },
+            { where: { youtube_id: youtubeId } },
+          );
+        } catch (backfillErr) {
+          logger.warn({ err: backfillErr, youtubeId }, 'Failed to backfill ChannelVideo.view_count');
+        }
+      }
+
       // Backfill ChannelVideo.publishedAt from the authoritative .info.json
       // upload_date, replacing estimated/approximate dates from flat-playlist
       // channel fetches. Delegated to the re-anchor module so neighbouring

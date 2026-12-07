@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import VideoTableView from '../VideoTableView';
@@ -1043,8 +1043,39 @@ describe('VideoTableView Component', () => {
     test('renders table head with correct number of columns', () => {
       renderWithProviders(<VideoTableView {...defaultProps} />);
       const headerCells = screen.getAllByRole('columnheader');
-      // Checkbox, Thumbnail, Title, Published, Downloaded, Duration, Rating, Size, Status
-      expect(headerCells).toHaveLength(9);
+      // Checkbox, Thumbnail, Title, Published, Views, Downloaded, Duration, Rating, Size, Status
+      expect(headerCells).toHaveLength(10);
+    });
+
+    // Tributary
+    test('shows a video\'s view count, and a dash when the platform gave none', () => {
+      renderWithProviders(
+        <VideoTableView
+          {...defaultProps}
+          videos={[
+            { ...mockVideo, youtube_id: 'a', title: 'Popular', view_count: 12500 },
+            { ...mockVideo, youtube_id: 'b', title: 'Unknown', view_count: null },
+          ]}
+        />
+      );
+      const [, popular, unknown] = screen.getAllByRole('row');
+      expect(within(popular).getByText('12.5K')).toBeInTheDocument();
+      expect(within(unknown).queryByText(/\dK|\dM/)).not.toBeInTheDocument();
+    });
+
+    test('calls onSortChange when views header is clicked', async () => {
+      const user = userEvent.setup();
+      const onSortChange = jest.fn();
+      renderWithProviders(<VideoTableView {...defaultProps} onSortChange={onSortChange} />);
+
+      await user.click(screen.getByText('Views'));
+
+      expect(onSortChange).toHaveBeenCalledWith('views');
+    });
+
+    test('shows the sort direction on the views header', () => {
+      renderWithProviders(<VideoTableView {...defaultProps} sortBy="views" sortOrder="asc" />);
+      expect(screen.getByTestId('ArrowUpwardIcon')).toBeInTheDocument();
     });
 
     test('renders table rows for each video', () => {

@@ -731,3 +731,88 @@ describe('GET /api/videos/:youtubeId/watch-status', () => {
     expect(res.json).toHaveBeenCalledWith({ error: 'Failed to retrieve watch status' });
   });
 });
+
+// Tributary: watching a video that is not downloaded
+describe('GET /api/videos/:youtubeId/watch', () => {
+  const loggerMock = { info: jest.fn(), error: jest.fn() };
+
+  class StreamError extends Error {
+    constructor(status, message) {
+      super(message);
+      this.status = status;
+    }
+  }
+
+  const createResponse = () => {
+    const res = { headersSent: false };
+    res.status = jest.fn(() => res);
+    res.json = jest.fn(() => res);
+    res.end = jest.fn(() => res);
+    return res;
+  };
+
+  const getHandlers = (remoteStream) => {
+    const router = createVideoDetailRoutes({
+      verifyToken: (req, res, next) => next(),
+      remoteStream: { HEIGHTS: [360, 480, 720, 1080], StreamError, ...remoteStream },
+    });
+    const app = express();
+    app.use(router);
+    return findRouteHandlers(app, 'get', '/api/videos/:youtubeId/watch');
+  };
+  const lastOf = (handlers) => handlers[handlers.length - 1];
+
+  test('copies the query token to the header and relays the stream', async () => {
+    const relay = jest.fn().mockResolvedValue(undefined);
+    const handlers = getHandlers({ relay });
+    const req = { params: { youtubeId: 'dQw4w9WgXcQ' }, query: { token: 'abc', height: '480' }, headers: {}, log: loggerMock };
+    const next = jest.fn();
+    handlers[0](req, createResponse(), next);
+    expect(req.headers['x-access-token']).toBe('abc');
+
+    const res = createResponse();
+    await lastOf(handlers)(req, res);
+    expect(relay).toHaveBeenCalledWith({ youtubeId: 'dQw4w9WgXcQ', height: 480, res });
+  });
+
+  test('leaves the height to the module when none is asked for', async () => {
+    const relay = jest.fn().mockResolvedValue(undefined);
+    await lastOf(getHandlers({ relay }))({ params: { youtubeId: 'dQw4w9WgXcQ' }, query: {}, log: loggerMock }, createResponse());
+    expect(relay.mock.calls[0][0].height).toBeUndefined();
+  });
+
+  test('refuses a bad id or height without starting anything', async () => {
+    const relay = jest.fn();
+    const handler = lastOf(getHandlers({ relay }));
+
+    const badId = createResponse();
+    await handler({ params: { youtubeId: 'a$b' }, query: {}, log: loggerMock }, badId);
+    expect(badId.status).toHaveBeenCalledWith(400);
+
+    const badHeight = createResponse();
+    await handler({ params: { youtubeId: 'dQw4w9WgXcQ' }, query: { height: '4320' }, log: loggerMock }, badHeight);
+    expect(badHeight.status).toHaveBeenCalledWith(400);
+    expect(relay).not.toHaveBeenCalled();
+  });
+
+  test('answers with the status of a stream that could not start', async () => {
+    const relay = jest.fn().mockRejectedValue(new StreamError(403, 'Members only'));
+    const res = createResponse();
+    await lastOf(getHandlers({ relay }))({ params: { youtubeId: 'dQw4w9WgXcQ' }, query: {}, log: loggerMock }, res);
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Members only' });
+  });
+
+  test('answers 500 for any other failure, and just ends a stream already sending', async () => {
+    const relay = jest.fn().mockRejectedValue(new Error('boom'));
+    const res = createResponse();
+    await lastOf(getHandlers({ relay }))({ params: { youtubeId: 'dQw4w9WgXcQ' }, query: {}, log: loggerMock }, res);
+    expect(res.status).toHaveBeenCalledWith(500);
+
+    const sending = createResponse();
+    sending.headersSent = true;
+    await lastOf(getHandlers({ relay }))({ params: { youtubeId: 'dQw4w9WgXcQ' }, query: {}, log: loggerMock }, sending);
+    expect(sending.end).toHaveBeenCalled();
+    expect(sending.status).not.toHaveBeenCalled();
+  });
+});

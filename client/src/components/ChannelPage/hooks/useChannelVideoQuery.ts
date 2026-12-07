@@ -8,7 +8,7 @@ import {
 } from '../../shared/VideoList';
 import { useChannelVideoFilters } from './useChannelVideoFilters';
 
-export type ChannelVideoSortBy = 'date' | 'title' | 'duration' | 'size';
+export type ChannelVideoSortBy = 'date' | 'title' | 'duration' | 'size' | 'views';
 export type ChannelVideoSortOrder = 'asc' | 'desc';
 
 const PAGE_SIZE_STORAGE_KEY = 'youtarr.channelVideos.pageSize';
@@ -45,6 +45,8 @@ interface UseChannelVideoQueryResult {
   sortBy: ChannelVideoSortBy;
   sortOrder: ChannelVideoSortOrder;
   changeSort: (newSortBy: ChannelVideoSortBy) => void;
+  // Tributary: a sort picked with its order, as the sort menu of the card and list layouts does
+  setSort: (newSortBy: ChannelVideoSortBy, newSortOrder: ChannelVideoSortOrder) => void;
   // A new object whenever a filter value changes, and only then.
   filters: ChannelVideoFilterValues;
   filterConfigs: FilterConfig[];
@@ -166,6 +168,15 @@ export function useChannelVideoQuery({
     [sortBy, sortOrder]
   );
 
+  const setSort = useCallback(
+    (newSortBy: ChannelVideoSortBy, newSortOrder: ChannelVideoSortOrder) => {
+      setSortBy(newSortBy);
+      setSortOrder(newSortOrder);
+      setPage(1);
+    },
+    []
+  );
+
   // Sort, search and the rating limit carry over to the new tab.
   const resetForTabChange = useCallback(() => {
     setPage(1);
@@ -251,6 +262,7 @@ export function useChannelVideoQuery({
     sortBy,
     sortOrder,
     changeSort,
+    setSort,
     filters,
     filterConfigs,
     isFiltered,

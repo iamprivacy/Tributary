@@ -197,6 +197,12 @@ describe('platforms', () => {
       });
     });
 
+    test('carries the view count the helper listed', () => {
+      const listed = { video_id: 'v1', title: 'A', url: 'https://rumble.com/v1.html', view_count: 4200 };
+      expect(platforms.toChannelVideo(listed, null).view_count).toBe(4200);
+      expect(platforms.toChannelVideo({ ...listed, view_count: undefined }, null)).not.toHaveProperty('view_count');
+    });
+
     test('a date without a time uses upload_date', () => {
       const row = platforms.toChannelVideo({ video_id: 'a', url: 'u', upload_date: '2026-11-29' }, null);
       expect(row.publishedAt).toBe('2026-11-29T00:00:00.000Z');

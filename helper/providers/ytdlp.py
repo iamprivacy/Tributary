@@ -258,6 +258,7 @@ def channel_videos(channel_url: str, max_videos: int = 50) -> list:
                 'published_at': published_at(entry),
                 'live_status': entry.get('live_status'),
                 'availability': entry.get('availability'),
+                'view_count': entry.get('view_count'),
             })
     return videos
 

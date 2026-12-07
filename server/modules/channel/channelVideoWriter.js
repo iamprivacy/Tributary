@@ -55,6 +55,7 @@ class ChannelVideoWriter {
           // Tributary: other platforms' real link and expiry (YouTube rows have none)
           ...(video.video_url && { video_url: video.video_url }),
           ...(video.expires_at && { expires_at: video.expires_at }),
+          ...(video.view_count != null && { view_count: video.view_count }), // Tributary
         },
       });
 
@@ -75,6 +76,8 @@ class ChannelVideoWriter {
         if (video.availability) updates.availability = video.availability;
         if (video.live_status) updates.live_status = video.live_status;
         if (video.video_url) updates.video_url = video.video_url; // Tributary
+        // Tributary: a listing without a count leaves the last known one
+        if (video.view_count != null) updates.view_count = video.view_count;
         // Tributary: a listing that names no expiry clears a stale one (a Twitch VOD
         // saved as a highlight); a YouTube entry has no expires_at key and is left alone
         if (video.expires_at !== undefined) updates.expires_at = video.expires_at;

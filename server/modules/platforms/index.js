@@ -173,6 +173,7 @@ function toChannelVideo(video, defaultRating) {
     duration: video.duration,
     availability: video.availability,
     live_status: video.live_status,
+    view_count: video.view_count,
   };
   const timestamp = toTimestamp(video.published_at);
   if (Number.isFinite(timestamp)) {

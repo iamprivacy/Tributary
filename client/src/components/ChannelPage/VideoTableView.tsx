@@ -4,6 +4,7 @@ import { ArrowUpward as ArrowUpwardIcon, ArrowDownward as ArrowDownwardIcon, Blo
 import ProtectionShieldButton from '../shared/ProtectionShieldButton';
 import ThumbnailClickOverlay from '../shared/ThumbnailClickOverlay';
 import { formatDuration } from '../../utils';
+import { ViewCount } from '../FindVideos/components/resultParts'; // Tributary
 import { ChannelVideo } from '../../types/ChannelVideo';
 import { decodeHtml, formatAddedDateParts } from '../../utils/formatters';
 import { isMembersOnlyVideo } from '../../utils/videoStatus';
@@ -20,7 +21,7 @@ import { SHARED_STATUS_CHIP_SMALL_STYLE } from '../shared/chipStyles';
 import { getPublishedDateDisplay } from './publishedDateDisplay';
 import { canSelectForDelete, canSelectForDownload, getChannelVideoRowState, toggleRowSelection } from './channelVideoRowState';
 
-type SortBy = 'date' | 'title' | 'duration' | 'size';
+type SortBy = 'date' | 'title' | 'duration' | 'size' | 'views';
 type SortOrder = 'asc' | 'desc';
 
 interface VideoTableViewProps {
@@ -98,6 +99,15 @@ function VideoTableView({
               <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 Published
                 {sortBy === 'date' && (
+                  sortOrder === 'asc' ? <ArrowUpwardIcon size={16} data-testid="ArrowUpwardIcon" /> : <ArrowDownwardIcon size={16} data-testid="ArrowDownwardIcon" />
+                )}
+              </div>
+            </th>
+            {/* Tributary: the platform's view count, sortable */}
+            <th style={{ cursor: 'pointer', whiteSpace: 'nowrap', width: 90, padding: '8px 4px', textAlign: 'left' }} onClick={() => onSortChange('views')}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                Views
+                {sortBy === 'views' && (
                   sortOrder === 'asc' ? <ArrowUpwardIcon size={16} data-testid="ArrowUpwardIcon" /> : <ArrowDownwardIcon size={16} data-testid="ArrowDownwardIcon" />
                 )}
               </div>
@@ -260,6 +270,10 @@ function VideoTableView({
                 </td>
                 <td style={{ whiteSpace: 'nowrap', padding: '8px 4px' }}>
                   {getPublishedDateDisplay(video, (d) => d.toLocaleDateString()) ?? 'N/A'}
+                </td>
+                <td style={{ whiteSpace: 'nowrap', padding: '8px 4px' }}>
+                  <ViewCount viewCount={video.view_count} icon={false} />
+                  {video.view_count == null && '-'}
                 </td>
                 <td style={{ whiteSpace: 'nowrap', padding: '8px 4px' }}>
                   {(() => {

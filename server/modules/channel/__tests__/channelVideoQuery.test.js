@@ -593,6 +593,27 @@ describe('channelVideoQuery', () => {
       expect(result[2].fileSize).toBe(3000);
     });
 
+    // Tributary
+    test('should sort by views, with videos of unknown views last in both orders', async () => {
+      const Video = require('../../../models/video');
+      ChannelVideo.findAll.mockResolvedValue([
+        { youtube_id: 'video1', view_count: '300', toJSON() { return this; } },
+        { youtube_id: 'video2', view_count: null, toJSON() { return this; } },
+        { youtube_id: 'video3', view_count: '9000000000', toJSON() { return this; } },
+        { youtube_id: 'video4', view_count: '0', toJSON() { return this; } }
+      ]);
+      Video.findAll = jest.fn().mockResolvedValue([]);
+
+      const desc = await channelVideoQuery.fetchNewestVideosFromDb('UC123', 50, 0, false, '', 'views', 'desc');
+      expect(desc.map((v) => v.youtube_id)).toEqual(['video3', 'video1', 'video4', 'video2']);
+      // BIGINT reads back as a string; the listing carries numbers
+      expect(desc[0].view_count).toBe(9000000000);
+      expect(desc[3].view_count).toBeNull();
+
+      const asc = await channelVideoQuery.fetchNewestVideosFromDb('UC123', 50, 0, false, '', 'views', 'asc');
+      expect(asc.map((v) => v.youtube_id)).toEqual(['video4', 'video1', 'video3', 'video2']);
+    });
+
     test('should check files for paginated videos when checkFiles=true', async () => {
       const Video = require('../../../models/video');
       const mockVideos = [

@@ -84,6 +84,12 @@ ChannelVideo.init(
       allowNull: true,
       defaultValue: null,
     },
+    // Tributary: the platform's view count when it was last listed (BIGINT reads back as a string)
+    view_count: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+      defaultValue: null,
+    },
     // Tributary: when the platform will delete the video (Twitch, Kick)
     expires_at: {
       type: DataTypes.DATE,

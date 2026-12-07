@@ -177,5 +177,14 @@ describe('videoEntryParser', () => {
 
       expect(result.live_status).toBe('was_live');
     });
+
+    // Tributary
+    test('keeps the view count a listing carries, and leaves it out otherwise', () => {
+      expect(videoEntryParser.parseVideoMetadata({ id: 'a', view_count: 1234 }).view_count).toBe(1234);
+      expect(videoEntryParser.parseVideoMetadata({ id: 'a', view_count: 0 }).view_count).toBe(0);
+      expect(videoEntryParser.parseVideoMetadata({ id: 'a', view_count: null })).not.toHaveProperty('view_count');
+      expect(videoEntryParser.parseVideoMetadata({ id: 'a', view_count: -1 })).not.toHaveProperty('view_count');
+      expect(videoEntryParser.parseVideoMetadata({ id: 'a' })).not.toHaveProperty('view_count');
+    });
   });
 });

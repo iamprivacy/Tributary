@@ -13,6 +13,7 @@ import DownloadFormatIndicator from '../shared/DownloadFormatIndicator';
 import WatchedChip from '../shared/WatchedChip';
 import { SHARED_STATUS_CHIP_SMALL_STYLE } from '../shared/chipStyles';
 import ChannelVideoThumbnail from './components/ChannelVideoThumbnail';
+import { ViewCount } from '../FindVideos/components/resultParts'; // Tributary
 import { getPublishedDateDisplay } from './publishedDateDisplay';
 import { getChannelVideoRowState, toggleRowSelection } from './channelVideoRowState';
 
@@ -131,6 +132,11 @@ function VideoCard({
                     : d.toLocaleDateString())}
                 </Typography>
               )}
+                {video.view_count != null && (
+                  <Typography variant="caption" color="text.secondary" component="span">
+                    <ViewCount viewCount={video.view_count} />
+                  </Typography>
+                )}
                 {video.added && !video.removed && (
                   <DownloadFormatIndicator
                     filePath={video.filePath}

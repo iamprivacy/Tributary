@@ -936,7 +936,9 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
    *         name: sortBy
    *         schema:
    *           type: string
+   *           enum: [date, title, duration, size, views]
    *           default: date
+   *         description: Field to sort by. `views` puts videos with no known view count last in either order.
    *       - in: query
    *         name: sortOrder
    *         schema:

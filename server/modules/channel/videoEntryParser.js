@@ -72,6 +72,11 @@ class VideoEntryParser {
       live_status: entry.live_status || null,
     };
 
+    // Tributary: the platform's view count, when the listing carries one
+    if (typeof entry.view_count === 'number' && Number.isFinite(entry.view_count) && entry.view_count >= 0) {
+      out.view_count = Math.round(entry.view_count);
+    }
+
     if (contentRating != null) out.content_rating = contentRating;
     if (ageLimit != null) out.age_limit = ageLimit;
 

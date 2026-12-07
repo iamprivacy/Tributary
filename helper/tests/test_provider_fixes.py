@@ -278,3 +278,11 @@ def test_channel_videos_keeps_the_thumbnail_the_listing_gives(monkeypatch):
     videos = ytdlp.channel_videos('https://odysee.com/@c', 10)
     assert [v['thumbnail_url'] for v in videos] == ['https://thumbnails.lbry.com/AijilgbND1c', None]
     assert [v['video_id'] for v in videos] == ['abc', 'def']
+
+
+def test_channel_videos_keeps_the_view_count_the_listing_gives(monkeypatch):
+    entries = [{'id': 'abc', 'title': 'a', 'url': 'https://rumble.com/a', 'view_count': 1234},
+               {'id': 'def', 'title': 'b', 'url': 'https://rumble.com/b'}]
+    monkeypatch.setattr(ytdlp, '_flat_listing', lambda url, limit: {'entries': entries})
+    videos = ytdlp.channel_videos('https://rumble.com/c/x', 10)
+    assert [v['view_count'] for v in videos] == [1234, None]

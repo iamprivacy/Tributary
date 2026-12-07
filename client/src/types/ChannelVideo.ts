@@ -54,5 +54,7 @@ export interface ChannelVideo {
   timeCreated?: string | null;
   // Actual downloaded pixel dimensions, e.g. "1920x1080"; "0x0" = probe failed
   video_resolution?: string | null;
+  // Tributary: the platform's view count when last listed; null when it gave none
+  view_count?: number | null;
   watchedBy?: string[];
 }

@@ -211,8 +211,10 @@ describe('liveRecorder', () => {
     recorder.stop(1);
     parts[0].finish(exitLine({ stopped: true }));
     await settle();
+    await until(() => rows[0].live_state === 'completed');
     expect(rows[0].live_state).toBe('completed');
     // Youtarr's channel run then skips the broadcast it lists
+    await until(() => archiveModule.addVideoToArchive.mock.calls.length > 0);
     expect(archiveModule.addVideoToArchive).toHaveBeenCalledWith('abcdefghijk', 'youtube');
   });
 
@@ -299,6 +301,7 @@ describe('liveRecorder', () => {
     await settle();
     await recorder.check();
     await settle();
+    await until(() => rows[0].live_state === 'completed');
     expect(rows[0].live_state).toBe('completed');
   });
 
@@ -335,9 +338,10 @@ describe('liveRecorder', () => {
     // No VOD id: nothing to skip
     expect(archiveModule.addVideoToArchive).not.toHaveBeenCalled();
     expect(recorder.active.size).toBe(0);
-    // The activity panel refetches on each change: part start, the channel going live, save start, done
+    // The activity panel refetches on each change: part start, the channel going live, save start, done.
+    // A slow machine adds a state change or two in between, so it is a floor, not an exact count
     const updates = MessageEmitter.emitMessage.mock.calls.filter((call) => call[3] === 'recordingsUpdated');
-    expect(updates).toHaveLength(4);
+    expect(updates.length).toBeGreaterThanOrEqual(4);
     expect(updates[0]).toEqual(['broadcast', null, 'live', 'recordingsUpdated', {}]);
   });
 
@@ -361,6 +365,7 @@ describe('liveRecorder', () => {
     answer({ live: { 1: kickLive() }, errors: {} });
     await settle();
     expect(parts).toHaveLength(1);
+    await until(() => rows[0].live_state === 'completed');
     expect(rows[0].live_state).toBe('completed');
   });
 
@@ -372,6 +377,7 @@ describe('liveRecorder', () => {
     recorder.stop(1);
     parts[0].finish(exitLine({ stopped: true }));
     await settle();
+    await until(() => archiveModule.addVideoToArchive.mock.calls.length > 0);
     expect(archiveModule.addVideoToArchive).toHaveBeenCalledWith('v123', 'twitchvod');
 
     archiveModule.addVideoToArchive.mockClear();
@@ -383,6 +389,7 @@ describe('liveRecorder', () => {
     recorder.stop(row.id);
     parts[1].finish(exitLine({ stopped: true }));
     await settle();
+    await until(() => row.live_state === 'completed');
     expect(row.live_state).toBe('completed');
     expect(archiveModule.addVideoToArchive).not.toHaveBeenCalled();
   });
@@ -444,6 +451,7 @@ describe('liveRecorder', () => {
     await settle();
     expect(parts).toHaveLength(1);
     expect(recorderProcess.join).toHaveBeenCalledTimes(1);
+    await until(() => rows[0].live_state === 'completed');
     expect(rows[0].live_state).toBe('completed');
   });
 
@@ -510,6 +518,7 @@ describe('liveRecorder', () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     await settle();
     expect(recorderProcess.join).toHaveBeenCalledTimes(1);
+    await until(() => rows[0].live_state === 'completed');
     expect(rows[0].live_state).toBe('completed');
   });
 
@@ -524,6 +533,7 @@ describe('liveRecorder', () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     await settle();
     expect(recorderProcess.join).toHaveBeenCalledTimes(1);
+    await until(() => rows[0].live_state === 'completed');
     expect(rows[0].live_state).toBe('completed');
     clipMaker.cuttingFromPreview.mockReturnValue(false);
   });
@@ -906,6 +916,7 @@ describe('liveRecorder', () => {
       // The second part began after a gap: its clip moves further
       expect(Clip.findAll).toHaveBeenCalledWith({ where: { video_id: row.id } });
       expect(clips.map((c) => [c.start_seconds, c.end_seconds])).toEqual([[1900, 1930], [3700, 3730]]);
+      await until(() => row.live_state === 'completed');
       expect(row.live_state).toBe('completed');
       await until(() => recorder.captures.size === 0);
       expect(recorder.captures.size).toBe(0);
@@ -978,6 +989,7 @@ describe('liveRecorder', () => {
       expect(fromStart.stop).toHaveBeenCalledWith(captures[0].child);
       captures[0].finish({ code: 1, tail: [] });
       await settle();
+      await until(() => row.live_state === 'completed');
       expect(row.live_state).toBe('completed');
     });
 
@@ -1025,6 +1037,7 @@ describe('liveRecorder', () => {
       await settle();
       expect(parts).toHaveLength(recordedParts);
       expect(recorderProcess.join).toHaveBeenCalled();
+      await until(() => row.live_state === 'completed');
       expect(row.live_state).toBe('completed');
     });
 

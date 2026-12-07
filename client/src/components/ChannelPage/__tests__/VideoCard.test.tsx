@@ -142,6 +142,19 @@ describe('VideoCard Component', () => {
     });
   });
 
+  // Tributary
+  describe('View Count', () => {
+    test('shows the view count when the platform gave one', () => {
+      renderWithProviders(<VideoCard {...defaultProps} video={{ ...mockVideo, view_count: 1500000 }} />);
+      expect(screen.getByText('1.5M')).toBeInTheDocument();
+    });
+
+    test('shows nothing when it gave none', () => {
+      renderWithProviders(<VideoCard {...defaultProps} video={{ ...mockVideo, view_count: null }} />);
+      expect(screen.queryByTitle(/views$/)).not.toBeInTheDocument();
+    });
+  });
+
   describe('Media Type Indicators', () => {
     test('renders short chip for short videos', () => {
       const shortVideo = { ...mockVideo, media_type: 'short' };

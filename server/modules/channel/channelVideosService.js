@@ -171,7 +171,7 @@ class ChannelVideosService {
    * @param {number} pageSize - Number of videos per page (default 50)
    * @param {string} downloadedFilter - Tri-state filter on download status: 'off' | 'only' | 'exclude' (default 'off')
    * @param {string} searchQuery - Search query to filter videos by title (default '')
-   * @param {string} sortBy - Field to sort by: 'date', 'title', 'duration', 'size' (default 'date')
+   * @param {string} sortBy - Field to sort by: 'date', 'title', 'duration', 'size', 'views' (default 'date')
    * @param {string} sortOrder - Sort order: 'asc' or 'desc' (default 'desc')
    * @param {string} tabType - Tab type to fetch: 'videos', 'shorts', or 'streams' (default 'videos')
    * @param {number|null} minDuration - Minimum duration in seconds (default null)

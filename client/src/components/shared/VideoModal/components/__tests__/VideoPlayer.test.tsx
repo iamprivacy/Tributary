@@ -97,6 +97,103 @@ describe('VideoPlayer', () => {
     expect(screen.queryByRole('button', { name: 'Play video' })).not.toBeInTheDocument();
   });
 
+  // Tributary: watching a video before it is downloaded
+  describe('watching a video that is not downloaded', () => {
+    const notDownloaded = { status: 'never_downloaded' as const, isDownloaded: false, filePath: null, fileSize: null };
+
+    beforeEach(() => {
+      window.localStorage.clear();
+    });
+
+    test('offers watching beside downloading', () => {
+      renderPlayer(notDownloaded);
+      expect(screen.getByRole('button', { name: 'Watch video' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /download video/i })).toBeInTheDocument();
+    });
+
+    test('also offers it on a video whose file is gone, and on an ignored one', () => {
+      const { unmount } = renderPlayer({ ...notDownloaded, status: 'deleted' });
+      expect(screen.getByRole('button', { name: 'Watch video' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Re-download video' })).toBeInTheDocument();
+      unmount();
+      renderPlayer({ ...notDownloaded, status: 'ignored' });
+      expect(screen.getByRole('button', { name: 'Watch video' })).toBeInTheDocument();
+    });
+
+    test('does not offer it on a members-only video, or without a sign-in', () => {
+      const { unmount } = renderPlayer({ ...notDownloaded, status: 'members_only' });
+      expect(screen.queryByRole('button', { name: 'Watch video' })).not.toBeInTheDocument();
+      unmount();
+      renderPlayer(notDownloaded, { token: null });
+      expect(screen.queryByRole('button', { name: 'Watch video' })).not.toBeInTheDocument();
+    });
+
+    test('a downloaded video plays its file and offers no streaming', () => {
+      renderPlayer();
+      expect(screen.queryByRole('button', { name: 'Watch video' })).not.toBeInTheDocument();
+    });
+
+    test('watching opens the stream at the default quality and shows it once it plays', async () => {
+      const user = userEvent.setup();
+      renderPlayer(notDownloaded);
+
+      await user.click(screen.getByRole('button', { name: 'Watch video' }));
+
+      const videoEl = screen.getByTestId('watch-stream-element');
+      expect(videoEl).toHaveAttribute('src', '/api/videos/abc123/watch?token=my-test-token&height=720');
+      expect(screen.getByRole('status')).toHaveTextContent('Loading stream');
+      expect(screen.getByRole('img', { name: 'Test Video' })).toBeInTheDocument();
+
+      fireEvent.playing(videoEl);
+
+      await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+      expect(screen.queryByRole('img', { name: 'Test Video' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Stop playback' })).toBeInTheDocument();
+    });
+
+    test('picking a quality restarts the stream at it and is remembered', async () => {
+      const user = userEvent.setup();
+      renderPlayer(notDownloaded);
+      await user.click(screen.getByRole('button', { name: 'Watch video' }));
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Stream quality' }), '1080');
+
+      expect(screen.getByTestId('watch-stream-element')).toHaveAttribute('src', expect.stringContaining('height=1080'));
+      expect(window.localStorage.getItem('tributary:watchHeight')).toBe('1080');
+    });
+
+    test('starts at the remembered quality', async () => {
+      window.localStorage.setItem('tributary:watchHeight', '480');
+      const user = userEvent.setup();
+      renderPlayer(notDownloaded);
+      await user.click(screen.getByRole('button', { name: 'Watch video' }));
+      expect(screen.getByTestId('watch-stream-element')).toHaveAttribute('src', expect.stringContaining('height=480'));
+    });
+
+    test('a stream that fails shows the fallback with a way to try again', async () => {
+      const user = userEvent.setup();
+      renderPlayer(notDownloaded);
+      await user.click(screen.getByRole('button', { name: 'Watch video' }));
+
+      fireEvent.error(screen.getByTestId('watch-stream-element'));
+
+      expect(await screen.findByText('Unable to stream video')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open in YouTube' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(screen.getByTestId('watch-stream-element')).toBeInTheDocument();
+    });
+
+    test('stopping returns to the buttons', async () => {
+      const user = userEvent.setup();
+      renderPlayer(notDownloaded);
+      await user.click(screen.getByRole('button', { name: 'Watch video' }));
+      await user.click(screen.getByRole('button', { name: 'Stop playback' }));
+      expect(screen.queryByTestId('watch-stream-element')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Watch video' })).toBeInTheDocument();
+    });
+  });
+
   test('renders "ignored" state with block icon and label', () => {
     renderPlayer({
       status: 'ignored',

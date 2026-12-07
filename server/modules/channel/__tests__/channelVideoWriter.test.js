@@ -209,6 +209,23 @@ describe('channelVideoWriter', () => {
     });
 
     // Tributary
+    test('saves a view count, and a listing without one keeps the last', async () => {
+      const video = { ...mockVideoData, youtube_id: 'views1', view_count: 4200 };
+      echoCreates();
+      await channelVideoWriter.insertVideosIntoDb([video], 'UC1');
+      expect(ChannelVideo.findOrCreate.mock.calls[0][0].defaults.view_count).toBe(4200);
+
+      const existing = { id: 1, publishedAt: '2023-01-01T00:00:00.000Z', published_at_source: 'approximate', update: jest.fn() };
+      ChannelVideo.findOrCreate.mockResolvedValue([existing, false]);
+      await channelVideoWriter.insertVideosIntoDb([video], 'UC1');
+      expect(existing.update).toHaveBeenCalledWith(expect.objectContaining({ view_count: 4200 }));
+
+      existing.update.mockClear();
+      await channelVideoWriter.insertVideosIntoDb([{ ...mockVideoData, youtube_id: 'views1' }], 'UC1');
+      expect(existing.update.mock.calls[0][0]).not.toHaveProperty('view_count');
+    });
+
+    // Tributary
     test('another platform video clears a stale expiry when the platform now keeps it', async () => {
       const existing = { id: 1, publishedAt: '2023-01-01T00:00:00.000Z', published_at_source: 'approximate', update: jest.fn() };
       ChannelVideo.findOrCreate.mockResolvedValue([existing, false]);

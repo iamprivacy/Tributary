@@ -24,6 +24,13 @@ const membersAccessCheckLimiter = createRateLimiter({
   error: 'Too many access checks, please try again shortly',
 });
 
+// Watching a video that is not downloaded starts yt-dlp and ffmpeg, so a player
+// may open a few a minute, not more.
+const watchLimiter = createRateLimiter({
+  max: 20, // 20 streams per minute per IP
+  error: 'Too many streams started, please try again shortly',
+});
+
 /**
  * Creates video detail routes for a single video, its metadata and streaming
  * @param {Object} deps - Dependencies
@@ -31,9 +38,10 @@ const membersAccessCheckLimiter = createRateLimiter({
  * @param {Object} deps.videosModule - Videos module (single video lookup)
  * @param {Object} deps.videoMetadataModule - Video metadata module
  * @param {Object} deps.mediaServers - Media server aggregate (watchStatusQueries)
+ * @param {Object} [deps.remoteStream] - Relays a video that is not downloaded (remoteStreamModule)
  * @returns {express.Router}
  */
-function createVideoDetailRoutes({ verifyToken, videosModule, videoMetadataModule, mediaServers }) {
+function createVideoDetailRoutes({ verifyToken, videosModule, videoMetadataModule, mediaServers, remoteStream: remoteStreamDep }) {
   const router = express.Router();
 
   /**
@@ -365,6 +373,74 @@ function createVideoDetailRoutes({ verifyToken, videosModule, videoMetadataModul
     } catch (err) {
       req.log.error({ err, youtubeId }, 'Failed to stream video');
       res.status(500).json({ error: 'Failed to stream video' });
+    }
+  });
+
+  /**
+   * @swagger
+   * /api/videos/{youtubeId}/watch:
+   *   get:
+   *     summary: Watch a video that is not downloaded
+   *     description: Relays the video from its site as a fragmented MP4 (yt-dlp finds the stream, ffmpeg copies it). Nothing is saved. The stream has no length, so it cannot be skipped through. Auth token must be passed as a query parameter since <video> elements cannot set custom headers.
+   *     tags: [Videos]
+   *     parameters:
+   *       - in: path
+   *         name: youtubeId
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The video's ID as its channel lists it
+   *       - in: query
+   *         name: height
+   *         schema:
+   *           type: integer
+   *           enum: [360, 480, 720, 1080]
+   *           default: 720
+   *         description: The tallest picture to stream
+   *       - in: query
+   *         name: token
+   *         schema:
+   *           type: string
+   *         description: Authentication token (required for video element src)
+   *     responses:
+   *       200:
+   *         description: The video as fragmented MP4
+   *       400:
+   *         description: Invalid video ID or height
+   *       403:
+   *         description: The video is for channel members only
+   *       404:
+   *         description: Video not found
+   *       502:
+   *         description: The site's stream could not be opened
+   *       503:
+   *         description: Too many streams are open
+   */
+  router.get('/api/videos/:youtubeId/watch', queryTokenToHeader, verifyToken, watchLimiter, async (req, res) => {
+    const { youtubeId } = req.params;
+    // Loaded on first use: it brings in the database models and the download tools
+    const remoteStream = remoteStreamDep || require('../modules/remoteStreamModule');
+    if (!youtubeId || !/^[A-Za-z0-9_-]{6,64}$/.test(youtubeId)) {
+      return res.status(400).json({ error: 'Invalid video ID' });
+    }
+    let height;
+    if (req.query.height !== undefined) {
+      height = Number(req.query.height);
+      if (!remoteStream.HEIGHTS.includes(height)) {
+        return res.status(400).json({ error: `height must be one of ${remoteStream.HEIGHTS.join(', ')}` });
+      }
+    }
+
+    try {
+      await remoteStream.relay({ youtubeId, height, res });
+    } catch (err) {
+      if (err instanceof remoteStream.StreamError) {
+        if (!res.headersSent) return res.status(err.status).json({ error: err.message });
+        return res.end();
+      }
+      req.log.error({ err, youtubeId }, 'Failed to relay a video to watch');
+      if (!res.headersSent) return res.status(500).json({ error: 'Failed to stream video' });
+      res.end();
     }
   });
 

@@ -5,6 +5,7 @@ import { ChannelVideo } from '../../types/ChannelVideo';
 import { decodeHtml, formatAddedDate } from '../../utils/formatters';
 import { SHARED_STATUS_CHIP_SMALL_STYLE } from '../shared/chipStyles';
 import ChannelVideoThumbnail from './components/ChannelVideoThumbnail';
+import { ViewCount } from '../FindVideos/components/resultParts'; // Tributary
 import { getPublishedDateDisplay } from './publishedDateDisplay';
 import { getChannelVideoRowState, toggleRowSelection } from './channelVideoRowState';
 import { isMembersOnlyVideo } from '../../utils/videoStatus';
@@ -111,6 +112,11 @@ function VideoListItem({
               {getPublishedDateDisplay(video, (d) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' }))}
             </Typography>
           )}
+            {video.view_count != null && (
+              <Typography variant="caption" color="text.secondary" component="span" style={{ fontSize: '0.7rem' }}>
+                <ViewCount viewCount={video.view_count} iconSize={11} />
+              </Typography>
+            )}
             {video.added && video.timeCreated && (
               <Typography
                 variant="caption"

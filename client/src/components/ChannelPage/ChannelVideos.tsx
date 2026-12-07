@@ -15,6 +15,7 @@ import {
   VideoListPaginationBar,
   useVideoListState,
   type SelectionAction,
+  type SortConfig,
   type VideoListViewMode,
 } from '../shared/VideoList';
 import ChannelVideosDialogs from './ChannelVideosDialogs';
@@ -28,6 +29,7 @@ import InfiniteScrollSentinel from './components/InfiniteScrollSentinel';
 import { channelVideoToModalData } from './channelVideoModalData';
 import { useChannelSelectionPill } from './hooks/useChannelVideoSelection';
 import { useChannelVideosController } from './hooks/useChannelVideosController';
+import type { ChannelVideoSortBy } from './hooks/useChannelVideoQuery';
 import { getTabLabel } from '../../utils/channelTabs';
 import { platformLabel } from '../../platforms'; // Tributary
 
@@ -49,6 +51,13 @@ interface ChannelVideosProps {
 const VIEW_MODE_STORAGE_KEY = 'youtarr:channelVideosViewMode';
 const MOBILE_VIEW_MODES: VideoListViewMode[] = ['grid', 'list'];
 const DESKTOP_VIEW_MODES: VideoListViewMode[] = ['grid', 'table'];
+const SORT_OPTIONS = [
+  { key: 'date', label: 'Published' },
+  { key: 'title', label: 'Title' },
+  { key: 'views', label: 'Views' },
+  { key: 'duration', label: 'Duration' },
+  { key: 'size', label: 'Size' },
+];
 
 function ChannelVideos({
   token,
@@ -143,6 +152,14 @@ function ChannelVideos({
     }
   }, [isMobile, viewMode, setViewMode]);
 
+  // Tributary: the table sorts from its column headers; the card and list layouts have a sort menu
+  const sortConfig: SortConfig | undefined = viewMode === 'table' ? undefined : {
+    options: SORT_OPTIONS,
+    activeKey: query.sortBy,
+    direction: query.sortOrder,
+    onChange: (key, direction) => query.setSort(key as ChannelVideoSortBy, direction),
+  };
+
   const tabLabel = getTabLabel(selectedTab || 'videos');
   const siteLabel = platformLabel(channelPlatform);
 
@@ -172,6 +189,7 @@ function ChannelVideos({
           state={listState}
           selection={activeSelection}
           viewModes={availableViewModes}
+          sort={sortConfig}
           filters={query.filterConfigs}
           searchPlaceholder="Search videos..."
           toolbarLeading={
