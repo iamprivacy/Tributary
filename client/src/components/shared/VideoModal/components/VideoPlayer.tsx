@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { Box, Typography, IconButton, Tooltip, Link, Button } from '../../../ui';
+import axios from 'axios';
+import { Box, Typography, IconButton, Tooltip, Button } from '../../../ui';
 import {
   Play as PlayArrowIcon,
   CloudOff as CloudOffIcon,
@@ -10,6 +11,7 @@ import {
   WarningAmber as WarningAmberIcon,
   Lock as LockIcon,
   Trash2 as DeletedIcon,
+  ExternalLink as ExternalLinkIcon,
 } from '../../../../lib/icons';
 import { isRemovedStatus } from '../../../../utils/videoStatus';
 import { VideoModalData } from '../types';
@@ -107,6 +109,7 @@ const DEFAULT_PORTRAIT_ASPECT_RATIO = 9 / 16;
 // Labels over an arbitrary thumbnail: white with a dark shadow reads on light and dark images.
 const OVERLAY_TEXT_SHADOW = '0 1px 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.6)';
 const OVERLAY_ICON_SHADOW = 'drop-shadow(0 1px 3px rgba(0,0,0,0.8))';
+const FAILURE_OVERLAY_BACKGROUND = 'rgba(0, 0, 0, 0.6)';
 // A phone's player is too short for the full-size icon, label, and button stacked.
 const MOBILE_OVERLAY_ICON_SIZE = 32;
 const MOBILE_DOWNLOAD_BUTTON_SIZE = '56px';
@@ -121,6 +124,11 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
   const [watching, setWatching] = useState(false);
   const [watchReady, setWatchReady] = useState(false);
   const [watchHeight, setWatchHeight] = useState(readWatchHeight);
+  // Why a stream from the site did not start, as the server tells it. The player element is
+  // only told that its request failed, so the reason is asked for afterwards.
+  const [failureReason, setFailureReason] = useState<string | null>(null);
+  // Counts the askings, so an answer that comes back late is not shown for another video or try
+  const failureAskRef = useRef(0);
   // A removed player keeps loading its endless stream until the browser drops it, holding one of
   // the server's few watch places, so the old element lets go of its stream as it goes.
   const watchElementRef = useRef<HTMLVideoElement | null>(null);
@@ -141,6 +149,8 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
     setStreamAspectRatio(null);
     setWatching(false);
     setWatchReady(false);
+    failureAskRef.current += 1;
+    setFailureReason(null);
   }, [video.youtubeId]);
 
   const canStream = video.isDownloaded && !isRemovedStatus(video.status);
@@ -163,6 +173,8 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
   }, []);
 
   const handleWatch = useCallback(() => {
+    failureAskRef.current += 1;
+    setFailureReason(null);
     setStreamError(false);
     setWatchReady(false);
     setWatching(true);
@@ -179,10 +191,29 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
   }, []);
 
   const handleStreamError = useCallback(() => {
+    failureAskRef.current += 1;
+    setFailureReason(null);
     setStreamError(true);
     setPlaybackStarted(false);
     setWatching(false);
   }, []);
+
+  const handleWatchError = useCallback(() => {
+    handleStreamError();
+    if (!token) return;
+    const asking = failureAskRef.current;
+    axios
+      .get<{ failure: { message?: string } | null }>(
+        `/api/videos/${encodeURIComponent(video.youtubeId)}/watch-failure`,
+        { params: { height: watchHeight }, headers: { 'x-access-token': token } }
+      )
+      .then((res) => {
+        if (failureAskRef.current === asking) setFailureReason(res.data?.failure?.message || null);
+      })
+      .catch(() => {
+        // The plain message stays
+      });
+  }, [handleStreamError, token, video.youtubeId, watchHeight]);
 
   const handleStop = useCallback(() => {
     setPlaybackStarted(false);
@@ -264,7 +295,7 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
           src={watchUrl ?? undefined}
           controls
           autoPlay
-          onError={handleStreamError}
+          onError={handleWatchError}
           onLoadedMetadata={handleVideoMetadata}
           onPlaying={() => setWatchReady(true)}
           style={watchReady ? {
@@ -353,32 +384,54 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'var(--video-modal-media-overlay-gradient, linear-gradient(to bottom, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.42) 100%))',
+            // A failure is words to read, so the thumbnail is dimmed more than under the buttons
+            background: streamError
+              ? FAILURE_OVERLAY_BACKGROUND
+              : 'var(--video-modal-media-overlay-gradient, linear-gradient(to bottom, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.42) 100%))',
             gap: 8,
             borderRadius: 'inherit',
           }}
         >
           {streamError ? (
             <>
-              <CloudOffIcon size={48} color="white" />
-              <Typography variant="body2" sx={{ color: 'white' }}>
+              {/* A phone's player has no room for the icon above a reason of a few lines */}
+              {!(isMobile && failureReason) && (
+                <CloudOffIcon size={isMobile ? MOBILE_OVERLAY_ICON_SIZE : 48} color="white" style={{ filter: OVERLAY_ICON_SHADOW }} />
+              )}
+              <Typography variant="body2" sx={{ color: 'white', fontWeight: 500, textShadow: OVERLAY_TEXT_SHADOW }}>
                 {playbackType === 'audio' ? 'Unable to stream audio' : 'Unable to stream video'}
               </Typography>
-              <Link
-                href={youtubeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                underline="hover"
-                variant="body2"
-                style={{ color: 'var(--video-modal-link-color, hsl(var(--primary)))' }}
-              >
-                {openInLabel}
-              </Link>
-              {canWatch && (
-                <Button size="small" variant="contained" onClick={handleWatch} style={{ zIndex: 2 }}>
-                  Try again
-                </Button>
+              {failureReason && (
+                <Typography
+                  variant="caption"
+                  data-testid="stream-failure-reason"
+                  sx={{
+                    color: 'white',
+                    textAlign: 'center',
+                    lineHeight: 1.4,
+                    maxWidth: 'min(92%, 460px)',
+                    marginBottom: 4,
+                    textShadow: OVERLAY_TEXT_SHADOW,
+                  }}
+                >
+                  {failureReason}
+                </Typography>
               )}
+              {/* Side by side: trying again here, or watching on the site. Both are solid buttons,
+                  which read on any thumbnail where a coloured link could vanish */}
+              <Box style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 8, zIndex: 2 }}>
+                {canWatch && (
+                  <Button size="small" variant="contained" onClick={handleWatch}>
+                    Try again
+                  </Button>
+                )}
+                <Button asChild size="small" variant="contained" color="inherit">
+                  <a href={youtubeUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLinkIcon size={14} aria-hidden="true" />
+                    {openInLabel}
+                  </a>
+                </Button>
+              </Box>
             </>
           ) : canStream ? (
             <IconButton

@@ -20,7 +20,13 @@ const ChannelVideo = require('../../models/channelvideo');
 const ytDlpRunner = require('../ytDlpRunner');
 const platforms = require('../platforms');
 const platformDownloads = require('../platforms/downloads');
+const ytdlpCommandBuilder = require('../download/ytdlpCommandBuilder');
 const remoteStream = require('../remoteStreamModule');
+
+// Lets the awaits between a lookup and ffmpeg starting run
+const tick = async () => {
+  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
+};
 
 const YOUTUBE_ID = 'dQw4w9WgXcQ';
 
@@ -218,15 +224,178 @@ describe('remoteStreamModule', () => {
       expect(child.kill).toHaveBeenCalledWith('SIGKILL');
     });
 
-    test('says so when ffmpeg ends without sending anything', async () => {
+    test('looks the video up again when its addresses do not open, and plays the new ones', async () => {
+      ytDlpRunner.run.mockResolvedValue(JSON.stringify(pair));
+      const first = fakeFfmpeg();
+      const second = fakeFfmpeg();
+      spawn.mockReturnValueOnce(first).mockReturnValueOnce(second);
+      const res = fakeResponse();
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk.toString()));
+
+      const done = remoteStream.relay({ youtubeId: YOUTUBE_ID, res });
+      await tick();
+      first.emit('close', 1);
+      await tick();
+      second.stdout.write('picture');
+      second.stdout.end();
+      second.emit('close', 0);
+      await done;
+
+      expect(ytDlpRunner.run).toHaveBeenCalledTimes(2);
+      expect(chunks.join('')).toBe('picture');
+      expect(remoteStream.lastFailure(YOUTUBE_ID)).toBeNull();
+    });
+
+    test('says so when ffmpeg ends without sending anything twice, and remembers why', async () => {
+      ytDlpRunner.run.mockResolvedValue(JSON.stringify(pair));
+      const first = fakeFfmpeg();
+      const second = fakeFfmpeg();
+      spawn.mockReturnValueOnce(first).mockReturnValueOnce(second);
+
+      const done = remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() });
+      await tick();
+      first.emit('close', 1);
+      await tick();
+      second.emit('close', 1);
+      await expect(done).rejects.toMatchObject({ status: 502 });
+      expect(spawn).toHaveBeenCalledTimes(2);
+      expect(remoteStream.lastFailure(YOUTUBE_ID)).toEqual({ message: 'Could not open this video\'s stream', code: null });
+      expect(remoteStream.lastFailure(YOUTUBE_ID, 480)).toBeNull();
+    });
+
+    test('forgets why a stream failed when it is tried again', async () => {
+      ytDlpRunner.run.mockRejectedValueOnce(new Error('HTTP Error 404'));
+      await expect(remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() })).rejects.toMatchObject({ status: 502 });
+      expect(remoteStream.lastFailure(YOUTUBE_ID)).not.toBeNull();
+
       ytDlpRunner.run.mockResolvedValue(JSON.stringify(pair));
       const child = fakeFfmpeg();
       spawn.mockReturnValue(child);
-
       const done = remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() });
-      await new Promise((resolve) => setImmediate(resolve));
-      child.emit('close', 1);
-      await expect(done).rejects.toMatchObject({ status: 502 });
+      await tick();
+      // While it plays too: a stream that breaks later did not fail for the old reason
+      expect(remoteStream.lastFailure(YOUTUBE_ID)).toBeNull();
+      child.stdout.write('x');
+      child.stdout.end();
+      child.emit('close', 0);
+      await done;
+      expect(remoteStream.lastFailure(YOUTUBE_ID)).toBeNull();
+    });
+
+    describe('when YouTube\'s bot check refuses a lookup', () => {
+      const botCheck = (usedCookies) => Object.assign(new Error('Bot detection encountered.'), { code: 'COOKIES_REQUIRED', usedCookies });
+      const cookiesOfRuns = () => ytdlpCommandBuilder.buildMetadataFetchArgs.mock.calls.map(([, options]) => options.cookiesEnabled);
+
+      beforeEach(() => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+      });
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      test('asks again and plays the video', async () => {
+        ytDlpRunner.run.mockRejectedValueOnce(botCheck(false)).mockResolvedValue(JSON.stringify(pair));
+        const child = fakeFfmpeg();
+        spawn.mockReturnValue(child);
+
+        const done = remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() });
+        await tick();
+        expect(ytDlpRunner.run).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(remoteStream.BOT_CHECK_RETRY_DELAYS_MS[0]);
+        await tick();
+        expect(ytDlpRunner.run).toHaveBeenCalledTimes(2);
+        child.stdout.write('x');
+        child.stdout.end();
+        child.emit('close', 0);
+        await done;
+        expect(remoteStream.lastFailure(YOUTUBE_ID)).toBeNull();
+      });
+
+      test('leaves the cookies out of the last try when the refused runs had them', async () => {
+        ytDlpRunner.run
+          .mockRejectedValueOnce(botCheck(true))
+          .mockRejectedValueOnce(botCheck(true))
+          .mockResolvedValue(JSON.stringify(pair));
+        const child = fakeFfmpeg();
+        spawn.mockReturnValue(child);
+
+        const done = remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() });
+        await tick();
+        for (const delay of remoteStream.BOT_CHECK_RETRY_DELAYS_MS) {
+          await jest.advanceTimersByTimeAsync(delay);
+          await tick();
+        }
+        child.stdout.write('x');
+        child.stdout.end();
+        child.emit('close', 0);
+        await done;
+        expect(cookiesOfRuns()).toEqual([true, true, false]);
+      });
+
+      test('keeps the cookies when the refused runs had none', async () => {
+        ytDlpRunner.run.mockRejectedValue(botCheck(false));
+        const done = remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() });
+        const outcome = expect(done).rejects.toMatchObject({ status: 502, code: 'COOKIES_REQUIRED' });
+        await tick();
+        for (const delay of remoteStream.BOT_CHECK_RETRY_DELAYS_MS) {
+          await jest.advanceTimersByTimeAsync(delay);
+          await tick();
+        }
+        await outcome;
+        expect(cookiesOfRuns()).toEqual([true, true, true]);
+      });
+
+      test('gives up after the last try, and remembers the reason for the player', async () => {
+        ytDlpRunner.run.mockRejectedValue(botCheck(false));
+        const done = remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() });
+        const outcome = expect(done).rejects.toMatchObject({ status: 502 });
+        await tick();
+        for (const delay of remoteStream.BOT_CHECK_RETRY_DELAYS_MS) {
+          await jest.advanceTimersByTimeAsync(delay);
+          await tick();
+        }
+        await outcome;
+        expect(ytDlpRunner.run).toHaveBeenCalledTimes(remoteStream.BOT_CHECK_RETRY_DELAYS_MS.length + 1);
+        expect(spawn).not.toHaveBeenCalled();
+        expect(remoteStream.lastFailure(YOUTUBE_ID)).toEqual({ message: 'Bot detection encountered.', code: 'COOKIES_REQUIRED' });
+      });
+
+      test('does not ask again for any other failure', async () => {
+        ytDlpRunner.run.mockRejectedValue(new Error('HTTP Error 404'));
+        await expect(remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() })).rejects.toMatchObject({ status: 502 });
+        expect(ytDlpRunner.run).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    test('shares one lookup between players that ask for the same video at once', async () => {
+      let answer;
+      ytDlpRunner.run.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+      const children = [fakeFfmpeg(), fakeFfmpeg()];
+      spawn.mockReturnValueOnce(children[0]).mockReturnValueOnce(children[1]);
+
+      const both = [0, 1].map(() => remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() }));
+      await tick();
+      answer(JSON.stringify(pair));
+      await tick();
+      for (const child of children) {
+        child.stdout.write('x');
+        child.stdout.end();
+        child.emit('close', 0);
+      }
+      await Promise.all(both);
+      expect(ytDlpRunner.run).toHaveBeenCalledTimes(1);
+      expect(spawn).toHaveBeenCalledTimes(2);
+    });
+
+    test('tells the player a full server is why, when it asks', async () => {
+      ytDlpRunner.run.mockImplementation(() => new Promise(() => {}));
+      for (let i = 0; i < remoteStream.MAX_STREAMS; i += 1) {
+        remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() });
+      }
+      await tick();
+      await expect(remoteStream.relay({ youtubeId: 'aqz-KE-bpKQ', res: fakeResponse() })).rejects.toMatchObject({ status: 503 });
+      expect(remoteStream.lastFailure('aqz-KE-bpKQ')).toMatchObject({ message: expect.stringMatching(/too many videos/i) });
     });
 
     test('names a members-only video, and any other yt-dlp failure', async () => {

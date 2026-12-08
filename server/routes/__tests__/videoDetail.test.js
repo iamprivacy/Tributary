@@ -816,3 +816,45 @@ describe('GET /api/videos/:youtubeId/watch', () => {
     expect(sending.status).not.toHaveBeenCalled();
   });
 });
+
+describe('GET /api/videos/:youtubeId/watch-failure', () => {
+  const createResponse = () => {
+    const res = {};
+    res.status = jest.fn(() => res);
+    res.json = jest.fn(() => res);
+    return res;
+  };
+
+  const getHandler = (lastFailure) => {
+    const router = createVideoDetailRoutes({
+      verifyToken: (req, res, next) => next(),
+      remoteStream: { lastFailure },
+    });
+    const app = express();
+    app.use(router);
+    const handlers = findRouteHandlers(app, 'get', '/api/videos/:youtubeId/watch-failure');
+    return handlers[handlers.length - 1];
+  };
+
+  test('answers with why the stream last failed, for the height asked', () => {
+    const lastFailure = jest.fn().mockReturnValue({ message: 'Bot detection encountered.', code: 'COOKIES_REQUIRED' });
+    const res = createResponse();
+    getHandler(lastFailure)({ params: { youtubeId: 'dQw4w9WgXcQ' }, query: { height: '480' } }, res);
+    expect(lastFailure).toHaveBeenCalledWith('dQw4w9WgXcQ', 480);
+    expect(res.json).toHaveBeenCalledWith({ failure: { message: 'Bot detection encountered.', code: 'COOKIES_REQUIRED' } });
+  });
+
+  test('answers null when nothing failed lately, and refuses a bad id', () => {
+    const lastFailure = jest.fn().mockReturnValue(null);
+    const handler = getHandler(lastFailure);
+
+    const none = createResponse();
+    handler({ params: { youtubeId: 'dQw4w9WgXcQ' }, query: {} }, none);
+    expect(none.json).toHaveBeenCalledWith({ failure: null });
+
+    const bad = createResponse();
+    handler({ params: { youtubeId: 'a$b' }, query: {} }, bad);
+    expect(bad.status).toHaveBeenCalledWith(400);
+    expect(lastFailure).toHaveBeenCalledTimes(1);
+  });
+});

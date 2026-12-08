@@ -444,6 +444,56 @@ function createVideoDetailRoutes({ verifyToken, videosModule, videoMetadataModul
     }
   });
 
+  /**
+   * @swagger
+   * /api/videos/{youtubeId}/watch-failure:
+   *   get:
+   *     summary: Why watching a video last failed to start
+   *     description: A video element is only told that its request failed, so the player asks here for the reason to show. The reason is kept for two minutes.
+   *     tags: [Videos]
+   *     parameters:
+   *       - in: path
+   *         name: youtubeId
+   *         required: true
+   *         schema:
+   *           type: string
+   *         description: The video's ID as its channel lists it
+   *       - in: query
+   *         name: height
+   *         schema:
+   *           type: integer
+   *           enum: [360, 480, 720, 1080]
+   *           default: 720
+   *         description: The height the stream was asked for
+   *     responses:
+   *       200:
+   *         description: The reason, or null when the stream did not fail lately
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 failure:
+   *                   type: object
+   *                   nullable: true
+   *                   properties:
+   *                     message:
+   *                       type: string
+   *                     code:
+   *                       type: string
+   *                       nullable: true
+   *       400:
+   *         description: Invalid video ID
+   */
+  router.get('/api/videos/:youtubeId/watch-failure', verifyToken, (req, res) => {
+    const { youtubeId } = req.params;
+    if (!youtubeId || !/^[A-Za-z0-9_-]{6,64}$/.test(youtubeId)) {
+      return res.status(400).json({ error: 'Invalid video ID' });
+    }
+    const remoteStream = remoteStreamDep || require('../modules/remoteStreamModule');
+    res.json({ failure: remoteStream.lastFailure(youtubeId, Number(req.query.height)) });
+  });
+
   return router;
 }
 

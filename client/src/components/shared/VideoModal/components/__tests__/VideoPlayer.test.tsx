@@ -1,7 +1,11 @@
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axios from 'axios';
 import { VideoModalData } from '../../types';
+
+jest.mock('axios');
+const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 jest.mock('../../../../../lib/icons', () => {
   const React = require('react');
@@ -21,6 +25,7 @@ jest.mock('../../../../../lib/icons', () => {
     WarningAmber: createIcon('WarningAmberIcon'),
     Lock: createIcon('LockIcon'),
     Trash2: createIcon('Trash2Icon'),
+    ExternalLink: createIcon('ExternalLinkIcon'),
   };
 });
 
@@ -76,6 +81,7 @@ function renderPlayer(
 describe('VideoPlayer', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedAxios.get.mockResolvedValue({ data: { failure: null } });
   });
 
   test('renders thumbnail with play overlay for a downloaded video', () => {
@@ -216,6 +222,53 @@ describe('VideoPlayer', () => {
 
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       expect(screen.getByTestId('watch-stream-element')).toBeInTheDocument();
+    });
+
+    test('a stream that fails shows the server\'s reason once it answers', async () => {
+      mockedAxios.get.mockResolvedValue({ data: { failure: { message: 'YouTube is refusing requests from this server.', code: 'COOKIES_REQUIRED' } } });
+      const user = userEvent.setup();
+      renderPlayer(notDownloaded);
+      await user.click(screen.getByRole('button', { name: 'Watch video' }));
+
+      fireEvent.error(screen.getByTestId('watch-stream-element'));
+
+      expect(await screen.findByText('YouTube is refusing requests from this server.')).toBeInTheDocument();
+      expect(screen.getByText('Unable to stream video')).toBeInTheDocument();
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        '/api/videos/abc123/watch-failure',
+        expect.objectContaining({ params: { height: 720 }, headers: { 'x-access-token': 'my-test-token' } })
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(screen.queryByText('YouTube is refusing requests from this server.')).not.toBeInTheDocument();
+    });
+
+    test('a stream that fails keeps the plain message when the server has no reason', async () => {
+      mockedAxios.get.mockRejectedValue(new Error('network'));
+      const user = userEvent.setup();
+      renderPlayer(notDownloaded);
+      await user.click(screen.getByRole('button', { name: 'Watch video' }));
+
+      fireEvent.error(screen.getByTestId('watch-stream-element'));
+
+      expect(await screen.findByText('Unable to stream video')).toBeInTheDocument();
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+      expect(screen.queryByTestId('stream-failure-reason')).not.toBeInTheDocument();
+    });
+
+    test('the failure offers trying again and the site as two buttons side by side', async () => {
+      const user = userEvent.setup();
+      renderPlayer(notDownloaded);
+      await user.click(screen.getByRole('button', { name: 'Watch video' }));
+      fireEvent.error(screen.getByTestId('watch-stream-element'));
+
+      const tryAgain = await screen.findByRole('button', { name: 'Try again' });
+      const open = screen.getByRole('link', { name: 'Open in YouTube' });
+      expect(open).toHaveAttribute('data-btn');
+      expect(open).toHaveAttribute('target', '_blank');
+      // Try again first, then the site
+      expect(tryAgain.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText('Unable to stream video').style.textShadow).not.toBe('');
     });
 
     test('stopping returns to the buttons', async () => {
