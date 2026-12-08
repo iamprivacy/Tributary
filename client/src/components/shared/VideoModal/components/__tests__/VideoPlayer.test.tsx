@@ -99,6 +99,23 @@ describe('VideoPlayer', () => {
 
   // Tributary: watching a video before it is downloaded
   describe('watching a video that is not downloaded', () => {
+    // jsdom has no media playback; the player calls these as it lets go of an old stream.
+    // Kept for the whole group, since the automatic unmount after each test calls them too.
+    let load: jest.SpyInstance;
+    let pause: jest.SpyInstance;
+    beforeAll(() => {
+      load = jest.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+      pause = jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    });
+    beforeEach(() => {
+      load.mockClear();
+      pause.mockClear();
+    });
+    afterAll(() => {
+      load.mockRestore();
+      pause.mockRestore();
+    });
+
     const notDownloaded = { status: 'never_downloaded' as const, isDownloaded: false, filePath: null, fileSize: null };
 
     beforeEach(() => {
@@ -160,6 +177,23 @@ describe('VideoPlayer', () => {
 
       expect(screen.getByTestId('watch-stream-element')).toHaveAttribute('src', expect.stringContaining('height=1080'));
       expect(window.localStorage.getItem('tributary:watchHeight')).toBe('1080');
+    });
+
+    test('an old stream is let go when the quality changes or playback stops', async () => {
+      const user = userEvent.setup();
+      renderPlayer(notDownloaded);
+      await user.click(screen.getByRole('button', { name: 'Watch video' }));
+      const first = screen.getByTestId('watch-stream-element');
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Stream quality' }), '1080');
+      expect(first).not.toHaveAttribute('src');
+      expect(load).toHaveBeenCalledTimes(1);
+
+      const second = screen.getByTestId('watch-stream-element');
+      await user.click(screen.getByRole('button', { name: 'Stop playback' }));
+      expect(second).not.toHaveAttribute('src');
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(pause).toHaveBeenCalledTimes(2);
     });
 
     test('starts at the remembered quality', async () => {

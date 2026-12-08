@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { AppearanceSettingsSection } from '../AppearanceSettingsSection';
 
 type Engine = {
-  themeMode: 'material' | 'linear' | 'playful' | 'flat';
+  themeMode: 'material' | 'linear' | 'playful' | 'flat' | 'slate';
   setThemeMode: jest.Mock;
   motionEnabled: boolean;
   setMotionEnabled: jest.Mock;
@@ -64,9 +64,21 @@ describe('AppearanceSettingsSection', () => {
 
   test('renders one card per registered theme', () => {
     render(<AppearanceSettingsSection />);
-    // ALL_THEMES includes material, playful, linear, flat
+    // ALL_THEMES includes material, slate, playful, linear, flat
     const themeCards = screen.getAllByLabelText(/Select .* theme/i);
-    expect(themeCards).toHaveLength(4);
+    expect(themeCards).toHaveLength(5);
+  });
+
+  test('lists Slate right after Material', () => {
+    render(<AppearanceSettingsSection />);
+    const labels = screen.getAllByLabelText(/Select .* theme/i).map((el) => el.getAttribute('aria-label'));
+    expect(labels.slice(0, 2)).toEqual(['Select Material theme', 'Select Slate theme']);
+  });
+
+  test('clicking the Slate card selects the slate theme', () => {
+    render(<AppearanceSettingsSection />);
+    fireEvent.click(screen.getByLabelText('Select Slate theme'));
+    expect(defaultEngine.setThemeMode).toHaveBeenCalledWith('slate');
   });
 
   test('toggling Dark Mode calls setColorMode with the new mode', () => {

@@ -70,7 +70,10 @@ function VideoTableView({
 
   return (
     <div style={{ overflowX: 'auto' }}>
-      <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+      {/* Fits the page's widest content area (about 1278px) and a 1280px window without scrolling; the
+          status column holds the longest badge, and a second badge wraps under it. Below the minimum
+          the table scrolls sideways rather than squeeze the title away. */}
+      <table style={{ width: '100%', minWidth: 1100, tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
         <thead>
           <tr style={{ borderBottom: '2px solid var(--border)' }}>
             <th style={{ width: 48, maxWidth: 48, padding: '8px 4px' }}>
@@ -130,7 +133,7 @@ function VideoTableView({
                 )}
               </div>
             </th>
-            <th style={{ whiteSpace: 'nowrap', width: 140, padding: '8px 4px', textAlign: 'left' }}>Status</th>
+            <th style={{ whiteSpace: 'nowrap', width: 180, padding: '8px 4px', textAlign: 'left' }}>Status</th>
           </tr>
         </thead>
         <tbody>
@@ -318,7 +321,7 @@ function VideoTableView({
                     />
                   ) : '-'}
                 </td>
-                <td style={{ whiteSpace: 'nowrap', padding: '8px 4px' }}>
+                <td style={{ padding: '8px 4px', overflow: 'hidden' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <MediaTypeChip mediaType={video.media_type} />
                     {/* The status chip already reads Members Only when no cookies are set. */}

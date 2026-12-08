@@ -1,0 +1,118 @@
+/*
+ * Component styles for the 'slate' theme: the clean, minimal look of the
+ * Load more mockups. Charcoal surfaces with a thin border, flat bordered
+ * buttons in medium weight, a soft blue primary, muted gray table headers
+ * and faint row dividers.
+ *
+ * Every rule is scoped to body[data-theme='slate'] and reads the tokens that
+ * themes/slate.ts writes onto <html>, so one set of rules serves light and
+ * dark. Sizes and layout stay with the components.
+ */
+
+body[data-theme='slate'] {
+  --field-label-background: var(--background);
+  background-color: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* No dot grid or other decoration behind the surfaces */
+body[data-theme='slate']::before {
+  content: none;
+}
+
+body[data-theme='slate'] :where(h1, h2, h3, .typo-h1, .typo-h2, .typo-h3) {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+body[data-theme='slate'] :where(h4, h5, h6, .typo-h4, .typo-h5, .typo-h6, .typo-subtitle1, .typo-subtitle2) {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+body[data-theme='slate'] ::selection {
+  background-color: hsl(var(--primary-raw) / 0.3);
+}
+
+/* Buttons: flat, medium weight, no lift */
+body[data-theme='slate'] [data-btn] {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none;
+  transform: none;
+}
+
+body[data-theme='slate'] [data-btn]:hover {
+  box-shadow: none;
+  transform: none;
+}
+
+/* Outlined buttons are neutral, as in the mockup: a thin gray border and
+   plain text. The blue is kept for the one filled primary action. */
+body[data-theme='slate'] [data-btn].btn-outlined-primary {
+  border-color: var(--border);
+  color: var(--foreground);
+}
+
+body[data-theme='slate'] [data-btn].btn-outlined-primary:not(:disabled, [aria-disabled='true']):hover {
+  border-color: var(--border-strong);
+  background-color: hsl(var(--foreground-raw) / 0.05);
+  color: var(--foreground);
+}
+
+body[data-theme='slate'] [data-btn].btn-contained-primary:not(:disabled, [aria-disabled='true']):hover {
+  filter: brightness(1.08);
+}
+
+/* Cards: one thin border, no shadow */
+body[data-theme='slate'] [data-card] {
+  --field-label-background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+body[data-theme='slate'] [data-card]:hover {
+  box-shadow: none;
+  transform: none;
+}
+
+/* Inputs: placeholders in the muted gray */
+body[data-theme='slate'] :is(input, textarea).peer:not(:has(~ label))::placeholder,
+body[data-theme='slate'] :is(input, textarea):not(.placeholder-transparent)::placeholder {
+  color: var(--muted-foreground);
+  opacity: 1;
+}
+
+/* Tables: muted header, faint dividers between rows */
+body[data-theme='slate'] table thead {
+  background-color: transparent;
+}
+
+/* One thin rule under the header row (some tables draw it inline at 2px, so only !important reaches it) */
+body[data-theme='slate'] table thead tr {
+  border-bottom-width: 1px !important;
+}
+
+/* Header cells are th or td depending on the table */
+body[data-theme='slate'] table thead :is(th, td),
+body[data-theme='slate'] table thead :is(th, td) :is(button, span) {
+  color: var(--muted-foreground);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+body[data-theme='slate'] table tbody tr {
+  border-color: var(--slate-divider);
+  transition: background-color 0.15s ease;
+}
+
+body[data-theme='slate'] table tbody td {
+  border-color: var(--slate-divider);
+}
+
+body[data-theme='slate'] table tbody tr:hover {
+  background-color: hsl(var(--foreground-raw) / 0.03);
+}

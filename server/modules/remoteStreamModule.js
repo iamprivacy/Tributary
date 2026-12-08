@@ -146,7 +146,8 @@ const headerValue = (value) => String(value).replace(/[\r\n]+/g, ' ');
 
 /**
  * ffmpeg's arguments: copy the chosen streams into fragmented MP4 on stdout.
- * Audio the browsers cannot all play (Opus, Vorbis) is made AAC.
+ * Audio the browsers cannot all play (Opus, Vorbis) is made AAC, and AAC is made
+ * fit for MP4 whatever container it came in.
  * @param {Array} inputs - From resolveInputs
  * @returns {string[]}
  */
@@ -175,6 +176,10 @@ function buildFfmpegArgs(inputs) {
   args.push('-map', `${Math.max(videoAt, 0)}:v:0?`, '-map', `${audioAt}:a:0?`, '-c:v', 'copy');
   if (audio.acodec && !/^mp4a/i.test(audio.acodec)) {
     args.push('-c:a', 'aac', '-b:a', '160k');
+  } else if (audio.acodec) {
+    // AAC from an HLS stream (Twitch, Kick) comes in ADTS frames, which MP4 does not take
+    // as they are; the filter rewrites them, and leaves AAC already in MP4 form alone
+    args.push('-c:a', 'copy', '-bsf:a', 'aac_adtstoasc');
   } else {
     args.push('-c:a', 'copy');
   }
@@ -197,14 +202,13 @@ async function relay({ youtubeId, height, res }) {
     throw new StreamError(503, 'Too many videos are being watched at once. Close one and try again.');
   }
   const wanted = HEIGHTS.includes(height) ? height : DEFAULT_HEIGHT;
-  const source = await sourceFor(youtubeId);
-  if (!source) throw new StreamError(404, 'Video not found');
-
-  // The slot is taken while yt-dlp runs too, so a burst cannot start many
+  // The slot is taken before the first await, and held while yt-dlp runs, so a burst cannot start many
   const slot = {};
   open.add(slot);
   let child = null;
   try {
+    const source = await sourceFor(youtubeId);
+    if (!source) throw new StreamError(404, 'Video not found');
     const inputs = await resolveInputs(source.url, source.platform, wanted);
     if (res.destroyed || res.writableEnded) return;
 
@@ -243,6 +247,9 @@ async function relay({ youtubeId, height, res }) {
         if (started) {
           if (code !== 0 && code !== null) logger.warn({ youtubeId, code, errorText }, 'A stream to watch ended with an error');
           res.end();
+          resolve();
+        } else if (res.destroyed) {
+          // The player went away before the first bytes; the address is still good
           resolve();
         } else {
           logger.warn({ youtubeId, code, errorText }, 'ffmpeg could not start a stream to watch');

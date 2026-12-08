@@ -63,6 +63,7 @@ import {
   type PageSize,
 } from './shared/VideoList';
 import ActiveImportBanner from './Subscriptions/components/ActiveImportBanner';
+import RefreshAllChannels from './Subscriptions/components/RefreshAllChannels';
 import SubscriptionsFilter, { SubscriptionsFilterValue } from './Subscriptions/components/SubscriptionsFilter';
 import SubscriptionAddBar from './Subscriptions/components/SubscriptionAddBar';
 import AddPlaylistDialog from './Subscriptions/components/AddPlaylistDialog';
@@ -708,6 +709,8 @@ const Subscriptions: React.FC<SubscriptionsProps> = ({ token }) => {
             </div>
           </div>
           )}
+
+          {typeFilter === 'channels' && <RefreshAllChannels token={token} />}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {typeFilter === 'playlists' ? (

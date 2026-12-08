@@ -41,7 +41,6 @@ jest.mock('../../shared/DeleteVideosDialog', () => ({
 describe('ChannelVideosDialogs Component', () => {
   const defaultProps: ChannelVideosDialogsProps = {
     downloadDialogOpen: false,
-    refreshConfirmOpen: false,
     deleteDialogOpen: false,
     fetchAllError: null,
     mobileTooltip: null,
@@ -53,12 +52,9 @@ describe('ChannelVideosDialogs Component', () => {
     defaultResolution: '1080',
     defaultResolutionSource: 'global',
     selectedTab: 'videos',
-    tabLabel: 'Videos',
     token: null,
     onDownloadDialogClose: jest.fn(),
     onDownloadConfirm: jest.fn(),
-    onRefreshCancel: jest.fn(),
-    onRefreshConfirm: jest.fn(),
     onDeleteCancel: jest.fn(),
     onDeleteConfirm: jest.fn(),
     onFetchAllErrorClose: jest.fn(),
@@ -94,7 +90,6 @@ describe('ChannelVideosDialogs Component', () => {
       expect(screen.getByTestId('delete-videos-dialog')).toBeInTheDocument();
 
       // Should render refresh confirmation dialog (even if closed)
-      expect(screen.queryByText('Load More Videos')).not.toBeInTheDocument();
     });
   });
 
@@ -163,142 +158,6 @@ describe('ChannelVideosDialogs Component', () => {
       const dialog = screen.getByTestId('download-settings-dialog');
       expect(dialog).toHaveAttribute('data-default-resolution', '720');
       expect(dialog).toHaveAttribute('data-default-resolution-source', 'channel');
-    });
-  });
-
-  describe('Refresh Confirmation Dialog', () => {
-    test('does not show refresh dialog when closed', () => {
-      renderWithProviders(<ChannelVideosDialogs {...defaultProps} />);
-
-      expect(screen.queryByText(/Load More/)).not.toBeInTheDocument();
-    });
-
-    test('shows refresh dialog when open', () => {
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-        />
-      );
-
-      expect(screen.getByText('Load More Videos')).toBeInTheDocument();
-    });
-
-    test('displays correct tab label in refresh dialog', () => {
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-          tabLabel="Shorts"
-        />
-      );
-
-      expect(screen.getByText('Load More Shorts')).toBeInTheDocument();
-      expect(screen.getByText(/This will load up to the newest 5,000 videos from this channel's 'Shorts' tab on YouTube/)).toBeInTheDocument();
-    });
-
-    test('says Load More will load the full list when the tab fits', () => {
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-          tabStats={{ total: 449, fetchedAt: null, downloaded: 120, ignored: 0, percent: 26, loaded: 50 }}
-        />
-      );
-
-      expect(screen.getByText(/YouTube lists 449 public videos on this tab and 50 are loaded\. Load More will load the full list\./)).toBeInTheDocument();
-    });
-
-    test('says how many of the oldest videos are out of reach for a tab over 5,000', () => {
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-          tabStats={{ total: 6070, fetchedAt: null, downloaded: 9, ignored: 0, percent: 0, loaded: 4954 }}
-        />
-      );
-
-      expect(screen.getByText(/Load More reads only the newest 5,000, so about 1,070 of the oldest can't be loaded here\./)).toBeInTheDocument();
-    });
-
-    test('says everything is already loaded when the listing is complete', () => {
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-          tabStats={{ total: 449, fetchedAt: null, downloaded: 120, ignored: 0, percent: 26, loaded: 449 }}
-        />
-      );
-
-      expect(screen.getByText(/All 449 public videos on this tab are already loaded\. Loading again refreshes the list\./)).toBeInTheDocument();
-    });
-
-    test('calls onRefreshCancel when Cancel is clicked', async () => {
-      const user = userEvent.setup();
-      const onRefreshCancel = jest.fn();
-
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-          onRefreshCancel={onRefreshCancel}
-        />
-      );
-
-      const cancelButton = screen.getByRole('button', { name: 'Cancel' });
-      await user.click(cancelButton);
-
-      expect(onRefreshCancel).toHaveBeenCalledTimes(1);
-    });
-
-    test('calls onRefreshConfirm when Continue is clicked', async () => {
-      const user = userEvent.setup();
-      const onRefreshConfirm = jest.fn();
-
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-          onRefreshConfirm={onRefreshConfirm}
-        />
-      );
-
-      const continueButton = screen.getByRole('button', { name: 'Continue' });
-      await user.click(continueButton);
-
-      expect(onRefreshConfirm).toHaveBeenCalledTimes(1);
-    });
-
-    test('calls onRefreshCancel when dialog is closed by clicking backdrop', () => {
-      const onRefreshCancel = jest.fn();
-
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-          onRefreshCancel={onRefreshCancel}
-        />
-      );
-
-      // Dialog should be rendered
-      const dialog = screen.getByRole('dialog');
-      expect(dialog).toBeInTheDocument();
-
-      // Verify the callback is passed
-      expect(onRefreshCancel).toBeDefined();
-    });
-
-    test('has proper accessibility attributes in refresh dialog', () => {
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-        />
-      );
-
-      expect(screen.getByRole('dialog', { name: /Load More/ })).toHaveAccessibleDescription(
-        expect.stringContaining('This can take quite some time')
-      );
     });
   });
 
@@ -519,12 +378,12 @@ describe('ChannelVideosDialogs Component', () => {
       renderWithProviders(
         <ChannelVideosDialogs
           {...defaultProps}
-          refreshConfirmOpen={true}
+          downloadDialogOpen={true}
           successMessage="Operation completed"
         />
       );
 
-      expect(screen.getByText('Load More Videos')).toBeInTheDocument();
+      expect(screen.getByTestId('download-settings-dialog')).toBeInTheDocument();
       expect(screen.getByText('Operation completed')).toBeInTheDocument();
     });
   });
@@ -592,18 +451,6 @@ describe('ChannelVideosDialogs Component', () => {
       expect(screen.getByRole('alert')).toBeInTheDocument();
     });
 
-    test('handles tab label with special characters', () => {
-      renderWithProviders(
-        <ChannelVideosDialogs
-          {...defaultProps}
-          refreshConfirmOpen={true}
-          tabLabel="Live & Upcoming"
-        />
-      );
-
-      expect(screen.getByText('Load More Live & Upcoming')).toBeInTheDocument();
-    });
-
     test('handles zero video count in download dialog', () => {
       renderWithProviders(
         <ChannelVideosDialogs
@@ -639,7 +486,6 @@ describe('ChannelVideosDialogs Component', () => {
         <ChannelVideosDialogs
           {...defaultProps}
           downloadDialogOpen={true}
-          refreshConfirmOpen={true}
           deleteDialogOpen={true}
           fetchAllError="Error 1"
           mobileTooltip="Tooltip 1"
@@ -651,7 +497,6 @@ describe('ChannelVideosDialogs Component', () => {
       // All components should render
       expect(screen.getByTestId('download-settings-dialog')).toBeInTheDocument();
       expect(screen.getByTestId('delete-videos-dialog')).toBeInTheDocument();
-      expect(screen.getByText('Load More Videos')).toBeInTheDocument();
 
       // Multiple snackbars should show
       expect(screen.getByText('Error 1')).toBeInTheDocument();

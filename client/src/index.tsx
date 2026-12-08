@@ -20,6 +20,7 @@ import './tailwind.css';
 import './index.css';
 import './themeTokens.css';
 import './themes/material.css'; // Tributary: Material theme rules
+import './themes/slate.css'; // Tributary: Slate theme rules
 import App from './App';
 import { ThemeEngineProvider } from './contexts/ThemeEngineContext';
 import { TooltipProvider } from './components/ui/tooltip';

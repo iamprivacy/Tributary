@@ -16,10 +16,8 @@ interface UseChannelListingActionsParams {
 }
 
 interface UseChannelListingActionsResult {
-  loadMoreConfirmOpen: boolean;
-  requestLoadMore: () => void;
-  cancelLoadMore: () => void;
-  confirmLoadMore: () => Promise<void>;
+  // Starts Load More in the background; progress shows in the header.
+  requestLoadMore: () => Promise<void>;
   loadMoreError: string | null;
   clearLoadMoreError: () => void;
   downloadAllOpen: boolean;
@@ -50,7 +48,6 @@ export function useChannelListingActions({
   refetchVideos,
   refetchTabStats,
 }: UseChannelListingActionsParams): UseChannelListingActionsResult {
-  const [loadMoreConfirmOpen, setLoadMoreConfirmOpen] = useState(false);
   const [downloadAllOpen, setDownloadAllOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -70,8 +67,6 @@ export function useChannelListingActions({
     trackRefresh,
   } = useChannelFetchStatus(channelId, selectedTab, token);
 
-  const requestLoadMore = useCallback(() => setLoadMoreConfirmOpen(true), []);
-  const cancelLoadMore = useCallback(() => setLoadMoreConfirmOpen(false), []);
   const closeDownloadAll = useCallback(() => setDownloadAllOpen(false), []);
 
   // Load More can outlive the channel or tab it started on. Its refetches come
@@ -80,8 +75,7 @@ export function useChannelListingActions({
   const currentViewRef = useRef({ channelId, selectedTab });
   currentViewRef.current = { channelId, selectedTab };
 
-  const confirmLoadMore = async () => {
-    setLoadMoreConfirmOpen(false);
+  const requestLoadMore = async () => {
     startPolling();
     await refreshVideos();
     const view = currentViewRef.current;
@@ -103,10 +97,7 @@ export function useChannelListingActions({
   }, [navigate]);
 
   return {
-    loadMoreConfirmOpen,
     requestLoadMore,
-    cancelLoadMore,
-    confirmLoadMore,
     loadMoreError,
     clearLoadMoreError,
     downloadAllOpen,

@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type ThemeMode = 'material' | 'playful' | 'linear' | 'flat';
+export type ThemeMode = 'material' | 'playful' | 'linear' | 'flat' | 'slate';
 export type ThemeBreakpoint = 'mobile' | 'desktop';
 export type HeaderFrameMode = 'flush' | 'inset';
 export type NavPlacement = 'sidebar' | 'top';

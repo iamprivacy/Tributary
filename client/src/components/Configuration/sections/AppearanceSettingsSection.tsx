@@ -97,7 +97,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
               Visual Style
             </Typography>
             <InfoTooltip
-              text="Choose between the Material, Playful, Dark Modern, and Bold Flat visual systems."
+              text="Choose between the Material, Slate, Playful, Dark Modern, and Bold Flat visual systems."
             />
           </div>
         </Grid>
@@ -113,7 +113,7 @@ export const AppearanceSettingsSection: React.FC<AppearanceSettingsSectionProps>
           >
             <Grid container spacing={2}>
         {Object.values(ALL_THEMES).map((theme) => (
-          <Grid item xs={12} sm={6} lg={3} key={theme.id}> {/* Tributary: four themes */}
+          <Grid item xs={12} sm={6} lg={4} key={theme.id}> {/* Tributary: five themes, three to a row */}
             <Card
               className="h-full flex flex-col"
               onClick={() => setThemeMode(theme.id)}

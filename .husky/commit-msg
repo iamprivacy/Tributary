@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+# Extra checks kept outside this folder, where they exist
+if [ -x scripts/git-hooks/commit-msg ]; then
+  scripts/git-hooks/commit-msg "$1" || exit 1
+fi

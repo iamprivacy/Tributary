@@ -95,7 +95,7 @@ describe('remoteStreamModule', () => {
       const args = remoteStream.buildFfmpegArgs(remoteStream.inputsFrom(pair));
       expect(args).toEqual(expect.arrayContaining(['-i', 'https://v.example/video', 'https://v.example/audio']));
       expect(args.slice(args.indexOf('-map'))).toEqual([
-        '-map', '0:v:0?', '-map', '1:a:0?', '-c:v', 'copy', '-c:a', 'copy',
+        '-map', '0:v:0?', '-map', '1:a:0?', '-c:v', 'copy', '-c:a', 'copy', '-bsf:a', 'aac_adtstoasc',
         '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1',
       ]);
       expect(args).toContain('-user_agent');
@@ -128,6 +128,25 @@ describe('remoteStreamModule', () => {
       expect(args.filter((arg) => arg === '-i')).toHaveLength(1);
       expect(args).toEqual(expect.arrayContaining(['-map', '0:v:0?', '-map', '0:a:0?', '-c:a', 'copy']));
       expect(args[args.indexOf('-headers') + 1]).toBe('Referer: https://site.example/ X-Evil: 1\r\nCookie: a=b\r\n');
+    });
+
+    test('rewrites AAC from an HLS stream so MP4 takes it', () => {
+      const args = remoteStream.buildFfmpegArgs(remoteStream.inputsFrom({
+        url: 'https://v.example/master.m3u8', vcodec: 'avc1.4D4020', acodec: 'mp4a.40.2', protocol: 'm3u8_native',
+      }));
+      expect(args[args.indexOf('-c:a') + 1]).toBe('copy');
+      expect(args[args.indexOf('-bsf:a') + 1]).toBe('aac_adtstoasc');
+    });
+
+    test('copies audio of a codec yt-dlp does not name without a filter that takes only AAC', () => {
+      const args = remoteStream.buildFfmpegArgs(remoteStream.inputsFrom({ url: 'https://v.example/v.mp4', vcodec: 'avc1' }));
+      expect(args[args.indexOf('-c:a') + 1]).toBe('copy');
+      expect(args).not.toContain('-bsf:a');
+    });
+
+    test('does not filter audio it makes AAC itself', () => {
+      const opus = { requested_formats: [pair.requested_formats[0], { ...pair.requested_formats[1], acodec: 'opus' }] };
+      expect(remoteStream.buildFfmpegArgs(remoteStream.inputsFrom(opus))).not.toContain('-bsf:a');
     });
   });
 
@@ -241,6 +260,29 @@ describe('remoteStreamModule', () => {
       expect(spawn).toHaveBeenCalledTimes(2);
     });
 
+    test('keeps the found address when the player goes away before the first bytes', async () => {
+      ytDlpRunner.run.mockResolvedValue(JSON.stringify(pair));
+      const first = fakeFfmpeg();
+      spawn.mockReturnValueOnce(first);
+      const res = fakeResponse();
+      const done = remoteStream.relay({ youtubeId: YOUTUBE_ID, res });
+      await new Promise((resolve) => setImmediate(resolve));
+      res.destroy();
+      await new Promise((resolve) => setImmediate(resolve));
+      first.emit('close', null);
+      await done;
+
+      const second = fakeFfmpeg();
+      spawn.mockReturnValueOnce(second);
+      const again = remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() });
+      await new Promise((resolve) => setImmediate(resolve));
+      second.stdout.write('x');
+      second.stdout.end();
+      second.emit('close', 0);
+      await again;
+      expect(ytDlpRunner.run).toHaveBeenCalledTimes(1);
+    });
+
     test('refuses more streams than the server keeps open', async () => {
       ytDlpRunner.run.mockImplementation(() => new Promise(() => {}));
       for (let i = 0; i < remoteStream.MAX_STREAMS; i += 1) {
@@ -248,6 +290,16 @@ describe('remoteStreamModule', () => {
       }
       await new Promise((resolve) => setImmediate(resolve));
       await expect(remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() })).rejects.toMatchObject({ status: 503 });
+    });
+
+    test('refuses the extra one of a burst that arrives all at once', async () => {
+      ytDlpRunner.run.mockImplementation(() => new Promise(() => {}));
+      const outcomes = [];
+      for (let i = 0; i <= remoteStream.MAX_STREAMS; i += 1) {
+        remoteStream.relay({ youtubeId: YOUTUBE_ID, res: fakeResponse() }).catch((err) => outcomes.push(err.status));
+      }
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(outcomes).toEqual([503]);
     });
   });
 });

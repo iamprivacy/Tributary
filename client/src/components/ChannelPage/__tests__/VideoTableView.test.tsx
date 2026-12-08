@@ -103,6 +103,19 @@ describe('VideoTableView Component', () => {
       expect(screen.getByText('Status')).toBeInTheDocument();
     });
 
+    test('fits the page\'s widest content area, so the status column is not pushed out of view', () => {
+      renderWithProviders(<VideoTableView {...defaultProps} />);
+      const table = screen.getByRole('table');
+      // The channel page's content area is at most about 1278px wide
+      expect(parseInt(table.style.minWidth, 10)).toBeLessThanOrEqual(1120);
+      const fixed = screen.getAllByRole('columnheader')
+        .map((th) => th.style.width)
+        .filter((width) => width.endsWith('px'))
+        .reduce((sum, width) => sum + parseInt(width, 10), 0);
+      // What the fixed columns leave the title at the minimum width
+      expect(parseInt(table.style.minWidth, 10) - fixed).toBeGreaterThanOrEqual(120);
+    });
+
     test('renders empty table when no videos', () => {
       renderWithProviders(<VideoTableView {...defaultProps} videos={[]} />);
       expect(screen.queryByText('Test Video Title')).not.toBeInTheDocument();

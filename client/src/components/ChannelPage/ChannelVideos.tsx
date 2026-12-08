@@ -214,7 +214,7 @@ function ChannelVideos({
               canSelectDownloaded={selection.canSelectDownloaded}
               onSelectPending={selection.selectAllNotDownloaded}
               onSelectDownloaded={selection.selectAllDownloaded}
-              onLoadMore={listing.requestLoadMore}
+              onLoadMore={() => void listing.requestLoadMore()}
               onDownloadAll={listing.openDownloadAll}
               onDownloadSelected={bulkActions.openDownloadDialog}
             />
@@ -295,7 +295,6 @@ function ChannelVideos({
       <ChannelVideosDialogs
         token={token}
         downloadDialogOpen={bulkActions.downloadDialogOpen}
-        refreshConfirmOpen={listing.loadMoreConfirmOpen}
         deleteDialogOpen={bulkActions.deleteDialogOpen}
         fetchAllError={listing.loadMoreError}
         mobileTooltip={mobileTooltip}
@@ -306,13 +305,9 @@ function ChannelVideos({
         selectedForDeletion={selection.selectedForDeletion.length}
         {...downloadDefaults}
         selectedTab={selectedTab || 'videos'}
-        tabLabel={tabLabel}
         siteLabel={siteLabel}
-        tabStats={selectedTabStats}
         onDownloadDialogClose={bulkActions.closeDownloadDialog}
         onDownloadConfirm={bulkActions.confirmDownload}
-        onRefreshCancel={listing.cancelLoadMore}
-        onRefreshConfirm={listing.confirmLoadMore}
         onDeleteCancel={bulkActions.cancelDelete}
         onDeleteConfirm={bulkActions.confirmDelete}
         onFetchAllErrorClose={listing.clearLoadMoreError}

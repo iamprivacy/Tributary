@@ -5,10 +5,12 @@ import { materialTheme } from './material'; // Tributary: the default theme
 import { playfulTheme } from './playful';
 import { linearTheme } from './linear';
 import { flatTheme } from './flat';
+import { slateTheme } from './slate';
 export { FALLBACK_LAYOUT_POLICY, getThemeLayoutCssVars, resolveThemeLayoutPolicy } from './layoutPolicy';
 
 export const ALL_THEMES: Record<ThemeMode, ThemeDefinition> = {
   material: materialTheme, // Tributary
+  slate: slateTheme, // Tributary: listed second in Settings > Appearance
   playful: playfulTheme,
   linear: linearTheme,
   flat: flatTheme,

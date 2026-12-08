@@ -78,37 +78,16 @@ describe('useChannelListingActions', () => {
 
   describe('Load More', () => {
     const startLoadMore = (result: { current: ReturnType<typeof useChannelListingActions> }) => {
-      act(() => result.current.requestLoadMore());
       act(() => {
-        void result.current.confirmLoadMore();
+        void result.current.requestLoadMore();
       });
     };
 
-    test('asks for confirmation before loading', () => {
-      const { result } = renderActions();
-
-      act(() => result.current.requestLoadMore());
-
-      expect(result.current.loadMoreConfirmOpen).toBe(true);
-      expect(refreshVideos).not.toHaveBeenCalled();
-    });
-
-    test('cancelling closes the confirmation without loading', () => {
-      const { result } = renderActions();
-      act(() => result.current.requestLoadMore());
-
-      act(() => result.current.cancelLoadMore());
-
-      expect(result.current.loadMoreConfirmOpen).toBe(false);
-      expect(refreshVideos).not.toHaveBeenCalled();
-    });
-
-    test('confirming closes the confirmation, follows the fetch status and loads', async () => {
+    test('starts loading straight away, with no confirmation, and follows the fetch status', async () => {
       const { result } = renderActions();
 
       startLoadMore(result);
 
-      expect(result.current.loadMoreConfirmOpen).toBe(false);
       expect(startPolling).toHaveBeenCalledTimes(1);
       expect(refreshVideos).toHaveBeenCalledTimes(1);
     });

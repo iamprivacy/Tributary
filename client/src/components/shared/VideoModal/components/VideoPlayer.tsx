@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { Box, Typography, IconButton, Tooltip, Link, Button } from '../../../ui';
 import {
   Play as PlayArrowIcon,
@@ -121,6 +121,18 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
   const [watching, setWatching] = useState(false);
   const [watchReady, setWatchReady] = useState(false);
   const [watchHeight, setWatchHeight] = useState(readWatchHeight);
+  // A removed player keeps loading its endless stream until the browser drops it, holding one of
+  // the server's few watch places, so the old element lets go of its stream as it goes.
+  const watchElementRef = useRef<HTMLVideoElement | null>(null);
+  const setWatchElement = useCallback((element: HTMLVideoElement | null) => {
+    const previous = watchElementRef.current;
+    if (previous && previous !== element) {
+      previous.pause();
+      previous.removeAttribute('src');
+      previous.load();
+    }
+    watchElementRef.current = element;
+  }, []);
 
   useEffect(() => {
     setPlaybackStarted(false);
@@ -248,6 +260,7 @@ function VideoPlayer({ video, token, onDownloadClick, isMobile, membersAccessChe
           component="video"
           data-testid="watch-stream-element"
           key={watchUrl}
+          ref={setWatchElement}
           src={watchUrl ?? undefined}
           controls
           autoPlay

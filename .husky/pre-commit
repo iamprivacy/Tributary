@@ -1,6 +1,11 @@
 #!/usr/bin/env sh
 . "$(dirname -- "$0")/_/husky.sh"
 
+# Extra checks kept outside this folder, where they exist
+if [ -x scripts/git-hooks/pre-commit ]; then
+  scripts/git-hooks/pre-commit || exit 1
+fi
+
 echo "🔍 Running linter..."
 npm run lint
 if [ $? -ne 0 ]; then

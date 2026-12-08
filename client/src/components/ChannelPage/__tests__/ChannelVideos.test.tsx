@@ -192,8 +192,6 @@ jest.mock('../ChannelVideosDialogs', () => ({
     defaultAudioFormat?: string | null;
     defaultAudioFormatSource?: string;
     defaultProtect?: boolean;
-    tabStats?: { total: number | null; loaded?: number };
-    onRefreshConfirm: () => void;
   }) {
     const React = require('react');
     return React.createElement(
@@ -210,10 +208,7 @@ jest.mock('../ChannelVideosDialogs', () => ({
         'data-default-audio-format': String(props.defaultAudioFormat),
         'data-default-audio-format-source': props.defaultAudioFormatSource,
         'data-default-protect': String(props.defaultProtect),
-        'data-tab-total': props.tabStats?.total,
-        'data-tab-loaded': props.tabStats?.loaded,
-      },
-      React.createElement('button', { onClick: () => props.onRefreshConfirm() }, 'Mock confirm Load More')
+      }
     );
   },
 }));
@@ -667,13 +662,12 @@ describe('ChannelVideos', () => {
       await waitFor(() => expect(mockRefetchTabStats).toHaveBeenCalled());
     });
 
-    test('for the selected tab reach the header and the Load More dialog', async () => {
+    test('for the selected tab reach the header', async () => {
       tabStatsAre({ videos: countedTab });
 
       renderChannelVideos();
 
       expect(await screen.findByTestId('tab-download-summary')).toHaveTextContent('5 of 10 downloaded · 8 loaded');
-      expect([dialogs().getAttribute('data-tab-total'), dialogs().getAttribute('data-tab-loaded')]).toEqual(['10', '8']);
     });
   });
 
@@ -690,14 +684,14 @@ describe('ChannelVideos', () => {
       expect(screen.getByTestId('download-all-dialog')).toHaveAttribute('data-tab-type', 'videos');
     });
 
-    test('confirming Load More loads from YouTube, then reloads the list', async () => {
+    test('Load More loads from YouTube, then reloads the list', async () => {
       mockRefreshVideos.mockResolvedValue(null);
       stubFetchStatus();
       renderChannelVideos();
       await screen.findByRole('tab', { name: /Videos/i });
       mockRefetchVideos.mockClear();
 
-      await userEvent.click(screen.getByRole('button', { name: 'Mock confirm Load More' }));
+      await userEvent.click(screen.getByTestId('channel-refresh-button'));
 
       await waitFor(() => expect(mockRefetchVideos).toHaveBeenCalled());
       expect(mockRefreshVideos).toHaveBeenCalledTimes(1);

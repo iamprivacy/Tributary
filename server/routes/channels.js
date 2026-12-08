@@ -20,6 +20,7 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
   const logger = require('../logger');
   const channelSettingsModule = require('../modules/channelSettingsModule');
   const ChannelVideo = require('../models/channelvideo');
+  const channelRefreshAll = require('../modules/channel/channelRefreshAll');
   const { VALID_TAB_TYPES } = require('../modules/tabsUtils');
   const { createOverrideSettingsValidator } = require('./overrideSettingsValidator');
 
@@ -1198,6 +1199,60 @@ module.exports = function createChannelRoutes({ verifyToken, channelModule, arch
    *                       type: string
    *                       format: date-time
    */
+  /**
+   * @swagger
+   * /api/channels/refresh-all:
+   *   post:
+   *     summary: Refresh every subscribed channel's video listing
+   *     description: Queues all enabled channels and refreshes them a couple at a time. Follow it with the status endpoint.
+   *     tags: [Channels]
+   *     responses:
+   *       202:
+   *         description: Started
+   *       409:
+   *         description: A refresh of all channels is already running
+   *       500:
+   *         description: Failed to start
+   */
+  router.post('/api/channels/refresh-all', verifyToken, async (req, res) => {
+    try {
+      const { started, status } = await channelRefreshAll.start();
+      res.status(started ? 202 : 409).json(status);
+    } catch (error) {
+      req.log.error({ err: error }, 'Failed to start refresh of all channels');
+      res.status(500).json({ error: 'Failed to start refresh of all channels' });
+    }
+  });
+
+  /**
+   * @swagger
+   * /api/channels/refresh-all/status:
+   *   get:
+   *     summary: Progress of the refresh of all channels
+   *     tags: [Channels]
+   *     responses:
+   *       200:
+   *         description: status is idle, running, complete, cancelled or failed, with total, done, failed, newVideos, remaining, current, and throttled (true when YouTube throttling stopped the run)
+   */
+  router.get('/api/channels/refresh-all/status', verifyToken, (req, res) => {
+    res.status(200).json(channelRefreshAll.getStatus());
+  });
+
+  /**
+   * @swagger
+   * /api/channels/refresh-all/cancel:
+   *   post:
+   *     summary: Stop queuing channels for the running refresh of all channels
+   *     description: Channels already being listed finish; the rest are dropped.
+   *     tags: [Channels]
+   *     responses:
+   *       200:
+   *         description: Whether a running refresh was stopped
+   */
+  router.post('/api/channels/refresh-all/cancel', verifyToken, (req, res) => {
+    res.status(200).json({ cancelled: channelRefreshAll.cancel() });
+  });
+
   /**
    * @swagger
    * /api/channels/{channelId}/fetch-all/cancel:

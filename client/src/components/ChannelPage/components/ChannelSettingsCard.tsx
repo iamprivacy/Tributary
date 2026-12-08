@@ -20,6 +20,7 @@ import RatingBadge from '../../shared/RatingBadge';
 import { SettingRow } from '../../Configuration/common/SettingRow';
 import { SettingNote } from '../../Configuration/common/SettingNote';
 import { RESOLUTION_OPTIONS, AUDIO_FORMAT_OPTIONS } from '../../../utils/downloadOptions';
+import { GLOBAL_DEFAULT_SENTINEL } from '../../../utils/channelHelpers';
 import { RATING_OPTIONS } from '../../../utils/ratings';
 import { getTabMediaType } from '../../../utils/channelTabs';
 import { ChannelSettings, SavedChannelSettings, parseTabList, toM3uSortOrder } from '../channelSettings';
@@ -225,7 +226,7 @@ function ChannelSettingsCard({
   const hasFilters = Boolean(settings.min_duration || settings.max_duration || settings.title_filter_regex);
   const summary = [
     qualityLabel,
-    settings.sub_folder ? `saved to ${settings.sub_folder}` : 'saved to the default folder',
+    settings.sub_folder && settings.sub_folder !== GLOBAL_DEFAULT_SENTINEL ? `saved to ${settings.sub_folder}` : 'saved to the default folder',
     hasFilters ? 'filtered' : 'no filters',
     ratingLabel ? `rated ${ratingLabel}` : 'no rating override',
     settings.auto_removal_protected ? 'protected from auto-removal' : 'can be auto-removed',
@@ -235,7 +236,7 @@ function ChannelSettingsCard({
   const hiddenCount = settings.hidden_tabs.length;
   const groups = [
     { id: 'downloading', title: 'Downloading', sum: [qualityLabel, audioLabel.toLowerCase(), recordsLive && `live ${onOff(settings.record_live)}`] },
-    { id: 'files', title: 'Files and Plex', sum: [settings.sub_folder || 'default folder', settings.m3u_enabled && 'playlist file', settings.creator && `creator ${settings.creator}`] },
+    { id: 'files', title: 'Files and Plex', sum: [(settings.sub_folder && settings.sub_folder !== GLOBAL_DEFAULT_SENTINEL ? settings.sub_folder : 'default folder'), settings.m3u_enabled && 'playlist file', settings.creator && `creator ${settings.creator}`] },
     { id: 'filters', title: 'Filters', sum: [hasFilters ? [
       (settings.min_duration || settings.max_duration) && 'length',
       settings.title_filter_regex && 'title filter',
